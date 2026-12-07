@@ -4,7 +4,9 @@ import { prisma } from "@/lib/db"
 
 // No built-in fallback: the old default key was public, so anyone could change premium status.
 const PUBLIC_DEFAULT_KEY = "serika-internal-auth-key-change-in-production"
-const INTERNAL_SERVICE_KEY = process.env.AUTH_SERVICE_INTERNAL_KEY || process.env.INTERNAL_SERVICE_KEY || ""
+// Accounts calls this with its shared service key, which Musicy keeps as SERIKA_ACCOUNTS_INTERNAL_KEY.
+const INTERNAL_SERVICE_KEY =
+  process.env.AUTH_SERVICE_INTERNAL_KEY || process.env.INTERNAL_SERVICE_KEY || process.env.SERIKA_ACCOUNTS_INTERNAL_KEY || ""
 
 function keyMatches(provided: string | null): boolean {
   if (!provided || !INTERNAL_SERVICE_KEY || INTERNAL_SERVICE_KEY === PUBLIC_DEFAULT_KEY) return false
@@ -16,7 +18,7 @@ function keyMatches(provided: string | null): boolean {
 export async function POST(req: NextRequest) {
   try {
     if (!INTERNAL_SERVICE_KEY || INTERNAL_SERVICE_KEY === PUBLIC_DEFAULT_KEY) {
-      console.error("[Internal] sync-premium refused: AUTH_SERVICE_INTERNAL_KEY is not set (or is the public default)")
+      console.error("[Internal] sync-premium refused: no service key is set (AUTH_SERVICE_INTERNAL_KEY / SERIKA_ACCOUNTS_INTERNAL_KEY), or it is the public default")
       return NextResponse.json({ error: "Service key not configured", success: false }, { status: 503 })
     }
     if (!keyMatches(req.headers.get("x-service-key"))) {
