@@ -1,12 +1,25 @@
 import { NextRequest, NextResponse } from "next/server"
+import { timingSafeEqual } from "node:crypto"
 import { prisma } from "@/lib/db"
 
-const INTERNAL_SERVICE_KEY = process.env.AUTH_SERVICE_INTERNAL_KEY || process.env.INTERNAL_SERVICE_KEY || "serika-internal-auth-key-change-in-production"
+// No built-in fallback: the old default key was public, so anyone could change premium status.
+const PUBLIC_DEFAULT_KEY = "serika-internal-auth-key-change-in-production"
+const INTERNAL_SERVICE_KEY = process.env.AUTH_SERVICE_INTERNAL_KEY || process.env.INTERNAL_SERVICE_KEY || ""
+
+function keyMatches(provided: string | null): boolean {
+  if (!provided || !INTERNAL_SERVICE_KEY || INTERNAL_SERVICE_KEY === PUBLIC_DEFAULT_KEY) return false
+  const a = Buffer.from(provided)
+  const b = Buffer.from(INTERNAL_SERVICE_KEY)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 export async function POST(req: NextRequest) {
   try {
-    const serviceKey = req.headers.get("x-service-key")
-    if (serviceKey !== INTERNAL_SERVICE_KEY) {
+    if (!INTERNAL_SERVICE_KEY || INTERNAL_SERVICE_KEY === PUBLIC_DEFAULT_KEY) {
+      console.error("[Internal] sync-premium refused: AUTH_SERVICE_INTERNAL_KEY is not set (or is the public default)")
+      return NextResponse.json({ error: "Service key not configured", success: false }, { status: 503 })
+    }
+    if (!keyMatches(req.headers.get("x-service-key"))) {
       return NextResponse.json({ error: "Invalid service key", success: false }, { status: 401 })
     }
 

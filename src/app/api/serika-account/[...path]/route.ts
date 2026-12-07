@@ -169,6 +169,10 @@ async function handleCallback(request: NextRequest): Promise<NextResponse> {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
     })
     const userinfo = await userinfoRes.json()
+    // Serika Accounts answers 403 account_banned for a suspended account (account standing).
+    if (userinfoRes.status === 403 && userinfo?.error === "account_banned") {
+      return clearState(redirectWith(returnUrl, { serika_link: "account_suspended" }))
+    }
     const serikaAccountId: string | undefined = userinfo?.sub
     const serikaUsername: string | undefined = userinfo?.preferred_username
     const serikaAvatar: string | null = userinfo?.picture || null

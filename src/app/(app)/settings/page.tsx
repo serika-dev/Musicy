@@ -447,6 +447,8 @@ export default function SettingsPage() {
         toast.error("Failed to get authorization token");
       } else if (result === "userinfo_failed") {
         toast.error("Failed to get account info");
+      } else if (result === "account_suspended") {
+        toast.error("That Serika Account is suspended. See accounts.serika.dev/standing for details.");
       } else if (result === "error") {
         toast.error("An error occurred during linking");
       }
