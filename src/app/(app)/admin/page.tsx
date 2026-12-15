@@ -67,6 +67,8 @@ import {
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { AdminOverview } from "@/components/admin/admin-overview";
 import { AdminSettings } from "@/components/admin/admin-settings";
+import { AlbumUploader } from "@/components/admin/album-uploader";
+import { McpAccess } from "@/components/admin/mcp-access";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useAdminAlbums,
@@ -2398,6 +2400,12 @@ export default function AdminPage() {
 
         {/* 📤 UPLOAD TRACK TAB */}
         <TabsContent value="upload" className="mt-0 space-y-6">
+          <AlbumUploader
+            onUploaded={() => {
+              refetchTracks();
+              refetchAlbums();
+            }}
+          />
           <Card className="bg-raised border-0 shadow-none">
             <CardHeader className="border-b border-border pb-4">
               <CardTitle className="text-xl font-semibold text-white flex items-center gap-2">
@@ -2547,6 +2555,7 @@ export default function AdminPage() {
               )}
             </CardContent>
           </Card>
+          <McpAccess />
         </TabsContent>
 
         {/* ⚙️ SYSTEM SETTINGS TAB */}
