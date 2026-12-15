@@ -168,10 +168,6 @@ export default function AlbumPage() {
   const allTracks = [...(album.tracks || [])].sort(
     (a, b) => (a.trackNumber || 0) - (b.trackNumber || 0),
   );
-  const hasDescription = !!album.description?.trim();
-  const sortedTracks = hasDescription
-    ? allTracks
-    : [...allTracks].sort((a, b) => (b.playCount || 0) - (a.playCount || 0)).slice(0, 10);
 
   return (
     <div className="space-y-6">
@@ -301,24 +297,19 @@ export default function AlbumPage() {
 
       {/* Tracks */}
       <section>
-        {!hasDescription && sortedTracks.length > 0 && (
-          <p className="pb-3 text-sm font-semibold">
-            Top {sortedTracks.length} tracks
-          </p>
-        )}
-        {sortedTracks.length > 0 && (
+        {allTracks.length > 0 && (
           <div className="mb-2 hidden items-center gap-4 border-b border-border px-3 pb-2 text-[13px] text-muted-foreground sm:flex">
             <span className="w-6 text-center">#</span>
             <span className="flex-1">Title</span>
             <Clock className="mr-9 h-4 w-4" aria-label="Duration" />
           </div>
         )}
-        {sortedTracks.length > 0 ? (
-          sortedTracks.map((track, index) => (
+        {allTracks.length > 0 ? (
+          allTracks.map((track, index) => (
             <TrackListItem
               key={track.id}
               track={track}
-              index={hasDescription ? (track.trackNumber ? track.trackNumber - 1 : index) : index}
+              index={index}
               showArtwork={isMultiPerformer}
               isCurrentTrack={isCurrentTrack(track.id)}
               isPlaying={isCurrentTrack(track.id) && isPlaying}
