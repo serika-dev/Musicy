@@ -5,6 +5,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { XMLParser } from "fast-xml-parser";
+import sharp from "sharp";
 import { prisma } from "@/lib/db";
 import { keyFromPublicUrl } from "@/lib/mcp/shared";
 import { deleteFileFromB2, uploadFileToB2 } from "@/lib/r2-client";
@@ -12,7 +13,9 @@ import { deleteFileFromB2, uploadFileToB2 } from "@/lib/r2-client";
 const FEED_TIMEOUT_MS = 20_000;
 const MAX_FEED_BYTES = 30 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
-const MAX_ARTWORK_BYTES = 10 * 1024 * 1024;
+// Some feeds ship 3000px PNGs of 60MB+; we download them once and shrink.
+const MAX_ARTWORK_BYTES = 100 * 1024 * 1024;
+const ARTWORK_SIZE = 1400;
 /** Feeds older than this are refreshed in the background when viewed. */
 export const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 
@@ -171,12 +174,18 @@ async function rehostArtwork(
       maxBytes: MAX_ARTWORK_BYTES,
       accept: "image/*",
     });
-    const ext = IMAGE_EXT[contentType];
-    if (!ext) return null;
+    if (!IMAGE_EXT[contentType] && !contentType.startsWith("image/"))
+      return null;
+    // Square, at most 1400px, JPEG: small enough for every card and player.
+    const jpeg = await sharp(body, { limitInputPixels: 100_000_000 })
+      .rotate()
+      .resize(ARTWORK_SIZE, ARTWORK_SIZE, { fit: "cover", withoutEnlargement: true })
+      .jpeg({ quality: 85, mozjpeg: true })
+      .toBuffer();
     return await uploadFileToB2(
-      `podcasts/${podcastId}/cover_${Date.now()}.${ext}`,
-      body,
-      contentType,
+      `podcasts/${podcastId}/cover_${Date.now()}.jpg`,
+      jpeg,
+      "image/jpeg",
     );
   } catch (e) {
     console.error("Podcast artwork copy failed:", sourceUrl, e);

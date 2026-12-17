@@ -8,6 +8,7 @@ import { AlbumSpotlight } from "@/components/album-spotlight";
 import { ArtistCard } from "@/components/shared/artist-card";
 import { DailyMixes } from "@/components/daily-mixes";
 import { FeaturedPlaylists } from "@/components/featured-playlists";
+import { HomeContinueEpisodes, HomePodcasts } from "@/components/home-podcasts";
 import { QuickAccess } from "@/components/quick-access";
 import { Carousel, CarouselSlide } from "@/components/shared/carousel";
 import { MediaCard } from "@/components/shared/media-card";
@@ -251,6 +252,9 @@ export default function Home() {
           </section>
         )}
 
+        {/* Podcast episodes in progress */}
+        <HomeContinueEpisodes />
+
         {/* New from Followed Artists */}
         {feedData && feedData.followedAlbums.length > 0 && (
           <section className="space-y-4 md:space-y-6">
@@ -376,6 +380,9 @@ export default function Home() {
             </Carousel>
           </section>
         )}
+
+        {/* Podcasts */}
+        <HomePodcasts />
 
         {/* Community Playlists */}
         <section className="space-y-4 md:space-y-6">
