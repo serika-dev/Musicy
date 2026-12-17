@@ -13,6 +13,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { SaveAlbumButton } from "@/components/save-album-button";
 import { ShareMenu } from "@/components/share-menu";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TrackListSkeleton } from "@/components/shared/skeletons";
@@ -276,6 +277,8 @@ export default function AlbumPage() {
         >
           <Shuffle className="!size-6" />
         </Button>
+
+        <SaveAlbumButton albumId={album.id} />
 
         <ShareMenu
           title={album.title}

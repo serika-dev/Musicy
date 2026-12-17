@@ -64,6 +64,9 @@ model User {
   // API Keys
   apiKeys               ApiKey[]
 
+  // Albums saved to Your Library
+  savedAlbums           SavedAlbum[]
+
   // Podcasts
   podcastSubscriptions  PodcastSubscription[]
   podcastProgress       PodcastEpisodeProgress[]
@@ -173,6 +176,7 @@ model Album {
   featuredArtists Artist[] @relation("AlbumFeatures")
   tracks       Track[]
   tags         AlbumTag[]
+  savedBy      SavedAlbum[]
 
   @@unique([title, artistId])
   @@map("albums")
@@ -610,4 +614,19 @@ model PodcastEpisodeProgress {
   @@unique([userId, episodeId])
   @@index([userId, updatedAt])
   @@map("podcast_episode_progress")
+}
+
+// An album a user saved to Your Library.
+model SavedAlbum {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  albumId String
+  album   Album  @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, albumId])
+  @@index([userId, createdAt])
+  @@map("saved_albums")
 }

@@ -5,13 +5,16 @@ import { ListMusic, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
+import { Carousel, CarouselSlide } from "@/components/shared/carousel";
 import { EmptyState } from "@/components/shared/empty-state";
 import { MediaCard } from "@/components/shared/media-card";
 import { PageHeader } from "@/components/shared/page-header";
 import { MediaGridSkeleton } from "@/components/shared/skeletons";
 import { Pagination } from "@/components/shared/pagination";
+import { SectionHeader } from "@/components/shared/section-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useSavedAlbums } from "@/hooks/useSavedAlbums";
 
 interface Playlist {
   id: string;
@@ -90,6 +93,8 @@ export default function PlaylistsPage() {
   );
 
   const totalPages = data ? Math.ceil(data.total / limit) : 0;
+  const { data: savedAlbumsData } = useSavedAlbums(!!session);
+  const savedAlbums = savedAlbumsData?.albums ?? [];
 
   return (
     <div className="space-y-8">
@@ -108,6 +113,26 @@ export default function PlaylistsPage() {
           ) : undefined
         }
       />
+
+      {savedAlbums.length > 0 && (
+        <section className="space-y-4">
+          <SectionHeader title="Your albums" />
+          <Carousel>
+            {savedAlbums.map((album) => (
+              <CarouselSlide key={album.id}>
+                <MediaCard
+                  href={`/albums/${album.id}`}
+                  title={album.title}
+                  subtitle={album.artist.name}
+                  subtitleHref={`/artists/${album.artist.id}`}
+                  imageUrl={album.coverImageUrl}
+                  badge="Album"
+                />
+              </CarouselSlide>
+            ))}
+          </Carousel>
+        </section>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative w-full sm:max-w-sm">

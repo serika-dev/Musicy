@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/tooltip"
 import {
   BadgeCheck,
+  Disc3,
   Download,
   Heart,
   Library,
@@ -28,6 +29,7 @@ import { usePlaylists, useCreatePlaylist } from "@/hooks/usePlaylist"
 import { useFollowedArtists } from "@/hooks/useFollowedArtists"
 import { useDailyMixes } from "@/hooks/useDailyMixes"
 import { usePodcastLibrary } from "@/hooks/usePodcasts"
+import { useSavedAlbums } from "@/hooks/useSavedAlbums"
 import { useMusicPlayer } from "@/contexts/music-player-context"
 import { ArtistImage } from "@/components/artist-image"
 import { cn } from "@/lib/utils"
@@ -36,10 +38,11 @@ interface SidebarProps {
   className?: string
 }
 
-type LibraryFilter = "all" | "playlists" | "podcasts" | "artists" | "mixes"
+type LibraryFilter = "all" | "playlists" | "albums" | "podcasts" | "artists" | "mixes"
 
 const FILTERS: { id: Exclude<LibraryFilter, "all">; label: string }[] = [
   { id: "playlists", label: "Playlists" },
+  { id: "albums", label: "Albums" },
   { id: "podcasts", label: "Podcasts" },
   { id: "artists", label: "Artists" },
   { id: "mixes", label: "Mixes" },
@@ -84,6 +87,7 @@ export function Sidebar({ className }: SidebarProps) {
   const { data: followedArtistsData } = useFollowedArtists(20, 0)
   const { data: dailyMixesData } = useDailyMixes()
   const { data: podcastLibrary } = usePodcastLibrary(!!session)
+  const { data: savedAlbumsData } = useSavedAlbums(!!session)
   const { mutate: createPlaylist, isPending: isCreating } = useCreatePlaylist()
   const { playbackContext, currentTrack } = useMusicPlayer()
 
@@ -105,13 +109,15 @@ export function Sidebar({ className }: SidebarProps) {
   const playlists = playlistsData?.playlists ?? []
   const artists = followedArtistsData?.artists ?? []
   const shows = podcastLibrary?.subscriptions ?? []
+  const savedAlbums = savedAlbumsData?.albums ?? []
 
   const show = (f: Exclude<LibraryFilter, "all">) => filter === "all" || filter === f
   const nothingToShow =
     (show("playlists") ? playlists.length : 0) +
       (show("artists") ? artists.length : 0) +
       (show("mixes") ? mixes.length : 0) +
-      (filter === "podcasts" ? shows.length : 0) ===
+      (filter === "podcasts" ? shows.length : 0) +
+      (show("albums") ? savedAlbums.length : 0) ===
     0
 
   return (
@@ -244,6 +250,27 @@ export function Sidebar({ className }: SidebarProps) {
               />
             ))}
 
+          {show("albums") &&
+            savedAlbums.map((album) => (
+              <LibraryRow
+                key={album.id}
+                href={`/albums/${album.id}`}
+                title={album.title}
+                subtitle={`Album · ${album.artist.name}`}
+                active={isActive(`/albums/${album.id}`)}
+                playing={isPlayingFrom("album", album.id)}
+                art={
+                  album.coverImageUrl ? (
+                    <Image src={album.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes="48px" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center rounded-md bg-secondary">
+                      <Disc3 className="h-5 w-5 text-muted-foreground" />
+                    </div>
+                  )
+                }
+              />
+            ))}
+
           {show("podcasts") && (filter === "podcasts" || shows.length > 0) && (
             <LibraryRow
               href="/podcasts"
@@ -309,7 +336,9 @@ export function Sidebar({ className }: SidebarProps) {
               <p className="text-sm font-semibold">
                 {filter === "artists"
                   ? "Follow your first artist"
-                  : filter === "podcasts"
+                  : filter === "albums"
+                    ? "Save your first album"
+                    : filter === "podcasts"
                     ? "Follow your first podcast"
                     : filter === "mixes"
                     ? "Your mixes are brewing"
@@ -318,7 +347,9 @@ export function Sidebar({ className }: SidebarProps) {
               <p className="mt-1 text-[13px] text-muted-foreground">
                 {filter === "artists"
                   ? "Tap follow on any artist page to keep them here."
-                  : filter === "podcasts"
+                  : filter === "albums"
+                    ? "Tap ⊕ on any album page to keep it here."
+                    : filter === "podcasts"
                     ? "Follow a show on its podcast page to keep it here."
                     : filter === "mixes"
                     ? "Listen to a few songs and daily mixes will appear."
