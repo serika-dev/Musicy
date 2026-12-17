@@ -30,6 +30,21 @@ interface FeedArtist {
   }
 }
 
+export type RecentlyPlayedItem =
+  | {
+      type: "album"
+      album: {
+        id: string
+        title: string
+        coverImageUrl?: string | null
+        albumType: string
+        artist: { id: string; name: string; verified: boolean; imageUrl?: string | null }
+      }
+      /** The last track played from this album, to resume at. */
+      lastTrackId: string
+    }
+  | { type: "track"; track: Track }
+
 interface FeedResponse {
   followedAlbums: FeedAlbum[]
   newReleases?: FeedAlbum[]
@@ -38,6 +53,8 @@ interface FeedResponse {
   likedGenres: string[]
   followedArtistCount: number
   recentlyPlayed: Track[]
+  /** Newer API: album plays grouped into one album entry. */
+  recentlyPlayedItems?: RecentlyPlayedItem[]
   topArtists: FeedArtist[]
   recommendedArtists: FeedArtist[]
 }

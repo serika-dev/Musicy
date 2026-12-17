@@ -47,6 +47,10 @@ export async function POST(request: NextRequest) {
           userId: session.user.id,
           trackId,
           duration: duration || 0,
+          contextType:
+            typeof context?.type === "string" ? context.type.slice(0, 32) : null,
+          contextId:
+            typeof context?.id === "string" ? context.id.slice(0, 64) : null,
         },
       }),
       prisma.track.update({

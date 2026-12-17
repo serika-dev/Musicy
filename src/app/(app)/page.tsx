@@ -16,7 +16,15 @@ import { NewReleasesCards } from "@/components/new-releases-cards";
 import { Button } from "@/components/ui/button";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { useFollowedArtists } from "@/hooks/useFollowedArtists";
-import { useUserFeed } from "@/hooks/useUserFeed";
+import { type RecentlyPlayedItem, useUserFeed } from "@/hooks/useUserFeed";
+
+const ALBUM_TYPE_LABEL: Record<string, string> = {
+  ALBUM: "Album",
+  EP: "EP",
+  SINGLE: "Single",
+  COMPILATION: "Compilation",
+  MIXTAPE: "Mixtape",
+};
 
 export default function Home() {
   const { data: session } = useSession();
@@ -63,6 +71,22 @@ export default function Home() {
       });
   };
 
+  /** Play an album from the track the user was last on. */
+  const resumeAlbum = async (albumId: string, trackId: string) => {
+    const res = await fetch(`/api/albums/${albumId}`);
+    if (!res.ok) return;
+    const album = await res.json();
+    if (!album.tracks?.length) return;
+    const start =
+      album.tracks.find((t: { id: string }) => t.id === trackId) ??
+      album.tracks[0];
+    playTrack(start, album.tracks, {
+      type: "album",
+      id: album.id,
+      name: album.title,
+    });
+  };
+
   if (session) {
     // The spotlight draws from catalogue-wide new releases (not just followed
     // artists), capped at one album per artist so a prolific artist's bulk
@@ -99,6 +123,47 @@ export default function Home() {
 
     const followedArtists = followedArtistsData?.artists || [];
     const recentlyPlayed = feedData?.recentlyPlayed || [];
+    // Album plays come back grouped as one album entry; older API responses
+    // only have recentlyPlayed, so treat each of those as a track.
+    const recentItems: RecentlyPlayedItem[] =
+      feedData?.recentlyPlayedItems ??
+      recentlyPlayed.map((track) => ({ type: "track" as const, track }));
+    const jumpBackIn = recentItems.slice(0, 12).map((item) => {
+      const stop = (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      if (item.type === "album") {
+        const { album } = item;
+        return {
+          key: `album-${album.id}`,
+          href: `/albums/${album.id}`,
+          title: album.title,
+          badge: ALBUM_TYPE_LABEL[album.albumType] ?? "Album",
+          subtitle: album.artist.name,
+          subtitleHref: `/artists/${album.artist.id}`,
+          imageUrl: album.coverImageUrl ?? undefined,
+          play: (e: React.MouseEvent) => {
+            stop(e);
+            resumeAlbum(album.id, item.lastTrackId);
+          },
+        };
+      }
+      const { track } = item;
+      return {
+        key: `track-${track.id}`,
+        href: `/tracks/${track.id}`,
+        title: track.title,
+        badge: undefined,
+        subtitle: track.artist?.name,
+        subtitleHref: track.artist ? `/artists/${track.artist.id}` : undefined,
+        imageUrl: track.album?.coverImageUrl || track.coverImageUrl,
+        play: (e: React.MouseEvent) => {
+          stop(e);
+          playTrack(track);
+        },
+      };
+    });
     const topArtists = feedData?.topArtists || [];
     const recommendedArtists = feedData?.recommendedArtists || [];
 
@@ -123,38 +188,44 @@ export default function Home() {
         </section>
 
         {/* Jump Back In - Recently Played */}
-        {recentlyPlayed.length > 0 && (
+        {jumpBackIn.length > 0 && (
           <section className="space-y-4 md:space-y-6">
             <SectionHeader title="Jump back in" />
-            {recentlyPlayed.length === 1 ? (
+            {jumpBackIn.length === 1 ? (
               <div className="group flex items-center justify-between gap-4 rounded-lg bg-foreground/[0.06] p-3 transition-colors hover:bg-foreground/[0.1] sm:p-4">
                 <div className="flex items-center gap-4 min-w-0">
                   <div className="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-md shadow-lg shadow-black/40 sm:h-20 sm:w-20">
                     <img
-                      src={recentlyPlayed[0].album?.coverImageUrl || recentlyPlayed[0].coverImageUrl || "/placeholder-album.png"}
-                      alt={recentlyPlayed[0].title}
+                      src={jumpBackIn[0].imageUrl || "/placeholder-album.png"}
+                      alt={jumpBackIn[0].title}
                       className="h-full w-full object-cover"
                     />
                     <button
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); playTrack(recentlyPlayed[0]); }}
+                      type="button"
+                      aria-label={`Play ${jumpBackIn[0].title}`}
+                      onClick={jumpBackIn[0].play}
                       className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       <Play className="w-8 h-8 fill-white text-white" />
                     </button>
                   </div>
                   <div className="min-w-0 space-y-1">
-                    <span className="text-xs font-medium text-muted-foreground">Last played</span>
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {jumpBackIn[0].badge ? `${jumpBackIn[0].badge} · Last played` : "Last played"}
+                    </span>
                     <h3 className="font-bold text-base sm:text-lg text-foreground truncate">
-                      {recentlyPlayed[0].title}
+                      <Link href={jumpBackIn[0].href} className="hover:underline">
+                        {jumpBackIn[0].title}
+                      </Link>
                     </h3>
                     <p className="text-xs sm:text-sm text-muted-foreground truncate">
-                      {recentlyPlayed[0].artist?.name}
+                      {jumpBackIn[0].subtitle}
                     </p>
                   </div>
                 </div>
                 <Button
                   className="h-10 shrink-0 rounded-full px-5 font-semibold hover:scale-105 hover:bg-primary"
-                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); playTrack(recentlyPlayed[0]); }}
+                  onClick={jumpBackIn[0].play}
                 >
                   <Play className="mr-2 h-4 w-4 fill-current shrink-0" />
                   Resume
@@ -162,15 +233,16 @@ export default function Home() {
               </div>
             ) : (
               <Carousel>
-                {recentlyPlayed.slice(0, 12).map((track) => (
-                  <CarouselSlide key={track.id}>
+                {jumpBackIn.map((item) => (
+                  <CarouselSlide key={item.key}>
                     <MediaCard
-                      href={`/tracks/${track.id}`}
-                      title={track.title}
-                      subtitle={track.artist?.name}
-                      subtitleHref={track.artist ? `/artists/${track.artist.id}` : undefined}
-                      imageUrl={track.album?.coverImageUrl || track.coverImageUrl}
-                      onPlay={(e) => { e.preventDefault(); e.stopPropagation(); playTrack(track); }}
+                      href={item.href}
+                      title={item.title}
+                      badge={item.badge}
+                      subtitle={item.subtitle}
+                      subtitleHref={item.subtitleHref}
+                      imageUrl={item.imageUrl}
+                      onPlay={item.play}
                     />
                   </CarouselSlide>
                 ))}

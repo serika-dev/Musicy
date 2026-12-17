@@ -362,6 +362,11 @@ model ListeningHistory {
   playedAt  DateTime @default(now())
   duration  Int      // how long the user listened in seconds
 
+  // What the track was played from ("album", "playlist", "daily-mix",
+  // "standalone") and that thing's id, so "Jump back in" can show the album.
+  contextType String?
+  contextId   String?
+
   // Relations
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)

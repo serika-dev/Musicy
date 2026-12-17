@@ -247,6 +247,73 @@ export async function GET(request: NextRequest) {
     })
     const recentlyPlayed = recentlyPlayedHistory.map((h) => h.track).slice(0, 12)
 
+    // "Jump back in" items: plays that came from an album collapse into one
+    // album entry (resuming at the last track played from it); anything else
+    // stays a single track.
+    const contextHistory = await prisma.listeningHistory.findMany({
+      where: { userId },
+      select: { trackId: true, contextType: true, contextId: true },
+      orderBy: { playedAt: "desc" },
+      take: 150,
+    })
+    const recentSlots: { key: string; trackId: string; albumId?: string }[] = []
+    const seenSlots = new Set<string>()
+    for (const h of contextHistory) {
+      const albumId =
+        h.contextType === "album" && h.contextId ? h.contextId : undefined
+      const key = albumId ? `album:${albumId}` : `track:${h.trackId}`
+      if (seenSlots.has(key)) continue
+      seenSlots.add(key)
+      recentSlots.push({ key, trackId: h.trackId, albumId })
+      if (recentSlots.length >= 12) break
+    }
+    const [slotAlbums, slotTracks] = await Promise.all([
+      prisma.album.findMany({
+        where: {
+          id: { in: recentSlots.flatMap((s) => (s.albumId ? [s.albumId] : [])) },
+          isPublic: true,
+        },
+        select: {
+          id: true,
+          title: true,
+          coverImageUrl: true,
+          albumType: true,
+          artist: { select: { id: true, name: true, verified: true, imageUrl: true } },
+        },
+      }),
+      prisma.track.findMany({
+        where: { id: { in: recentSlots.map((s) => s.trackId) } },
+        include: {
+          artist: {
+            select: { id: true, name: true, verified: true, imageUrl: true },
+          },
+          album: {
+            select: { id: true, title: true, coverImageUrl: true, albumType: true },
+          },
+        },
+      }),
+    ])
+    const albumById = new Map(slotAlbums.map((a) => [a.id, a]))
+    const trackById = new Map(slotTracks.map((t) => [t.id, t]))
+    const recentlyPlayedItems: (
+      | { type: "album"; album: (typeof slotAlbums)[number]; lastTrackId: string }
+      | { type: "track"; track: (typeof slotTracks)[number] }
+    )[] = []
+    const shownTracks = new Set<string>()
+    for (const slot of recentSlots) {
+      const album = slot.albumId ? albumById.get(slot.albumId) : undefined
+      if (album) {
+        recentlyPlayedItems.push({ type: "album", album, lastTrackId: slot.trackId })
+        continue
+      }
+      // Album gone or private: fall back to the track itself.
+      const track = trackById.get(slot.trackId)
+      if (track && !shownTracks.has(track.id)) {
+        shownTracks.add(track.id)
+        recentlyPlayedItems.push({ type: "track", track })
+      }
+    }
+
     // 6. Top artists from listening history + followed artists (min 6)
     const topArtistIds = [
       ...new Set(
@@ -386,6 +453,7 @@ export async function GET(request: NextRequest) {
         likedGenres,
         followedArtistCount: followedArtistIds.length,
         recentlyPlayed,
+        recentlyPlayedItems,
         topArtists,
         recommendedArtists,
       }, (_key, value) => (typeof value === "bigint" ? value.toString() : value))
