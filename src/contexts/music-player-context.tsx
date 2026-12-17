@@ -38,7 +38,7 @@ interface MusicPlayerContextType {
   currentIndex: number;
   /** Collection the queue was started from (album, playlist, mix…). */
   playbackContext: {
-    type: "playlist" | "album" | "standalone" | "daily-mix" | null;
+    type: "playlist" | "album" | "standalone" | "daily-mix" | "podcast" | null;
     id?: string;
     name?: string;
   };
@@ -48,7 +48,7 @@ interface MusicPlayerContextType {
     track: Track,
     trackList?: Track[],
     context?: {
-      type: "playlist" | "album" | "standalone" | "daily-mix";
+      type: "playlist" | "album" | "standalone" | "daily-mix" | "podcast";
       id?: string;
       name?: string;
     },
@@ -142,7 +142,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
   // Playback context - to know if we're in a playlist/album vs standalone
   const [playbackContext, setPlaybackContext] = useState<{
-    type: "playlist" | "album" | "standalone" | "daily-mix" | null;
+    type: "playlist" | "album" | "standalone" | "daily-mix" | "podcast" | null;
     id?: string;
     name?: string;
   }>({ type: null });
@@ -471,6 +471,27 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
     // Set new audio source and load with cache-busting parameter
     const loadTrackSource = async () => {
+      // Podcast episodes stream from the publisher; there's no local copy.
+      if (currentTrack.streamUrl) {
+        clearLoadedObjectUrl();
+        audio.src = currentTrack.streamUrl.replace(/^http:\/\//i, "https://");
+        loadedTrackIdRef.current = currentTrack.id;
+        const resumeAt = currentTrack.resumeAt ?? 0;
+        if (resumeAt > 0) {
+          const seek = () => {
+            if (loadedTrackIdRef.current !== currentTrack.id) return;
+            if (!audio.duration || resumeAt < audio.duration - 5) {
+              audio.currentTime = resumeAt;
+              setCurrentTime(resumeAt);
+            }
+          };
+          audio.addEventListener("loadedmetadata", seek, { once: true });
+        }
+        console.log("🎙️ Loading podcast episode:", currentTrack.title);
+        audio.load();
+        return;
+      }
+
       // Check for native/offline versions before falling back to the network.
       const nativeAudioSrc = await getNativeTrackFileSrc(currentTrack.id);
       const offlineBlob = nativeAudioSrc
@@ -1047,7 +1068,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       track: Track,
       trackList?: Track[],
       context?: {
-        type: "playlist" | "album" | "standalone" | "daily-mix";
+        type: "playlist" | "album" | "standalone" | "daily-mix" | "podcast";
         id?: string;
         name?: string;
       },
@@ -1440,11 +1461,49 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     onSeekTo: seekTo,
   });
 
+  // Podcast episodes: save the listening position (every 15s while playing,
+  // and on pause / track change) so they resume and show as played.
+  const saveEpisodeProgress = useCallback(
+    (episodeId: string, position: number, completed?: boolean) => {
+      if (!session?.user?.id) return;
+      fetch(`/api/podcasts/episodes/${episodeId}/progress`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({ position: Math.floor(position), completed }),
+      }).catch(() => {});
+    },
+    [session?.user?.id],
+  );
+  useEffect(() => {
+    const episodeId = currentTrack?.podcast?.episodeId;
+    const audio = audioRef.current;
+    if (!episodeId || !audio) return;
+    if (activeDeviceId && activeDeviceId !== deviceIdRef.current) return;
+    const save = () => {
+      if (loadedTrackIdRef.current !== currentTrack?.id) return;
+      if (audio.currentTime > 0) saveEpisodeProgress(episodeId, audio.currentTime);
+    };
+    const onEnded = () => saveEpisodeProgress(episodeId, audio.duration || 0, true);
+    audio.addEventListener("ended", onEnded);
+    if (!isPlaying) {
+      save();
+      return () => audio.removeEventListener("ended", onEnded);
+    }
+    const timer = setInterval(save, 15_000);
+    return () => {
+      clearInterval(timer);
+      audio.removeEventListener("ended", onEnded);
+      if (!audio.ended) save();
+    };
+  }, [currentTrack, isPlaying, activeDeviceId, saveEpisodeProgress]);
+
   // Track play tracking: record to listening history + increment playCount
   const lastRecordedTrackIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!currentTrack || !isPlaying) return;
     if (!session?.user?.id) return;
+    if (currentTrack.podcast) return; // episodes save progress instead
     if (lastRecordedTrackIdRef.current === currentTrack.id) return;
 
     lastRecordedTrackIdRef.current = currentTrack.id;

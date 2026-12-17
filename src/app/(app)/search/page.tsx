@@ -2,6 +2,7 @@
 
 import {
   Headphones,
+  Mic,
   Music,
   Search,
   TrendingUp,
@@ -53,6 +54,7 @@ const STATIC_CATEGORIES = [
   { name: "Artists", color: "from-indigo-600 to-indigo-900", icon: User, href: "/artists" },
   { name: "Playlists", color: "from-emerald-600 to-emerald-900", icon: Music, href: "/playlists" },
   { name: "Daily Mixes", color: "from-violet-600 to-violet-900", icon: Music, href: "/daily-mixes" },
+  { name: "Podcasts", color: "from-teal-600 to-teal-900", icon: Mic, href: "/podcasts" },
 ];
 
 const GENRE_COLORS = [

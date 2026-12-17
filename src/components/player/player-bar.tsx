@@ -82,7 +82,7 @@ export function PlayerBar() {
                 </span>
               </span>
             </button>
-            <LikeButton trackId={currentTrack.id} tone="onDark" size="md" />
+            {!currentTrack.podcast && <LikeButton trackId={currentTrack.id} tone="onDark" size="md" />}
             <Button
               variant="ghost"
               size="icon"
@@ -126,19 +126,19 @@ export function PlayerBar() {
           </button>
           <div className="min-w-0">
             <Link
-              href={`/tracks/${currentTrack.id}`}
+              href={currentTrack.podcast ? `/podcasts/${currentTrack.podcast.id}` : `/tracks/${currentTrack.id}`}
               className="block truncate text-sm font-medium hover:underline"
             >
               {currentTrack.title}
             </Link>
             <Link
-              href={`/artists/${currentTrack.artist.id}`}
+              href={currentTrack.podcast ? `/podcasts/${currentTrack.podcast.id}` : `/artists/${currentTrack.artist.id}`}
               className="block truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
             >
               {currentTrack.artist.name}
             </Link>
           </div>
-          <LikeButton trackId={currentTrack.id} className="shrink-0" />
+          {!currentTrack.podcast && <LikeButton trackId={currentTrack.id} className="shrink-0" />}
         </div>
 
         {/* Transport */}

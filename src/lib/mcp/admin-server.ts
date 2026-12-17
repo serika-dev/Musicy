@@ -16,6 +16,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { registerLibraryTools } from "@/lib/mcp/library-tools";
+import { registerPodcastTools } from "@/lib/mcp/podcast-tools";
 import {
   assertOwnStagingKey,
   deleteObject,
@@ -80,7 +81,7 @@ export async function authenticateMcpRequest(
   return { ...user, keyName: apiKey.name };
 }
 
-const INSTRUCTIONS = `Musicy admin tools: upload music and manage the whole library (tracks, albums, artists, genres, lyrics, audio).
+const INSTRUCTIONS = `Musicy admin tools: upload music, manage the whole library (tracks, albums, artists, genres, lyrics, audio) and podcasts.
 
 Uploading local files (album or single tracks):
 1. create_upload_urls with the local paths of the audio files (and optionally a cover image). It returns a stagingKey and a ready-to-run curl command per file.
@@ -94,11 +95,13 @@ Editing: update_tracks edits any track field (title, artists, album, numbers, ye
 
 Cleanup: merge (duplicate artists/albums/tracks; keeps plays, likes and playlist entries), replace_track_audio (better file, same track), regenerate_renditions, delete_tracks / delete_album / delete_artist (permanent; need confirm: true — check with the user first).
 
+Podcasts: search_podcast_directory finds a show's RSS feed, add_podcast imports it (episodes stream from the publisher), then list_podcasts, refresh_podcast, update_podcast (hide/show, new feed URL) and delete_podcast (permanent; confirm: true).
+
 Images (covers, artist photos) can come from an uploaded stagingKey or an https URL. Artists are matched case-insensitively and through alternate names; new names create new artists, so check spelling with search_library first.`;
 
 export function createAdminMcpServer(admin: McpAdmin): McpServer {
   const server = new McpServer(
-    { name: "musicy-admin", title: "Musicy Admin", version: "2.0.0" },
+    { name: "musicy-admin", title: "Musicy Admin", version: "2.1.0" },
     { instructions: INSTRUCTIONS },
   );
 
@@ -428,6 +431,7 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
   );
 
   registerLibraryTools(server, admin);
+  registerPodcastTools(server);
 
   return server;
 }

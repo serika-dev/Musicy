@@ -32,6 +32,18 @@ export interface Track {
       imageUrl?: string
     }[]
   }
+  /**
+   * Set for podcast episodes: they stream straight from the publisher's URL
+   * instead of /api/tracks/:id/stream, and have no likes, lyrics or plays.
+   */
+  streamUrl?: string
+  podcast?: {
+    id: string
+    title: string
+    episodeId: string
+  }
+  /** Seconds to start from (podcast resume). */
+  resumeAt?: number
 }
 
 export interface TrackWithPlayCount extends Track {

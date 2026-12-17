@@ -67,7 +67,9 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
         ? "playlist"
         : playbackContext?.type === "daily-mix"
           ? "mix"
-          : null;
+          : playbackContext?.type === "podcast"
+            ? "podcast"
+            : null;
   const upNext = queue.slice(currentIndex + 1, currentIndex + 41);
   const sidePanel: Panel = panel === "lyrics" && !hasLyrics ? "queue" : panel;
   const showMobileLyrics = mobileLyrics && hasLyrics;
@@ -113,7 +115,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
     <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
         <Link
-          href={`/tracks/${currentTrack.id}`}
+          href={currentTrack.podcast ? `/podcasts/${currentTrack.podcast.id}` : `/tracks/${currentTrack.id}`}
           onClick={onClose}
           className={cn(
             "block truncate font-bold text-white hover:underline",
@@ -124,7 +126,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
         </Link>
         <div className="mt-0.5 flex min-w-0 items-center gap-2">
           <Link
-            href={`/artists/${currentTrack.artist.id}`}
+            href={currentTrack.podcast ? `/podcasts/${currentTrack.podcast.id}` : `/artists/${currentTrack.artist.id}`}
             onClick={onClose}
             className="inline-flex min-w-0 items-center gap-1 truncate text-base text-white/70 hover:text-white hover:underline"
           >
@@ -134,14 +136,14 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
           <QualityBadge variant="immersive" className="shrink-0" />
         </div>
       </div>
-      <LikeButton trackId={currentTrack.id} size="md" tone="onDark" className="shrink-0" />
+      {!currentTrack.podcast && <LikeButton trackId={currentTrack.id} size="md" tone="onDark" className="shrink-0" />}
     </div>
   );
 
   const queueList = (
     <div className="space-y-1">
       {upNext.length === 0 && (
-        <p className="px-2 py-8 text-sm text-white/60">Nothing queued after this song.</p>
+        <p className="px-2 py-8 text-sm text-white/60">Nothing queued after this.</p>
       )}
       {upNext.map((t) => {
         const art = getTrackArtwork(t);
@@ -204,7 +206,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
                     <p className="truncate font-bold">{currentTrack.title}</p>
                     <p className="truncate text-sm text-white/70">{currentTrack.artist.name}</p>
                   </div>
-                  <LikeButton trackId={currentTrack.id} tone="onDark" />
+                  {!currentTrack.podcast && <LikeButton trackId={currentTrack.id} tone="onDark" />}
                 </div>
                 <LyricsView variant="mobile" align="left" className="min-h-0 flex-1" />
                 <div className="shrink-0 pt-3">

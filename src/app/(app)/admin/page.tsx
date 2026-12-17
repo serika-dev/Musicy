@@ -17,6 +17,7 @@ import {
   FileText,
   Globe,
   Layers,
+  Mic,
   Music,
   Plus,
   RefreshCw,
@@ -69,6 +70,7 @@ import { AdminOverview } from "@/components/admin/admin-overview";
 import { AdminSettings } from "@/components/admin/admin-settings";
 import { AlbumUploader } from "@/components/admin/album-uploader";
 import { McpAccess } from "@/components/admin/mcp-access";
+import { PodcastManager } from "@/components/admin/podcast-manager";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useAdminAlbums,
@@ -1516,6 +1518,7 @@ export default function AdminPage() {
         { value: "albums", label: "Albums", icon: AlbumIcon, count: albumsData?.total, description: "Releases, artwork and track order." },
         { value: "artists", label: "Artists", icon: UserIcon, count: artistsData?.total, description: "Profiles, verification and duplicate merging." },
         { value: "collabs", label: "Collabs", icon: Users, count: collabsData?.total, description: "Group acts and the members they credit." },
+        { value: "podcasts", label: "Podcasts", icon: Mic, description: "Shows added from RSS feeds. Episodes stream from the publisher." },
       ],
     },
     {
@@ -2298,6 +2301,10 @@ export default function AdminPage() {
               />
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="podcasts" className="mt-0 space-y-6">
+          <PodcastManager />
         </TabsContent>
 
         {/* 💿 ALBUMS MANAGEMENT TAB (25 per page) */}

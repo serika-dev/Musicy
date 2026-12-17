@@ -199,9 +199,10 @@ export function McpAccess() {
             "Fetch lyrics for this album" · "Merge the duplicate artists"
           </p>
           <p>
-            26 tools: upload and import albums; list, inspect and edit tracks,
+            32 tools: upload and import albums; list, inspect and edit tracks,
             albums, artists and genres (in bulk); merge duplicates; fetch
-            lyrics; replace audio; rebuild renditions; delete. Endpoint:{" "}
+            lyrics; replace audio; rebuild renditions; add and manage
+            podcasts; delete. Endpoint:{" "}
             <span className="font-mono text-white/80">{endpoint}</span>
           </p>
         </div>
