@@ -1,4 +1,47 @@
 // Shared settings schema between client & server
+
+export type LibrarySort = "type" | "custom" | "alphabetical" | "creator"
+
+/**
+ * How the sidebar library is arranged. Items are keyed "kind:id"
+ * (e.g. "playlist:abc", "album:xyz", "special:liked").
+ */
+export interface LibraryLayout {
+  sort: LibrarySort
+  /** Pinned items, top first. */
+  pinned: string[]
+  /** Custom order of unpinned items (used when sort is "custom"). */
+  order: string[]
+}
+
+export const DEFAULT_LIBRARY_LAYOUT: LibraryLayout = {
+  sort: "type",
+  pinned: ["special:liked"],
+  order: [],
+}
+
+const LIBRARY_SORTS: LibrarySort[] = ["type", "custom", "alphabetical", "creator"]
+
+/** Coerce untrusted input into a valid layout (used by the settings API). */
+export function sanitizeLibraryLayout(raw: unknown): LibraryLayout {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>
+  const keys = (v: unknown) =>
+    Array.isArray(v)
+      ? [
+          ...new Set(
+            v.filter((k): k is string => typeof k === "string" && /^[a-z]+:[\w-]{1,64}$/.test(k)),
+          ),
+        ].slice(0, 500)
+      : []
+  return {
+    sort: LIBRARY_SORTS.includes(obj.sort as LibrarySort)
+      ? (obj.sort as LibrarySort)
+      : DEFAULT_LIBRARY_LAYOUT.sort,
+    pinned: keys(obj.pinned).slice(0, 50),
+    order: keys(obj.order),
+  }
+}
+
 export interface UserSettings {
   // Lyrics
   autoRomanizeLyrics: boolean
@@ -32,6 +75,9 @@ export interface UserSettings {
   onboardingCompleted: boolean
   /** Genres picked during onboarding; seeds recommendations before any likes. */
   favoriteGenres: string[]
+
+  // Sidebar library: sort, pins and custom order
+  libraryLayout: LibraryLayout
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -59,6 +105,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
 
   onboardingCompleted: false,
   favoriteGenres: [],
+
+  libraryLayout: DEFAULT_LIBRARY_LAYOUT,
 }
 
 export function mergeSettings(partial: Partial<UserSettings> | undefined | null): UserSettings {
@@ -66,7 +114,7 @@ export function mergeSettings(partial: Partial<UserSettings> | undefined | null)
 }
 
 /** Keys that record account state rather than preferences; "reset" keeps them. */
-export const ACCOUNT_STATE_KEYS = ["onboardingCompleted", "favoriteGenres"] as const
+export const ACCOUNT_STATE_KEYS = ["onboardingCompleted", "favoriteGenres", "libraryLayout"] as const
 
 /** Defaults for every preference, leaving account-state keys as they are. */
 export function resetPreferences(current: UserSettings): UserSettings {

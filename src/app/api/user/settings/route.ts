@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuthSession } from "@/lib/mobile-auth"
 import { prisma } from "@/lib/db"
 import { getSystemSetting } from "@/lib/settings"
-import { DEFAULT_SETTINGS, mergeSettings, type UserSettings } from "@/lib/settings-defaults"
+import {
+  DEFAULT_SETTINGS,
+  mergeSettings,
+  sanitizeLibraryLayout,
+  type UserSettings,
+} from "@/lib/settings-defaults"
 
 const QUALITIES: UserSettings["audioQuality"][] = ["auto", "low", "medium", "high", "lossless"]
 // Values older admin panels stored for DEFAULT_AUDIO_QUALITY.
@@ -58,6 +63,9 @@ export async function PUT(request: NextRequest) {
     sanitized.favoriteGenres = Array.isArray(raw)
       ? [...new Set(raw.filter((g): g is string => typeof g === "string" && g.trim().length > 0).map((g) => g.trim().slice(0, 60)))].slice(0, 20)
       : []
+  }
+  if ("libraryLayout" in sanitized) {
+    sanitized.libraryLayout = sanitizeLibraryLayout(sanitized.libraryLayout)
   }
   if ("onboardingCompleted" in sanitized) {
     sanitized.onboardingCompleted = sanitized.onboardingCompleted === true
