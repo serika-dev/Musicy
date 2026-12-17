@@ -23,6 +23,7 @@ export async function GET(req: any) {
       totalArtists,
       totalAlbums,
       recentTracks,
+      releasePool,
     ] = await Promise.all([
       prisma.track.count({ where: { isPublic: true } }),
       prisma.playlist.count({ where: { isPublic: true } }),
@@ -60,7 +61,76 @@ export async function GET(req: any) {
         },
         take: 10,
       }),
+      // A wider window of recent tracks, folded into albums below
+      prisma.track.findMany({
+        where: { isPublic: true },
+        select: {
+          id: true,
+          title: true,
+          duration: true,
+          filePath: true,
+          format: true,
+          genre: true,
+          artist: { select: { id: true, name: true, verified: true } },
+          album: {
+            select: {
+              id: true,
+              title: true,
+              coverImageUrl: true,
+              albumType: true,
+              isPublic: true,
+              artist: { select: { id: true, name: true } },
+              _count: { select: { tracks: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 400,
+      }),
     ])
+
+    // New releases grouped by album: one card per album (placed where its
+    // newest track lands), loose tracks without a public album stay singles.
+    type Release =
+      | {
+          type: "album"
+          id: string
+          title: string
+          coverImageUrl: string | null
+          albumType: string
+          artist: { id: string; name: string }
+          trackCount: number
+        }
+      | { type: "track"; track: Omit<(typeof releasePool)[number], "album"> & { album: { id: string; title: string; coverImageUrl: string | null } | null } }
+    const recentReleases: Release[] = []
+    const seenAlbums = new Set<string>()
+    for (const t of releasePool) {
+      if (recentReleases.length >= 20) break
+      const { album, ...track } = t
+      if (album?.isPublic) {
+        if (seenAlbums.has(album.id)) continue
+        seenAlbums.add(album.id)
+        recentReleases.push({
+          type: "album",
+          id: album.id,
+          title: album.title,
+          coverImageUrl: album.coverImageUrl,
+          albumType: album.albumType,
+          artist: album.artist,
+          trackCount: album._count.tracks,
+        })
+      } else {
+        recentReleases.push({
+          type: "track",
+          track: {
+            ...track,
+            album: album
+              ? { id: album.id, title: album.title, coverImageUrl: album.coverImageUrl }
+              : null,
+          },
+        })
+      }
+    }
 
     return NextResponse.json({
       stats: {
@@ -70,6 +140,7 @@ export async function GET(req: any) {
         albums: totalAlbums,
       },
       recentTracks,
+      recentReleases,
     })
   } catch (error) {
     console.error("Error fetching stats:", error)

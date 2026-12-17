@@ -6,6 +6,14 @@ import { Carousel, CarouselSlide } from "@/components/shared/carousel"
 import { MediaCard } from "@/components/shared/media-card"
 import { useMusicPlayer } from "@/contexts/music-player-context"
 
+const ALBUM_TYPE_LABEL: Record<string, string> = {
+  ALBUM: "Album",
+  EP: "EP",
+  SINGLE: "Single",
+  COMPILATION: "Compilation",
+  MIXTAPE: "Mixtape",
+}
+
 export function NewReleasesCards() {
   const { data: statsData, isLoading } = useStats()
   const { playTrack } = useMusicPlayer()
@@ -24,9 +32,12 @@ export function NewReleasesCards() {
     )
   }
 
-  const recentTracks = statsData?.recentTracks || []
+  // Older API responses only have recentTracks; treat each as its own release.
+  const releases =
+    statsData?.recentReleases ??
+    (statsData?.recentTracks || []).map((track) => ({ type: "track" as const, track }))
 
-  if (recentTracks.length === 0) {
+  if (releases.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
         <Music className="h-12 w-12 text-muted-foreground mb-3" />
@@ -35,20 +46,52 @@ export function NewReleasesCards() {
     )
   }
 
+  const playAlbum = async (albumId: string) => {
+    const res = await fetch(`/api/albums/${albumId}`)
+    if (!res.ok) return
+    const album = await res.json()
+    if (album.tracks?.length) {
+      playTrack(album.tracks[0], album.tracks, { type: "album", id: album.id, name: album.title })
+    }
+  }
+
   return (
     <Carousel>
-      {recentTracks.slice(0, 12).map((track) => (
-        <CarouselSlide key={track.id}>
-          <MediaCard
-            href={`/tracks/${track.id}`}
-            title={track.title}
-            subtitle={track.artist?.name}
-            subtitleHref={track.artist ? `/artists/${track.artist.id}` : undefined}
-            imageUrl={track.album?.coverImageUrl}
-            onPlay={(e) => { e.preventDefault(); e.stopPropagation(); playTrack(track) }}
-          />
-        </CarouselSlide>
-      ))}
+      {releases.slice(0, 16).map((release) =>
+        release.type === "album" ? (
+          <CarouselSlide key={`album-${release.id}`}>
+            <MediaCard
+              href={`/albums/${release.id}`}
+              title={release.title}
+              badge={ALBUM_TYPE_LABEL[release.albumType] ?? "Album"}
+              subtitle={release.artist.name}
+              subtitleHref={`/artists/${release.artist.id}`}
+              imageUrl={release.coverImageUrl}
+              onPlay={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                playAlbum(release.id)
+              }}
+            />
+          </CarouselSlide>
+        ) : (
+          <CarouselSlide key={`track-${release.track.id}`}>
+            <MediaCard
+              href={`/tracks/${release.track.id}`}
+              title={release.track.title}
+              badge="Track"
+              subtitle={release.track.artist?.name}
+              subtitleHref={release.track.artist ? `/artists/${release.track.artist.id}` : undefined}
+              imageUrl={release.track.album?.coverImageUrl}
+              onPlay={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                playTrack(release.track)
+              }}
+            />
+          </CarouselSlide>
+        ),
+      )}
     </Carousel>
   )
 }

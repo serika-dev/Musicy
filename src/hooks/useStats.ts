@@ -26,9 +26,23 @@ interface Track {
   }
 }
 
+export type Release =
+  | {
+      type: 'album'
+      id: string
+      title: string
+      coverImageUrl: string | null
+      albumType: 'ALBUM' | 'EP' | 'SINGLE' | 'COMPILATION' | 'MIXTAPE'
+      artist: { id: string; name: string }
+      trackCount: number
+    }
+  | { type: 'track'; track: Track }
+
 interface StatsResponse {
   stats: Stats
   recentTracks: Track[]
+  /** Newest tracks folded into one entry per album. */
+  recentReleases?: Release[]
 }
 
 export function useStats() {
