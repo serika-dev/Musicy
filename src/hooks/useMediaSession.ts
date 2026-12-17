@@ -84,12 +84,22 @@ export function useMediaSession({
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'
 
       // Set position state if available
-      if (duration > 0) {
-        navigator.mediaSession.setPositionState({
-          duration,
-          playbackRate: 1,
-          position: currentTime,
-        })
+      // While a new track loads, currentTime can still hold the previous
+      // track's position (or the new duration lags behind), and the browser
+      // throws if position > duration — so clamp it and never let it throw.
+      if (Number.isFinite(duration) && duration > 0) {
+        const position = Number.isFinite(currentTime)
+          ? Math.min(Math.max(currentTime, 0), duration)
+          : 0
+        try {
+          navigator.mediaSession.setPositionState({
+            duration,
+            playbackRate: 1,
+            position,
+          })
+        } catch {
+          // Some browsers reject transient states; the next update fixes it.
+        }
       }
     } else {
       // Clear metadata when no track
