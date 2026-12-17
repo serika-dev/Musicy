@@ -8,28 +8,32 @@
  * tracks, exactly like the web album uploader. Audio never passes through the
  * Next.js server on the way up, so there's no request body cap.
  */
-import { randomBytes, randomUUID } from "node:crypto";
-import {
-  CopyObjectCommand,
-  DeleteObjectCommand,
-  GetObjectCommand,
-  HeadObjectCommand,
-  PutObjectCommand,
-} from "@aws-sdk/client-s3";
+import { randomBytes } from "node:crypto";
+import { CopyObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { setAlbumTags } from "@/lib/genres";
+import { registerLibraryTools } from "@/lib/mcp/library-tools";
+import {
+  assertOwnStagingKey,
+  deleteObject,
+  fail,
+  filenameFromStagingKey,
+  json,
+  MAX_AUDIO_BYTES,
+  MAX_IMAGE_BYTES,
+  type McpAdmin,
+  readObject,
+  shellQuote,
+  stagingKeyFor,
+} from "@/lib/mcp/shared";
 import { B2_BUCKET, b2Client, getPublicUrl } from "@/lib/r2-client";
 import { ensureRenditions } from "@/lib/rendition-service";
 import {
   ALBUM_TYPES,
   audioMimeFor,
-  ensureAlbumCover,
-  fileExtension,
   type ImportTrackResult,
   imageMimeFor,
   importTrack,
@@ -41,13 +45,7 @@ export function generateMcpKey(): string {
   return MCP_KEY_PREFIX + randomBytes(32).toString("base64url");
 }
 
-export interface McpAdmin {
-  id: string;
-  email: string;
-  username: string | null;
-  displayName: string | null;
-  keyName: string;
-}
+export type { McpAdmin } from "@/lib/mcp/shared";
 
 /**
  * Resolve `Authorization: Bearer musicy_mcp_…` to an admin. Only keys minted
@@ -82,90 +80,25 @@ export async function authenticateMcpRequest(
   return { ...user, keyName: apiKey.name };
 }
 
-const MAX_AUDIO_BYTES = 2 * 1024 * 1024 * 1024; // 2GB
-const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
-
-function stagingPrefix(userId: string) {
-  return `uploads/mcp/${userId}/`;
-}
-
-/** The original filename rides along in the key so title fallback still works. */
-function stagingKeyFor(userId: string, filename: string): string {
-  const base = filename.replace(/^.*[\\/]/, "");
-  const ext = fileExtension(base);
-  const name = Buffer.from(base.slice(0, 180)).toString("base64url");
-  return `${stagingPrefix(userId)}${randomUUID()}/${name}.${ext}`;
-}
-
-function filenameFromStagingKey(key: string): string {
-  const last = key.split("/").pop() ?? "";
-  const dot = last.lastIndexOf(".");
-  try {
-    return (
-      Buffer.from(last.slice(0, dot), "base64url").toString("utf8") || last
-    );
-  } catch {
-    return last;
-  }
-}
-
-function assertOwnStagingKey(userId: string, key: string) {
-  if (!key.startsWith(stagingPrefix(userId)) || key.includes("..")) {
-    throw new Error(
-      `${key} is not one of your upload staging keys (get one from create_upload_urls)`,
-    );
-  }
-}
-
-async function readObject(key: string, maxBytes: number): Promise<Buffer> {
-  const head = await b2Client
-    .send(new HeadObjectCommand({ Bucket: B2_BUCKET, Key: key }))
-    .catch(() => null);
-  if (!head)
-    throw new Error(`Nothing uploaded at ${key} yet — did the PUT succeed?`);
-  if ((head.ContentLength ?? 0) > maxBytes)
-    throw new Error(`${key} is too large`);
-  const obj = await b2Client.send(
-    new GetObjectCommand({ Bucket: B2_BUCKET, Key: key }),
-  );
-  if (!obj.Body) throw new Error(`Empty object at ${key}`);
-  return Buffer.from(await obj.Body.transformToByteArray());
-}
-
-async function deleteObject(key: string) {
-  await b2Client
-    .send(new DeleteObjectCommand({ Bucket: B2_BUCKET, Key: key }))
-    .catch(() => {});
-}
-
-function json(data: unknown): CallToolResult {
-  return {
-    content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-    structuredContent: data as Record<string, unknown>,
-  };
-}
-
-function fail(message: string): CallToolResult {
-  return { content: [{ type: "text", text: message }], isError: true };
-}
-
-function shellQuote(s: string): string {
-  return `'${s.replace(/'/g, `'\\''`)}'`;
-}
-
-const INSTRUCTIONS = `Musicy admin tools for adding music to the library.
+const INSTRUCTIONS = `Musicy admin tools: upload music and manage the whole library (tracks, albums, artists, genres, lyrics, audio).
 
 Uploading local files (album or single tracks):
 1. create_upload_urls with the local paths of the audio files (and optionally a cover image). It returns a stagingKey and a ready-to-run curl command per file.
 2. Run the curl commands (they PUT the files straight to storage; running several in parallel is fine).
 3. import_uploads with the audio stagingKeys, the album fields you know (leave out what the tags already say), and coverStagingKey if you uploaded a cover. Send at most ~10 tracks per call; call again for the rest.
-4. get_album to check the result. Renditions (streaming qualities) are generated in the background; renditionStatus goes pending → ready.
+4. get_album to check the result. Renditions (streaming qualities) are generated in the background; renditionStatus goes pending → ready. fetch_lyrics with the albumId adds lyrics.
 
-Artists are matched to existing ones case-insensitively and through alternate names; tracks already in the library (same title + artist) are reported as duplicates and skipped. Use search_library first if unsure whether an album already exists, and pass albumId to add tracks to an existing album.`;
+Finding things: search_library (quick name search), list_tracks / list_albums (filters, e.g. missing: ["genre"]), get_track / get_album / get_artist, list_genres, library_overview (what needs attention), find_duplicates.
+
+Editing: update_tracks edits any track field (title, artists, album, numbers, year, genres, visibility, artwork, lyrics) for up to 200 tracks at once — use applyToAll for bulk changes. update_album (optionally pushing genre/year/visibility to its tracks), reorder_album, create_album (also to group loose tracks), update_artist (alternate names, bio, images, collab members), rename_genre.
+
+Cleanup: merge (duplicate artists/albums/tracks; keeps plays, likes and playlist entries), replace_track_audio (better file, same track), regenerate_renditions, delete_tracks / delete_album / delete_artist (permanent; need confirm: true — check with the user first).
+
+Images (covers, artist photos) can come from an uploaded stagingKey or an https URL. Artists are matched case-insensitively and through alternate names; new names create new artists, so check spelling with search_library first.`;
 
 export function createAdminMcpServer(admin: McpAdmin): McpServer {
   const server = new McpServer(
-    { name: "musicy-admin", title: "Musicy Admin", version: "1.0.0" },
+    { name: "musicy-admin", title: "Musicy Admin", version: "2.0.0" },
     { instructions: INSTRUCTIONS },
   );
 
@@ -253,46 +186,6 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
   );
 
   server.registerTool(
-    "get_album",
-    {
-      title: "Get album",
-      description:
-        "Album details with its tracks, in order, and each track's rendition status.",
-      inputSchema: { albumId: z.string().min(1) },
-      annotations: { readOnlyHint: true },
-    },
-    async ({ albumId }) => {
-      const album = await prisma.album.findUnique({
-        where: { id: albumId },
-        select: {
-          id: true,
-          title: true,
-          albumType: true,
-          releaseDate: true,
-          genre: true,
-          isPublic: true,
-          coverImageUrl: true,
-          artist: { select: { id: true, name: true } },
-          tracks: {
-            orderBy: [{ trackNumber: "asc" }, { title: "asc" }],
-            select: {
-              id: true,
-              title: true,
-              trackNumber: true,
-              duration: true,
-              format: true,
-              renditionStatus: true,
-              artist: { select: { name: true } },
-            },
-          },
-        },
-      });
-      if (!album) return fail(`Album ${albumId} not found`);
-      return json({ ...album, url: `/albums/${album.id}` });
-    },
-  );
-
-  server.registerTool(
     "create_upload_urls",
     {
       title: "Create upload URLs",
@@ -371,6 +264,11 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
                 .optional()
                 .describe("Override the tagged track artist"),
               trackNumber: z.number().int().min(0).optional(),
+              genre: z
+                .string()
+                .optional()
+                .describe("Override the genre for this track only"),
+              year: z.number().int().min(1000).max(2100).optional(),
             }),
           )
           .min(1)
@@ -443,8 +341,8 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
             albumId: album.albumId,
             albumTitle: album.title,
             albumArtistName: album.artistName,
-            year: album.year,
-            genre: album.genre,
+            year: t.year ?? album.year,
+            genre: t.genre ?? album.genre,
             albumType: album.albumType,
             isPublic: album.isPublic,
             cover,
@@ -511,72 +409,6 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
   );
 
   server.registerTool(
-    "update_album",
-    {
-      title: "Update album",
-      description:
-        "Fix an album after import: title, year, genre, type, visibility, or replace its cover with an uploaded image.",
-      inputSchema: {
-        albumId: z.string().min(1),
-        title: z.string().min(1).optional(),
-        year: z.number().int().min(1900).max(2100).optional(),
-        genre: z.string().optional(),
-        albumType: z.enum(ALBUM_TYPES).optional(),
-        isPublic: z.boolean().optional(),
-        coverStagingKey: z.string().optional(),
-      },
-      annotations: { idempotentHint: true },
-    },
-    async ({
-      albumId,
-      title,
-      year,
-      genre,
-      albumType,
-      isPublic,
-      coverStagingKey,
-    }) => {
-      const album = await prisma.album.findUnique({ where: { id: albumId } });
-      if (!album) return fail(`Album ${albumId} not found`);
-      await prisma.album.update({
-        where: { id: albumId },
-        data: {
-          ...(title ? { title: title.trim() } : {}),
-          ...(year ? { releaseDate: new Date(year, 0, 1) } : {}),
-          ...(albumType ? { albumType } : {}),
-          ...(isPublic !== undefined ? { isPublic } : {}),
-        },
-      });
-      if (genre !== undefined) await setAlbumTags(prisma, albumId, genre);
-      if (coverStagingKey) {
-        try {
-          assertOwnStagingKey(admin.id, coverStagingKey);
-          const mime = imageMimeFor(filenameFromStagingKey(coverStagingKey));
-          if (!mime) return fail("coverStagingKey is not an image");
-          const data = await readObject(coverStagingKey, MAX_IMAGE_BYTES);
-          await ensureAlbumCover(album, { data, mime }, { replace: true });
-          await deleteObject(coverStagingKey);
-        } catch (e) {
-          return fail((e as Error).message);
-        }
-      }
-      const updated = await prisma.album.findUnique({
-        where: { id: albumId },
-        select: {
-          id: true,
-          title: true,
-          albumType: true,
-          releaseDate: true,
-          genre: true,
-          isPublic: true,
-          coverImageUrl: true,
-        },
-      });
-      return json(updated);
-    },
-  );
-
-  server.registerTool(
     "discard_uploads",
     {
       title: "Discard uploads",
@@ -594,6 +426,8 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
       return json({ deleted: stagingKeys.length });
     },
   );
+
+  registerLibraryTools(server, admin);
 
   return server;
 }

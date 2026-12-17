@@ -194,9 +194,14 @@ export function McpAccess() {
           <p className="italic">
             "Upload the album in ~/Music/YOASOBI/THE BOOK to Musicy"
           </p>
+          <p className="italic">
+            "Give every track without a genre one based on its album" ·
+            "Fetch lyrics for this album" · "Merge the duplicate artists"
+          </p>
           <p>
-            Tools: create_upload_urls, import_uploads, search_library,
-            get_album, update_album, discard_uploads, whoami. Endpoint:{" "}
+            26 tools: upload and import albums; list, inspect and edit tracks,
+            albums, artists and genres (in bulk); merge duplicates; fetch
+            lyrics; replace audio; rebuild renditions; delete. Endpoint:{" "}
             <span className="font-mono text-white/80">{endpoint}</span>
           </p>
         </div>
