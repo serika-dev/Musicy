@@ -40,3 +40,19 @@ export async function PUT(
   });
   return NextResponse.json(saved);
 }
+
+// DELETE /api/podcasts/episodes/:id/progress: forget where the listener got
+// to, which takes the episode out of "Continue listening".
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const session = await getAuthSession(request);
+  if (!session?.user?.id)
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const { id } = await params;
+  await prisma.podcastEpisodeProgress.deleteMany({
+    where: { userId: session.user.id, episodeId: id },
+  });
+  return NextResponse.json({ ok: true });
+}

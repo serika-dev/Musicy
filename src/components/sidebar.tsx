@@ -3,6 +3,10 @@
 import Link from "next/link"
 import Image from "next/image"
 import { useSession } from "next-auth/react"
+import {
+  targetFromHref,
+  useContextMenu,
+} from "@/components/context-menu/context-menu-provider"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -10,7 +14,6 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -134,7 +137,40 @@ function LibraryRow({
   onDrop,
   onDragEnd,
 }: LibraryRowProps) {
-  const [menuOpen, setMenuOpen] = useState(false)
+  const { openMenu } = useContextMenu()
+  const showMenu = (e: {
+    clientX: number
+    clientY: number
+    preventDefault: () => void
+    stopPropagation: () => void
+  }) =>
+    openMenu(e, targetFromHref(item.href), {
+      entries: [
+        {
+          type: "item",
+          id: "pin",
+          label: pinned ? "Unpin" : "Pin to top",
+          icon: pinned ? PinOff : Pin,
+          onSelect: onTogglePin,
+        },
+        {
+          type: "item",
+          id: "move-up",
+          label: "Move up",
+          icon: ArrowUp,
+          disabled: !canMoveUp,
+          onSelect: () => onMove(-1),
+        },
+        {
+          type: "item",
+          id: "move-down",
+          label: "Move down",
+          icon: ArrowDown,
+          disabled: !canMoveDown,
+          onSelect: () => onMove(1),
+        },
+      ],
+    })
 
   return (
     <li
@@ -155,10 +191,7 @@ function LibraryRow({
         onDrop()
       }}
       onDragEnd={onDragEnd}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        setMenuOpen(true)
-      }}
+      onContextMenu={showMenu}
     >
       {dropIndicator && (
         <div
@@ -200,35 +233,23 @@ function LibraryRow({
         )}
       </Link>
 
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={`Options for ${item.title}`}
-            className={cn(
-              "absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100",
-              menuOpen ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
-            )}
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem onSelect={onTogglePin}>
-            {pinned ? <PinOff className="mr-2 h-4 w-4" /> : <Pin className="mr-2 h-4 w-4" />}
-            {pinned ? "Unpin" : "Pin to top"}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={!canMoveUp} onSelect={() => onMove(-1)}>
-            <ArrowUp className="mr-2 h-4 w-4" />
-            Move up
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!canMoveDown} onSelect={() => onMove(1)}>
-            <ArrowDown className="mr-2 h-4 w-4" />
-            Move down
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <button
+        type="button"
+        aria-label={`Options for ${item.title}`}
+        aria-haspopup="menu"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          showMenu({
+            clientX: r.right,
+            clientY: r.bottom + 4,
+            preventDefault: () => e.preventDefault(),
+            stopPropagation: () => e.stopPropagation(),
+          })
+        }}
+        className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100"
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
     </li>
   )
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { AlbumSpotlight } from "@/components/album-spotlight";
+import { useContextMenu } from "@/components/context-menu/context-menu-provider";
 import { ArtistCard } from "@/components/shared/artist-card";
 import { DailyMixes } from "@/components/daily-mixes";
 import { FeaturedPlaylists } from "@/components/featured-playlists";
@@ -33,6 +34,7 @@ export default function Home() {
   const { data: feedData } = useUserFeed();
   const { data: followedArtistsData } = useFollowedArtists(12, 0);
   const { playTrack } = useMusicPlayer();
+  const { openMenu } = useContextMenu();
 
   useEffect(() => {
     const updateGreeting = () => {
@@ -148,6 +150,8 @@ export default function Home() {
             stop(e);
             resumeAlbum(album.id, item.lastTrackId);
           },
+          menu: (e: React.MouseEvent) =>
+            openMenu(e, { kind: "album", id: album.id }, { recentKey: `album:${album.id}` }),
         };
       }
       const { track } = item;
@@ -163,6 +167,8 @@ export default function Home() {
           stop(e);
           playTrack(track);
         },
+        menu: (e: React.MouseEvent) =>
+          openMenu(e, { kind: "track", id: track.id, track }, { recentKey: `track:${track.id}` }),
       };
     });
     const topArtists = feedData?.topArtists || [];
@@ -193,7 +199,11 @@ export default function Home() {
           <section className="space-y-4 md:space-y-6">
             <SectionHeader title="Jump back in" />
             {jumpBackIn.length === 1 ? (
-              <div className="group flex items-center justify-between gap-4 rounded-lg bg-foreground/[0.06] p-3 transition-colors hover:bg-foreground/[0.1] sm:p-4">
+              <section
+                aria-label="Last played"
+                onContextMenu={jumpBackIn[0].menu}
+                className="group flex items-center justify-between gap-4 rounded-lg bg-foreground/[0.06] p-3 transition-colors hover:bg-foreground/[0.1] sm:p-4"
+              >
                 <div className="flex items-center gap-4 min-w-0">
                   <div className="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-md shadow-lg shadow-black/40 sm:h-20 sm:w-20">
                     <img
@@ -231,7 +241,7 @@ export default function Home() {
                   <Play className="mr-2 h-4 w-4 fill-current shrink-0" />
                   Resume
                 </Button>
-              </div>
+              </section>
             ) : (
               <Carousel>
                 {jumpBackIn.map((item) => (
@@ -244,6 +254,7 @@ export default function Home() {
                       subtitleHref={item.subtitleHref}
                       imageUrl={item.imageUrl}
                       onPlay={item.play}
+                      onContextMenu={item.menu}
                     />
                   </CarouselSlide>
                 ))}

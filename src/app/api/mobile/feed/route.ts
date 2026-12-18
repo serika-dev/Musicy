@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/mobile-auth";
+import { getHiddenRecent, isHiddenHistory } from "@/lib/hidden-recent";
 
 export async function GET(request: NextRequest) {
   try {
@@ -217,7 +218,9 @@ export async function GET(request: NextRequest) {
       take: 30,
       distinct: ["trackId"],
     });
+    const hiddenRecent = await getHiddenRecent(userId);
     const recentlyPlayed = recentlyPlayedHistory
+      .filter((h) => !isHiddenHistory(hiddenRecent, h))
       .map((h) => h.track)
       .slice(0, 12);
 

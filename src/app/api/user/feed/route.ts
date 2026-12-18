@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { getAuthSession } from "@/lib/mobile-auth";
+import { getHiddenRecent, isHiddenHistory } from "@/lib/hidden-recent"
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,6 +15,7 @@ export async function GET(request: NextRequest) {
     }
 
     const userId = session.user.id
+    const hiddenRecent = await getHiddenRecent(userId)
 
     // Get user's followed artist IDs
     const followed = await prisma.artistFollow.findMany({
@@ -245,20 +247,24 @@ export async function GET(request: NextRequest) {
       take: 30,
       distinct: ["trackId"],
     })
-    const recentlyPlayed = recentlyPlayedHistory.map((h) => h.track).slice(0, 12)
+    const recentlyPlayed = recentlyPlayedHistory
+      .filter((h) => !isHiddenHistory(hiddenRecent, h))
+      .map((h) => h.track)
+      .slice(0, 12)
 
     // "Jump back in" items: plays that came from an album collapse into one
     // album entry (resuming at the last track played from it); anything else
     // stays a single track.
     const contextHistory = await prisma.listeningHistory.findMany({
       where: { userId },
-      select: { trackId: true, contextType: true, contextId: true },
+      select: { trackId: true, contextType: true, contextId: true, playedAt: true },
       orderBy: { playedAt: "desc" },
-      take: 150,
+      take: 200,
     })
     const recentSlots: { key: string; trackId: string; albumId?: string }[] = []
     const seenSlots = new Set<string>()
     for (const h of contextHistory) {
+      if (isHiddenHistory(hiddenRecent, h)) continue
       const albumId =
         h.contextType === "album" && h.contextId ? h.contextId : undefined
       const key = albumId ? `album:${albumId}` : `track:${h.trackId}`

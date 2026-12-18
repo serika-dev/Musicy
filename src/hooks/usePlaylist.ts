@@ -38,7 +38,7 @@ export interface PlaylistsResponse {
 }
 
 // Hook to fetch playlists
-export function usePlaylists(userOnly = false, limit = 10, offset = 0) {
+export function usePlaylists(userOnly = false, limit = 10, offset = 0, enabled = true) {
   return useQuery<PlaylistsResponse>({
     queryKey: ['playlists', { userOnly, limit, offset }],
     queryFn: async () => {
@@ -54,6 +54,7 @@ export function usePlaylists(userOnly = false, limit = 10, offset = 0) {
       }
       return response.json()
     },
+    enabled,
   })
 }
 

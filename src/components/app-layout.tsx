@@ -7,6 +7,7 @@ import { MobileNav } from "@/components/mobile-nav"
 import { SiteFooter } from "@/components/site-footer"
 import { OnboardingGate } from "@/components/onboarding-gate"
 import { AnnouncementBar } from "@/components/announcement-bar"
+import { ContextMenuProvider } from "@/components/context-menu/context-menu-provider"
 import { useMusicPlayer } from "@/contexts/music-player-context"
 import { useSession } from "next-auth/react"
 import { usePathname } from "next/navigation"
@@ -68,6 +69,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   }
 
   return (
+    <ContextMenuProvider>
     <div className="flex h-dvh flex-col bg-background text-foreground">
       {session && <OnboardingGate enabled={publicSettings.ONBOARDING_ENABLED !== "false"} />}
       {!isAuthPage && <Header />}
@@ -120,5 +122,6 @@ export function AppLayout({ children }: AppLayoutProps) {
       <PlayerBar />
       {showSidebar && <MobileNav />}
     </div>
+    </ContextMenuProvider>
   )
 }

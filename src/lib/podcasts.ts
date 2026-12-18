@@ -16,6 +16,8 @@ const MAX_REDIRECTS = 5;
 // Some feeds ship 3000px PNGs of 60MB+; we download them once and shrink.
 const MAX_ARTWORK_BYTES = 100 * 1024 * 1024;
 const ARTWORK_SIZE = 1400;
+// A 66MB cover can take a while on a slow link; feeds keep the short timeout.
+const ARTWORK_TIMEOUT_MS = 90_000;
 /** Feeds older than this are refreshed in the background when viewed. */
 export const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
 
@@ -99,14 +101,14 @@ async function assertPublicUrl(raw: string): Promise<URL> {
 /** GET a public URL, following redirects ourselves so each hop is checked. */
 async function fetchPublic(
   startUrl: string,
-  opts: { maxBytes: number; accept: string },
+  opts: { maxBytes: number; accept: string; timeoutMs?: number },
 ): Promise<{ body: Buffer; contentType: string; finalUrl: string }> {
   let current = startUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const url = await assertPublicUrl(current);
     const res = await fetch(url, {
       redirect: "manual",
-      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? FEED_TIMEOUT_MS),
       headers: { "User-Agent": "Musicy podcast fetcher", Accept: opts.accept },
     });
     if (res.status >= 300 && res.status < 400) {
@@ -173,6 +175,7 @@ async function rehostArtwork(
     const { body, contentType } = await fetchPublic(sourceUrl, {
       maxBytes: MAX_ARTWORK_BYTES,
       accept: "image/*",
+      timeoutMs: ARTWORK_TIMEOUT_MS,
     });
     if (!IMAGE_EXT[contentType] && !contentType.startsWith("image/"))
       return null;

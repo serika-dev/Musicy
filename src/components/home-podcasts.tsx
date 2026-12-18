@@ -1,6 +1,7 @@
 "use client";
 
 import { Mic } from "lucide-react";
+import { useContextMenu } from "@/components/context-menu/context-menu-provider";
 import { Carousel, CarouselSlide } from "@/components/shared/carousel";
 import { MediaCard } from "@/components/shared/media-card";
 import { SectionHeader } from "@/components/shared/section-header";
@@ -16,6 +17,7 @@ import {
 export function HomeContinueEpisodes() {
   const { data } = usePodcastLibrary();
   const { playTrack } = useMusicPlayer();
+  const { openMenu } = useContextMenu();
   const episodes = data?.continueListening ?? [];
   if (episodes.length === 0) return null;
 
@@ -55,6 +57,13 @@ export function HomeContinueEpisodes() {
                   e.stopPropagation();
                   play(ep);
                 }}
+                onContextMenu={(e) =>
+                  openMenu(
+                    e,
+                    { kind: "episode", episode: ep },
+                    { continueListening: true },
+                  )
+                }
               />
             </CarouselSlide>
           );

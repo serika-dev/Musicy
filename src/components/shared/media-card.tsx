@@ -23,6 +23,8 @@ interface MediaCardProps {
   onPlay?: (e: React.MouseEvent) => void
   fallback?: React.ReactNode
   className?: string
+  /** Custom right-click menu (otherwise the link decides it). */
+  onContextMenu?: (e: React.MouseEvent) => void
 }
 
 export function MediaCard({
@@ -36,12 +38,14 @@ export function MediaCard({
   onPlay,
   fallback,
   className,
+  onContextMenu,
 }: MediaCardProps) {
   const router = useRouter()
 
   return (
     <Link
       href={href}
+      onContextMenu={onContextMenu}
       className={cn(
         // Spotify-style tile: the whole card lifts onto a panel on hover.
         "group block rounded-lg p-2 -m-2 transition-colors duration-200 hover:bg-panel-hover focus:outline-none focus-visible:bg-panel-hover md:p-3 md:-m-3",

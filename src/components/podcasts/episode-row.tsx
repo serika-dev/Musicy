@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useContextMenu } from "@/components/context-menu/context-menu-provider";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { useMarkPlayed } from "@/hooks/usePodcasts";
 import {
@@ -30,6 +31,7 @@ export function EpisodeRow({
   const { currentTrack, isPlaying, playTrack, togglePlayPause } =
     useMusicPlayer();
   const markPlayed = useMarkPlayed();
+  const { openMenu } = useContextMenu();
   const [expanded, setExpanded] = useState(false);
 
   const isCurrent = currentTrack?.podcast?.episodeId === episode.id;
@@ -58,7 +60,10 @@ export function EpisodeRow({
   };
 
   return (
-    <article className="group flex gap-4 border-b border-border/60 py-4 last:border-b-0">
+    <article
+      onContextMenu={(e) => openMenu(e, { kind: "episode", episode })}
+      className="group flex gap-4 border-b border-border/60 py-4 last:border-b-0"
+    >
       {showPodcast && (
         <Link
           href={`/podcasts/${episode.podcast.id}`}

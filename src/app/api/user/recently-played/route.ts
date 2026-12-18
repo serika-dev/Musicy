@@ -1,6 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getAuthSession } from "@/lib/mobile-auth"
 import { prisma } from "@/lib/db"
+import {
+  getHiddenRecent,
+  hideRecent,
+  isHiddenHistory,
+  RECENT_KEY,
+} from "@/lib/hidden-recent"
 
 export async function GET(request: NextRequest) {
   try {
@@ -53,7 +59,10 @@ export async function GET(request: NextRequest) {
       distinct: ["trackId"],
     })
 
-    const tracks = history.map((h) => h.track)
+    const hidden = await getHiddenRecent(session.user.id)
+    const tracks = history
+      .filter((h) => !isHiddenHistory(hidden, h))
+      .map((h) => h.track)
 
     return NextResponse.json({
       tracks: JSON.parse(
@@ -69,4 +78,21 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     )
   }
+}
+
+/**
+ * DELETE /api/user/recently-played?key=album:<id>|track:<id>
+ * Hides the album or track from recently played (plays are kept for stats).
+ */
+export async function DELETE(request: NextRequest) {
+  const session = await getAuthSession(request)
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 })
+  }
+  const key = request.nextUrl.searchParams.get("key") ?? ""
+  if (!RECENT_KEY.test(key)) {
+    return NextResponse.json({ message: "Invalid key" }, { status: 400 })
+  }
+  await hideRecent(session.user.id, key)
+  return NextResponse.json({ ok: true })
 }

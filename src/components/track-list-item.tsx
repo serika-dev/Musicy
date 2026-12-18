@@ -8,7 +8,7 @@ import { formatDuration } from "@/lib/utils"
 import type { Track } from "@/types/track"
 import { AddToPlaylistButton } from "@/components/add-to-playlist-button"
 import { LikeButton } from "@/components/shared/like-button"
-import { ShareMenu } from "@/components/share-menu"
+import { useContextMenu } from "@/components/context-menu/context-menu-provider"
 import { MoreHorizontal, Users, Music } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useMusicPlayer } from "@/contexts/music-player-context"
@@ -41,6 +41,8 @@ export function TrackListItem({
 }: TrackListItemProps) {
   const active = isCurrentTrack
   const { togglePlayPause } = useMusicPlayer()
+  const { openMenu } = useContextMenu()
+  const menuTarget = { kind: "track" as const, id: track.id, track }
   // Clicking the current track pauses/resumes rather than restarting it.
   const handlePlay = () => (active ? togglePlayPause() : onPlay())
   const eq = (
@@ -72,6 +74,7 @@ export function TrackListItem({
           handlePlay()
         }
       }}
+      onContextMenu={(e) => openMenu(e, menuTarget)}
       tabIndex={0}
       role="button"
       aria-label={`Play ${track.title} by ${track.artist.name}`}
@@ -255,26 +258,22 @@ export function TrackListItem({
           {formatDuration(track.duration)}
         </span>
 
-        <ShareMenu
-          title={track.title}
-          url={`/tracks/${track.id}`}
-          id={track.id}
-          type="track"
-          trigger={
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`More options for ${track.title}`}
-              className="h-8 w-8 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-              }}
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          }
-        />
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={`More options for ${track.title}`}
+          aria-haspopup="menu"
+          className="h-8 w-8 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            openMenu(
+              { clientX: r.right, clientY: r.bottom + 4, preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation() },
+              menuTarget,
+            )
+          }}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
       </div>
     </div>
   )

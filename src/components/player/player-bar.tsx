@@ -4,6 +4,7 @@ import { Maximize2, Music2, Pause, Play } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { useContextMenu } from "@/components/context-menu/context-menu-provider";
 import { DownloadButton } from "@/components/download-button";
 import { LikeButton } from "@/components/shared/like-button";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export function PlayerBar() {
     duration,
   } = useMusicPlayer();
   const [fullscreen, setFullscreen] = useState(false);
+  const { openMenu } = useContextMenu();
   const artwork = getTrackArtwork(currentTrack);
   const tint = useArtworkColor(artwork);
 
@@ -112,7 +114,18 @@ export function PlayerBar() {
         className="hidden h-[var(--player-dock-h)] shrink-0 items-center gap-4 bg-background px-4 lg:flex"
       >
         {/* Now playing */}
-        <div className="flex w-[30%] min-w-[11rem] items-center gap-3.5">
+        <section
+          aria-label="Now playing"
+          className="flex w-[30%] min-w-[11rem] items-center gap-3.5"
+          onContextMenu={(e) =>
+            openMenu(
+              e,
+              currentTrack.podcast
+                ? { kind: "podcast", id: currentTrack.podcast.id }
+                : { kind: "track", id: currentTrack.id, track: currentTrack },
+            )
+          }
+        >
           <button
             type="button"
             onClick={() => setFullscreen(true)}
@@ -139,7 +152,7 @@ export function PlayerBar() {
             </Link>
           </div>
           {!currentTrack.podcast && <LikeButton trackId={currentTrack.id} className="shrink-0" />}
-        </div>
+        </section>
 
         {/* Transport */}
         <div className="flex max-w-[45rem] flex-1 flex-col items-center gap-1">

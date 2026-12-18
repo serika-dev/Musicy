@@ -67,6 +67,8 @@ interface MusicPlayerContextType {
 
   // Queue actions
   setQueue: (tracks: Track[], startIndex?: number) => void;
+  /** Queue tracks right after the current one ("next") or at the end. */
+  enqueue: (tracks: Track[], mode: "next" | "end") => void;
 
   // Audio element ref for components that need direct access
   audioRef: React.RefObject<HTMLAudioElement | null>;
@@ -114,6 +116,21 @@ const QUEUE_WINDOW_BEFORE = 10;
 const QUEUE_WINDOW_SIZE = 80;
 
 // Utility function to shuffle array
+/** Insert tracks after `currentIndex` ("next") or at the end of the queue. */
+function insertIntoQueue(
+  queue: Track[],
+  currentIndex: number,
+  tracks: Track[],
+  mode: "next" | "end",
+): Track[] {
+  if (mode === "end" || currentIndex < 0) return [...queue, ...tracks];
+  return [
+    ...queue.slice(0, currentIndex + 1),
+    ...tracks,
+    ...queue.slice(currentIndex + 1),
+  ];
+}
+
 function shuffleArray<T>(array: T[]): T[] {
   const shuffled = [...array];
   for (let i = shuffled.length - 1; i > 0; i--) {
@@ -758,6 +775,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
           queue?: Track[];
           index?: number;
           mode?: string;
+          tracks?: Track[];
         };
 
         // Allow remote device to trigger claim directly
@@ -858,6 +876,28 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
               .catch((err) =>
                 console.error("Remote playTrack fetch failed:", err),
               );
+            break;
+          }
+          case "enqueue": {
+            const tracks = payload.tracks;
+            if (!tracks?.length) break;
+            const mode = payload.mode === "next" ? "next" : "end";
+            if (!currentTrackRef.current) {
+              setQueueState(tracks);
+              setCurrentIndex(0);
+              setCurrentTrack(tracks[0]);
+              setIsPlaying(true);
+              shouldAutoPlayRef.current = true;
+              break;
+            }
+            setQueueState((prev) =>
+              insertIntoQueue(
+                prev,
+                prev.findIndex((t) => t.id === currentTrackRef.current?.id),
+                tracks,
+                mode,
+              ),
+            );
             break;
           }
           case "shuffle":
@@ -1448,6 +1488,31 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const enqueue = useCallback<MusicPlayerContextType["enqueue"]>(
+    (tracks, mode) => {
+      if (tracks.length === 0) return;
+      const target = ensureActiveDeviceIfNone();
+      if (target && target !== deviceId) {
+        syncPublish({
+          type: "command",
+          targetDeviceId: target,
+          payload: { action: "enqueue", tracks: tracks.slice(0, 80), mode },
+        });
+        return;
+      }
+      if (!currentTrack) {
+        setQueueState(tracks);
+        setCurrentIndex(0);
+        setCurrentTrack(tracks[0]);
+        setIsPlaying(true);
+        shouldAutoPlayRef.current = true;
+        return;
+      }
+      setQueueState((prev) => insertIntoQueue(prev, currentIndex, tracks, mode));
+    },
+    [currentTrack, currentIndex, ensureActiveDeviceIfNone, deviceId, syncPublish],
+  );
+
   // Media Session API integration for browser controls and notifications
   useMediaSession({
     currentTrack,
@@ -1573,6 +1638,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     toggleRepeat,
     toggleShuffle,
     setQueue,
+    enqueue,
     audioRef,
     isCurrentTrack,
     isAutoplayBlocked,
