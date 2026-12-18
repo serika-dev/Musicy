@@ -18,7 +18,7 @@ const ADS_URL = (process.env.NEXT_PUBLIC_SERIKA_ADS_URL || "https://cdn.serika.d
 // with NEXT_PUBLIC_SERIKA_ADS_AUDIO_PLACEMENT; set it to "off" to disable ads.
 const PLACEMENT_SETTING = process.env.NEXT_PUBLIC_SERIKA_ADS_AUDIO_PLACEMENT || "8";
 const PLACEMENT = PLACEMENT_SETTING === "off" ? "" : PLACEMENT_SETTING;
-/** Seconds of music actually played (song audio, not wall time) between breaks. */
+/** Seconds of songs (each counted at its full length) between ad breaks. */
 const INTERVAL = Number(process.env.NEXT_PUBLIC_SERIKA_ADS_INTERVAL_SECONDS) || 15 * 60;
 const CLOCK_KEY = "musicy:ad-clock";
 const FETCH_TIMEOUT_MS = 4000;
@@ -96,7 +96,7 @@ export function useAdBreaks({
   isPlaying: boolean;
   volume: number;
   isMuted: boolean;
-  /** The song's playback position; the clock advances as it does. */
+  /** The song's playback position (to tell when a song really starts). */
   currentTime: number;
   track: Track | null;
   /** Stop whatever the main player is still playing (the previous song). */
@@ -135,36 +135,37 @@ export function useAdBreaks({
     };
   }, [signedIn]);
 
-  // Count music actually played towards the next break: the song's own
-  // playback position moving forward, a second at a time. Pauses, buffering,
-  // seeking ahead, podcasts and ads don't count, so 15 minutes of songs is
-  // 15 minutes of listening.
+  // Count songs towards the next break by their full length: a song counts
+  // in full as soon as it actually starts playing, whether it's finished or
+  // skipped. So songs adding up to 15 minutes, then an ad. Podcasts and the
+  // ads themselves don't count.
   useEffect(() => {
     clockRef.current = readClock();
   }, []);
-  const lastRef = useRef<{ id: string; t: number } | null>(null);
-  const unsavedRef = useRef(0);
+  const lastRef = useRef<{ id: string; t: number; counted: boolean } | null>(null);
   const trackId = track?.id ?? null;
+  const trackDuration = track?.duration ?? 0;
   const isMusic = !!track && !track.podcast && !track.streamUrl;
   useEffect(() => {
-    if (!trackId || !enabled || !isMusic || adBreak) {
-      lastRef.current = trackId ? { id: trackId, t: currentTime } : null;
+    if (!trackId) {
+      lastRef.current = null;
       return;
     }
     const last = lastRef.current;
-    lastRef.current = { id: trackId, t: currentTime };
-    if (!last || last.id !== trackId) return;
-    const delta = currentTime - last.t;
-    // Normal playback moves under ~1s per update; bigger jumps are seeks.
-    if (delta <= 0 || delta > 2) return;
+    // A new song, or the same one started again (repeat, replay): a new play.
+    // (Seeking back within a song isn't a replay; going back to its start is.)
+    const newPlay =
+      !last || last.id !== trackId || (currentTime < 3 && currentTime < last.t - 2);
+    const counted = newPlay ? false : last.counted;
+    lastRef.current = { id: trackId, t: currentTime, counted };
+    if (counted || !enabled || !isMusic || adBreak) return;
+    // Count it once it's really playing (its position has started moving).
+    if (newPlay || currentTime <= 0 || currentTime <= (last?.t ?? 0)) return;
+    lastRef.current.counted = true;
     // The stored value can be ahead (another tab, or set by hand to test).
-    clockRef.current = Math.max(clockRef.current, readClock()) + delta;
-    unsavedRef.current += delta;
-    if (unsavedRef.current >= 5) {
-      unsavedRef.current = 0;
-      writeClock(clockRef.current);
-    }
-  }, [currentTime, trackId, enabled, isMusic, adBreak]);
+    clockRef.current = Math.max(clockRef.current, readClock()) + Math.max(0, trackDuration);
+    writeClock(clockRef.current);
+  }, [currentTime, trackId, trackDuration, enabled, isMusic, adBreak]);
 
   // The listener's pause/play and volume apply to the ad too.
   useEffect(() => {
