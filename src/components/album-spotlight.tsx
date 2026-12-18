@@ -1,13 +1,11 @@
 "use client"
 
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react"
-import Link from "next/link"
 import { useEffect, useState } from "react"
-import { ALBUM_TYPE_LABEL } from "@/components/home/labels"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
+import { Play, Pause, ChevronLeft, ChevronRight } from "lucide-react"
+import { Album, useAlbum } from "@/hooks/useAlbums"
 import { useMusicPlayer } from "@/contexts/music-player-context"
-import { type Album, useAlbum } from "@/hooks/useAlbums"
-import { artworkUrl } from "@/lib/image-url"
 
 interface AlbumSpotlightProps {
   album?: Album
@@ -116,119 +114,104 @@ export function AlbumSpotlight({ album: initialAlbum, albums: initialAlbums }: A
     }
   }
 
-  const kind = ALBUM_TYPE_LABEL[currentAlbum.albumType] ?? "Album"
-
-  const buttons = (
-    <>
-      <Button
-        size="icon"
-        className="h-12 w-12 shrink-0 rounded-full shadow-xl shadow-black/40 hover:scale-105 hover:bg-primary"
-        onClick={handlePlay}
-        disabled={tracks.length === 0}
-        aria-label={isPlayingThisAlbum ? "Pause" : `Play ${currentAlbum.title}`}
-      >
-        {isPlayingThisAlbum ? (
-          <Pause className="!size-5 fill-current" />
-        ) : (
-          <Play className="ml-0.5 !size-5 fill-current" />
-        )}
-      </Button>
-      <Button
-        variant="outline"
-        className="h-9 rounded-full border-foreground/50 bg-transparent px-5 text-sm font-semibold hover:scale-105 hover:border-foreground hover:bg-transparent"
-        asChild
-      >
-        <Link href={`/albums/${currentAlbum.id}`}>View album</Link>
-      </Button>
-    </>
-  )
+  const kind =
+    currentAlbum.albumType === "SINGLE" ? "Single" : currentAlbum.albumType === "EP" ? "EP" : "Album"
 
   return (
-    // A fixed height per breakpoint: titles of different lengths rotate
-    // through, and the page below shouldn't move when they do.
-    <section
-      aria-roledescription="carousel"
-      aria-label="New release spotlight"
-      className="relative isolate h-[14.5rem] overflow-hidden rounded-xl bg-secondary sm:h-[15rem] lg:h-[17rem]"
+    <div
+      className="relative flex h-[23rem] flex-col overflow-hidden sm:h-[25rem] lg:h-[26rem]"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      onFocus={() => setIsHovered(true)}
-      onBlur={() => setIsHovered(false)}
     >
-      {/* Artwork wash: colour comes from the cover, chrome stays neutral */}
+      {/* Artwork wash — colour comes from the cover, chrome stays neutral */}
       <div
         key={coverUrl}
-        aria-hidden
-        className="absolute inset-0 -z-10 scale-125 bg-cover bg-center opacity-70 blur-3xl animate-fade-in"
-        style={{ backgroundImage: `url(${artworkUrl(coverUrl, 128) ?? coverUrl})` }}
+        className="absolute inset-0 z-0 scale-125 bg-cover bg-center opacity-60 blur-3xl animate-fade-in"
+        style={{ backgroundImage: `url(${coverUrl})` }}
       />
       <div
+        className="absolute inset-0 z-[1] bg-gradient-to-t from-background via-background/60 to-background/10 lg:from-card lg:via-card/60 lg:to-card/10"
         aria-hidden
-        className="absolute inset-0 -z-10 bg-gradient-to-r from-background/85 via-background/55 to-background/20"
       />
 
       <div
         key={currentAlbum.id}
-        className="flex h-full flex-col justify-end gap-4 p-4 pb-10 animate-fade-in sm:p-6"
+        className="relative z-10 flex h-full flex-col items-center justify-end gap-5 px-5 pb-12 pt-6 text-center animate-fade-in sm:flex-row sm:items-end sm:gap-7 sm:px-8 sm:pb-12 sm:text-left lg:px-8"
       >
-        <div className="flex min-w-0 items-end gap-4 sm:gap-6">
-          <Link
-            href={`/albums/${currentAlbum.id}`}
-            className="group relative shrink-0"
-            aria-label={`Open ${currentAlbum.title}`}
-          >
-            <div className="h-24 w-24 overflow-hidden rounded-md shadow-[0_8px_32px_rgba(0,0,0,0.55)] transition-transform duration-500 group-hover:scale-[1.02] sm:h-[11.25rem] sm:w-[11.25rem] lg:h-52 lg:w-52">
-              {/* biome-ignore lint/performance/noImgElement: remote artwork from arbitrary hosts */}
-              <img
-                src={artworkUrl(coverUrl, 640)}
-                alt=""
-                onLoad={handleImageLoad}
-                className={`h-full w-full object-cover ${focalPosition}`}
-              />
-            </div>
-          </Link>
+        <Link
+          href={`/albums/${currentAlbum.id}`}
+          className="group relative shrink-0"
+          aria-label={`Open ${currentAlbum.title}`}
+        >
+          <div className="shrink-0 h-36 w-36 overflow-hidden rounded-md shadow-[0_8px_40px_rgba(0,0,0,0.6)] transition-transform duration-500 group-hover:scale-[1.02] sm:h-48 sm:w-48 lg:h-56 lg:w-56">
+            <img
+              src={coverUrl}
+              alt={currentAlbum.title}
+              onLoad={handleImageLoad}
+              className={`h-full w-full object-cover ${focalPosition}`}
+            />
+          </div>
+        </Link>
 
-          <div className="min-w-0 flex-1 space-y-1 sm:space-y-3">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-foreground/80">
-                New release · {kind}
-              </p>
-              <h2 className="line-clamp-2 break-words text-xl font-black leading-[1.1] tracking-tight sm:text-3xl lg:text-4xl">
-                <Link href={`/albums/${currentAlbum.id}`} className="hover:underline">
-                  {currentAlbum.title}
+        <div className="min-w-0 flex-1 space-y-3 sm:space-y-4">
+          <div className="space-y-1 sm:space-y-2">
+            <p className="text-xs font-semibold text-foreground/80 sm:text-sm">
+              New release · {kind}
+            </p>
+            <h2 className="line-clamp-2 break-words text-3xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+              {currentAlbum.title}
+            </h2>
+            <p className="truncate text-sm font-semibold text-foreground/90 sm:text-base">
+              {isMultiPerformer ? (
+                <span>{performerLine}</span>
+              ) : (
+                <Link
+                  href={`/artists/${currentAlbum.artist.id}`}
+                  className="hover:underline"
+                >
+                  {currentAlbum.artist.name}
                 </Link>
-              </h2>
-              <p className="truncate text-sm font-semibold text-foreground/90">
-                {isMultiPerformer ? (
-                  <span>{performerLine}</span>
-                ) : (
-                  <Link
-                    href={`/artists/${currentAlbum.artist.id}`}
-                    className="hover:underline"
-                  >
-                    {currentAlbum.artist.name}
-                  </Link>
-                )}
-                {tracks.length > 0 && (
-                  <span className="font-normal text-foreground/60">
-                    {" "}· {tracks.length} {tracks.length === 1 ? "song" : "songs"}
-                  </span>
-                )}
-              </p>
-            </div>
-            <div className="hidden items-center gap-3 sm:flex">{buttons}</div>
+              )}
+              {tracks.length > 0 && (
+                <span className="font-normal text-foreground/60">
+                  {" "}· {tracks.length} {tracks.length === 1 ? "song" : "songs"}
+                </span>
+              )}
+            </p>
+          </div>
+
+          <div className="flex items-center justify-center gap-3 sm:justify-start">
+            <Button
+              size="icon"
+              className="h-12 w-12 shrink-0 rounded-full shadow-xl shadow-black/40 hover:scale-105 hover:bg-primary sm:h-14 sm:w-14"
+              onClick={handlePlay}
+              disabled={tracks.length === 0}
+              aria-label={isPlayingThisAlbum ? "Pause" : `Play ${currentAlbum.title}`}
+            >
+              {isPlayingThisAlbum ? (
+                <Pause className="!size-6 fill-current" />
+              ) : (
+                <Play className="ml-0.5 !size-6 fill-current" />
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              className="h-9 rounded-full border-foreground/50 bg-transparent px-5 text-sm font-semibold hover:scale-105 hover:border-foreground hover:bg-transparent"
+              asChild
+            >
+              <Link href={`/albums/${currentAlbum.id}`}>View album</Link>
+            </Button>
           </div>
         </div>
-        <div className="flex items-center gap-3 sm:hidden">{buttons}</div>
       </div>
 
       {/* Pager */}
       {spotlightAlbums.length > 1 && (
-        <div className="absolute bottom-3 right-4 z-20 flex items-center gap-2">
+        <div className="absolute inset-x-0 bottom-4 z-20 flex items-center justify-center gap-3 sm:justify-end sm:px-8">
           <button
             type="button"
             onClick={handlePrev}
-            className="hidden h-7 w-7 items-center justify-center rounded-full bg-black/40 text-white transition-colors hover:bg-black/70 md:flex"
+            className="hidden h-7 w-7 items-center justify-center rounded-full bg-black/40 text-white transition-colors hover:bg-black/70 sm:flex"
             aria-label="Previous album"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -253,13 +236,13 @@ export function AlbumSpotlight({ album: initialAlbum, albums: initialAlbums }: A
           <button
             type="button"
             onClick={handleNext}
-            className="hidden h-7 w-7 items-center justify-center rounded-full bg-black/40 text-white transition-colors hover:bg-black/70 md:flex"
+            className="hidden h-7 w-7 items-center justify-center rounded-full bg-black/40 text-white transition-colors hover:bg-black/70 sm:flex"
             aria-label="Next album"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       )}
-    </section>
+    </div>
   )
 }
