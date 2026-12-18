@@ -14,7 +14,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Track } from "@/types/track";
 
 const ADS_URL = (process.env.NEXT_PUBLIC_SERIKA_ADS_URL || "https://cdn.serika.dev").replace(/\/$/, "");
-const PLACEMENT = process.env.NEXT_PUBLIC_SERIKA_ADS_AUDIO_PLACEMENT || "";
+// Serika Ads placement "Musicy ad placement" (audio, between songs). Override
+// with NEXT_PUBLIC_SERIKA_ADS_AUDIO_PLACEMENT; set it to "off" to disable ads.
+const PLACEMENT_SETTING = process.env.NEXT_PUBLIC_SERIKA_ADS_AUDIO_PLACEMENT || "8";
+const PLACEMENT = PLACEMENT_SETTING === "off" ? "" : PLACEMENT_SETTING;
 /** Seconds of music between ad breaks. */
 const INTERVAL = Number(process.env.NEXT_PUBLIC_SERIKA_ADS_INTERVAL_SECONDS) || 15 * 60;
 const CLOCK_KEY = "musicy:ad-clock";
