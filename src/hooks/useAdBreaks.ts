@@ -137,7 +137,8 @@ export function useAdBreaks({
   useEffect(() => {
     if (!enabled || !isPlaying || adBreak) return;
     const t = setInterval(() => {
-      clockRef.current += 5;
+      // The stored value can be ahead (another tab, or set by hand to test).
+      clockRef.current = Math.max(clockRef.current, readClock()) + 5;
       writeClock(clockRef.current);
     }, 5000);
     return () => clearInterval(t);
@@ -202,7 +203,10 @@ export function useAdBreaks({
         });
         audio.addEventListener("error", () => done(false));
         // Blocked autoplay or a broken file: don't hold the music hostage.
-        audio.play().catch(() => done(false));
+        audio.play().catch((e) => {
+          console.warn("📢 Ad couldn't play:", e);
+          done(false);
+        });
         // Never longer than the ad plus a margin (stalled network).
         setTimeout(() => done(audio.ended), ad.durationMs + 20_000);
       });
@@ -220,8 +224,18 @@ export function useAdBreaks({
   const gate = useCallback(
     async (track: Track): Promise<void> => {
       if (runningRef.current) return runningRef.current;
-      if (!enabled || track.podcast || track.streamUrl) return;
-      if (clockRef.current < INTERVAL) return;
+      if (!PLACEMENT || !signedIn) return;
+      if (premium !== false) {
+        console.log(`📢 No ad break: ${premium === null ? "plan not known yet" : "Premium"}`);
+        return;
+      }
+      if (track.podcast || track.streamUrl) return;
+      clockRef.current = Math.max(clockRef.current, readClock());
+      if (clockRef.current < INTERVAL) {
+        console.log(`📢 Next ad break after ${Math.ceil((INTERVAL - clockRef.current) / 60)} more min of music`);
+        return;
+      }
+      console.log("📢 Ad break due: fetching an ad");
       const run = (async () => {
         try {
           const res = await fetch(
@@ -229,6 +243,7 @@ export function useAdBreaks({
             { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), credentials: "omit" },
           );
           if (!res.ok) {
+            console.log(`📢 No ad served (HTTP ${res.status}); trying again in a few songs`);
             // No ad to show: try again after a few more songs.
             clockRef.current = Math.max(0, INTERVAL - 180);
             return;
@@ -237,8 +252,10 @@ export function useAdBreaks({
           if (!ad?.audioUrl) return;
           clockRef.current = 0;
           writeClock(0);
+          console.log(`📢 Playing ad ${ad.id}: ${ad.title}`);
           await play(ad);
-        } catch {
+        } catch (e) {
+          console.warn("📢 Ad request failed:", e);
           clockRef.current = Math.max(0, INTERVAL - 180);
         }
       })();
@@ -247,7 +264,7 @@ export function useAdBreaks({
       });
       return runningRef.current;
     },
-    [enabled, play],
+    [premium, signedIn, play],
   );
 
   const openAd = useCallback(() => {
