@@ -185,7 +185,8 @@ export function LandingPage() {
   const { data } = useCatalogueSize();
 
   return (
-    <div className="space-y-20 pb-12 md:space-y-28">
+    // A centred column: on wide screens the page shouldn't stretch edge to edge.
+    <div className="mx-auto w-full max-w-6xl space-y-20 pb-12 md:space-y-28">
       <style>{`
         @keyframes landing-marquee { from { transform: translateY(0) } to { transform: translateY(-50%) } }
         .landing-marquee { animation: landing-marquee linear infinite; }
@@ -193,18 +194,18 @@ export function LandingPage() {
       `}</style>
 
       {/* Hero */}
-      <section className="relative -mx-4 -mt-4 overflow-hidden md:-mx-6 md:-mt-6 lg:-mx-8 lg:-mt-6">
+      <section className="relative overflow-hidden rounded-3xl bg-white/[0.02] ring-1 ring-white/[0.06]">
         <div
           aria-hidden
           className="absolute inset-0 bg-[radial-gradient(70%_60%_at_20%_20%,hsl(var(--primary)/0.35),transparent_70%),radial-gradient(50%_50%_at_90%_80%,rgba(236,72,153,0.18),transparent_70%)]"
         />
-        <div className="relative grid min-h-[34rem] items-center gap-10 px-5 py-14 md:px-10 lg:grid-cols-[1.1fr_1fr] lg:py-0">
+        <div className="relative grid items-center gap-10 px-6 py-12 md:px-12 lg:grid-cols-[1.15fr_1fr] lg:gap-12 lg:py-0">
           <div className="max-w-xl space-y-6">
             <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-1 text-xs font-semibold text-white/85">
               <AudioWaveform className="h-3.5 w-3.5 text-primary" />
               Lossless streaming, free
             </p>
-            <h1 className="text-[2.6rem] font-black leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
+            <h1 className="text-[2.6rem] font-black leading-[1.02] tracking-tight sm:text-6xl">
               Hear every
               <br />
               <span className="text-primary">detail.</span>
@@ -239,9 +240,9 @@ export function LandingPage() {
           {/* Abstract sleeves drifting past (no real artwork: copyright) */}
           <div
             aria-hidden
-            className="relative -mx-5 h-72 [mask-image:linear-gradient(to_bottom,transparent,black_15%,black_85%,transparent)] sm:h-96 lg:mx-0 lg:h-[34rem]"
+            className="relative mx-auto h-72 w-full max-w-md [mask-image:linear-gradient(to_bottom,transparent,black_15%,black_85%,transparent)] sm:h-80 lg:h-[30rem]"
           >
-            <div className="flex h-full gap-3 px-5 lg:px-0">
+            <div className="flex h-full gap-3">
               <ArtColumn offset={0} duration={60} />
               <ArtColumn offset={1} duration={75} reverse />
               <ArtColumn offset={2} duration={68} />
