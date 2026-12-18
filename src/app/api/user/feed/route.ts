@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db"
 import { CREDITS_SELECT } from "@/lib/credits"
 import { getAuthSession } from "@/lib/mobile-auth";
 import { getHiddenRecent, isHiddenHistory } from "@/lib/hidden-recent"
+import { cached } from "@/lib/server-cache"
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,37 +17,38 @@ export async function GET(request: NextRequest) {
     }
 
     const userId = session.user.id
-    const hiddenRecent = await getHiddenRecent(userId)
-
-    // Get user's followed artist IDs
-    const followed = await prisma.artistFollow.findMany({
-      where: { userId },
-      select: { artistId: true },
-    })
-    const followedArtistIds = followed.map((f) => f.artistId)
-
-    // Get user's liked track genres and artist IDs
-    const likedTracks = await prisma.userLike.findMany({
-      where: { userId },
-      include: {
-        track: {
-          select: {
-            id: true,
-            genre: true,
-            artistId: true,
+    // The independent reads go out together instead of one after another.
+    const [hiddenRecent, followed, likedTracks, settingsRow] = await Promise.all([
+      getHiddenRecent(userId),
+      // Followed artist IDs
+      prisma.artistFollow.findMany({
+        where: { userId },
+        select: { artistId: true },
+      }),
+      // Liked track genres and artist IDs
+      prisma.userLike.findMany({
+        where: { userId },
+        include: {
+          track: {
+            select: {
+              id: true,
+              genre: true,
+              artistId: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    })
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
+      // Genres picked during onboarding seed recommendations until real
+      // listening signals (likes, history) exist; they trail those signals.
+      prisma.userSettings.findUnique({
+        where: { userId },
+        select: { data: true },
+      }),
+    ])
+    const followedArtistIds = followed.map((f) => f.artistId)
 
-    // Genres picked during onboarding seed recommendations until real
-    // listening signals (likes, history) exist; they trail those signals.
-    const settingsRow = await prisma.userSettings.findUnique({
-      where: { userId },
-      select: { data: true },
-    })
     const rawFavorites = (settingsRow?.data as { favoriteGenres?: unknown } | null)?.favoriteGenres
     const favoriteGenres = Array.isArray(rawFavorites)
       ? rawFavorites.filter((g): g is string => typeof g === "string")
@@ -446,7 +448,8 @@ export async function GET(request: NextRequest) {
         followedAlbums,
         // Catalogue-wide latest albums, so surfaces like the home spotlight
         // aren't limited to whoever the user happens to follow.
-        newReleases: await prisma.album.findMany({
+        // The same 120 newest albums for everyone: cached for a minute.
+        newReleases: await cached("feed:new-releases", 60_000, () => prisma.album.findMany({
           where: { isPublic: true },
           select: {
             id: true,
@@ -463,7 +466,7 @@ export async function GET(request: NextRequest) {
           },
           orderBy: { releaseDate: "desc" },
           take: 120,
-        }),
+        })),
         recommendedTracks: [...recommendedTracks, ...recentTracks, ...popularTracks],
         discoverAlbums,
         likedGenres,

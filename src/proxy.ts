@@ -3,6 +3,18 @@ import { type NextRequest, NextResponse } from "next/server";
 const NO_STORE =
   "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0, no-transform";
 
+// Public catalogue reads that may be reused by the visitor's own browser for
+// a short while (and served stale while refreshing). "private": Cloudflare
+// never shares them between visitors, since a few fields depend on who asks.
+const BROWSER_CACHEABLE_API = [
+  /^\/api\/albums\/[^/]+$/,
+  /^\/api\/artists\/[^/]+(\/(tracks|albums))?$/,
+  /^\/api\/search$/,
+  /^\/api\/genres$/,
+  /^\/api\/settings\/public$/,
+];
+const SHORT_PRIVATE_CACHE = "private, max-age=30, stale-while-revalidate=300";
+
 export function proxy(request: NextRequest) {
   const response = NextResponse.next();
   const pathname = request.nextUrl.pathname;
@@ -17,7 +29,15 @@ export function proxy(request: NextRequest) {
     pathname !== "/sw.js";
   const isApiRequest = pathname.startsWith("/api/");
 
-  if (isAppRouteRequest || isApiRequest) {
+  if (
+    isApiRequest &&
+    request.method === "GET" &&
+    BROWSER_CACHEABLE_API.some((re) => re.test(pathname))
+  ) {
+    response.headers.set("Cache-Control", SHORT_PRIVATE_CACHE);
+    response.headers.set("CDN-Cache-Control", "no-store");
+    response.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
+  } else if (isAppRouteRequest || isApiRequest) {
     response.headers.set("Cache-Control", NO_STORE);
     response.headers.set("CDN-Cache-Control", "no-store");
     response.headers.set("Cloudflare-CDN-Cache-Control", "no-store");

@@ -1,6 +1,7 @@
 'use client'
 
 import { useArtistImage } from '@/hooks/useArtistImage'
+import { artworkUrl } from '@/lib/image-url'
 
 interface ArtistImageProps {
   artistId?: string
@@ -23,13 +24,13 @@ export function ArtistImage({
   if (imageData?.imageUrl) {
     return (
       <img
-        src={imageData.imageUrl}
+        src={artworkUrl(imageData.imageUrl, 384)}
         alt={artistName}
         className={className}
         onError={(e) => {
           // Fallback to album cover if profile pic fails
           if (imageData.fallbackUrl) {
-            e.currentTarget.src = imageData.fallbackUrl
+            e.currentTarget.src = artworkUrl(imageData.fallbackUrl, 384) ?? imageData.fallbackUrl
           }
         }}
       />
@@ -40,7 +41,7 @@ export function ArtistImage({
   if (imageData?.fallbackUrl) {
     return (
       <img
-        src={imageData.fallbackUrl}
+        src={artworkUrl(imageData.fallbackUrl, 384)}
         alt={`${artistName} (from album)`}
         className={className}
         style={{ filter: 'brightness(0.8) saturate(1.2)' }} // Slightly different styling for album covers

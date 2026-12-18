@@ -1,5 +1,6 @@
 "use client";
 
+import { artworkUrl } from "@/lib/image-url";
 import {
   ChevronLeft,
   Edit,
@@ -228,7 +229,7 @@ export default function PlaylistPage() {
         {playlist.coverImageUrl ? (
           <div className="absolute inset-0">
             <img
-              src={playlist.coverImageUrl}
+              src={artworkUrl(playlist.coverImageUrl, 640)}
               alt=""
               className="w-full h-full object-cover blur-2xl opacity-40 scale-110"
             />
@@ -243,7 +244,7 @@ export default function PlaylistPage() {
           <div className="shrink-0 group relative mb-6 h-48 w-48 overflow-hidden rounded-3xl border-4 border-background/20 shadow-2xl lg:mb-0 lg:h-64 lg:w-64">
             {playlist.coverImageUrl ? (
               <img
-                src={playlist.coverImageUrl}
+                src={artworkUrl(playlist.coverImageUrl, 640)}
                 alt={playlist.name}
                 className="w-full h-full object-cover"
               />

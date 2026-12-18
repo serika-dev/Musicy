@@ -28,6 +28,10 @@ const nextConfig: NextConfig = {
         hostname: "s3.eu-central-003.backblazeb2.com",
       },
     ],
+    // Stored artwork never changes in place (new uploads get new keys), so
+    // resized copies can be cached for a month (browser + Cloudflare).
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    formats: ["image/webp"],
   },
   serverExternalPackages: ["music-metadata"],
   experimental: {

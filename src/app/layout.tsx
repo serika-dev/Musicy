@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getServerSession } from "next-auth";
 import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import { Toaster } from "sonner";
@@ -16,6 +17,7 @@ import {
   getAppUrl,
   websiteJsonLd,
 } from "@/lib/seo";
+import { authOptions } from "@/lib/auth";
 import { UI_SCALE_BOOT_SCRIPT } from "@/lib/ui-scale";
 import "./globals.css";
 
@@ -117,11 +119,15 @@ export const viewport = {
   userScalable: false,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The session (a JWT, no DB call) is known on the server, so pages render
+  // signed-in from the first paint instead of flashing the logged-out view
+  // while the client asks /api/auth/session.
+  const session = await getServerSession(authOptions).catch(() => null);
   return (
     // Font variables live on <html> so every font-family rule (including the
     // root one) can resolve them; on <body> the root fell back to system fonts.
@@ -158,7 +164,7 @@ export default function RootLayout({
         className="antialiased selection:bg-primary/30"
       >
         <JsonLd data={websiteJsonLd()} />
-        <Providers>
+        <Providers session={session}>
           <NativeAppBridge />
           <ServiceWorkerRegistration />
           <UiScaleShortcuts />

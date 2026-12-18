@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { artworkUrl } from "@/lib/image-url";
 import { useParams, useRouter } from "next/navigation";
 import { ArtistImage } from "@/components/artist-image";
 import { ShareMenu } from "@/components/share-menu";
@@ -160,7 +161,7 @@ export default function ArtistPage() {
         {artist.imageUrl ? (
           <div className="absolute inset-0">
             <img
-              src={artist.imageUrl}
+              src={artworkUrl(artist.imageUrl, 1080)}
               alt=""
               className="w-full h-full object-cover blur-2xl opacity-40 scale-110"
             />
@@ -404,7 +405,7 @@ export default function ArtistPage() {
                       <div className="w-12 h-12 rounded-xl overflow-hidden bg-muted flex-shrink-0">
                         {collab.imageUrl ? (
                           <img
-                            src={collab.imageUrl}
+                            src={artworkUrl(collab.imageUrl, 256)}
                             alt={collab.name}
                             className="w-full h-full object-cover"
                           />
@@ -467,7 +468,7 @@ export default function ArtistPage() {
                       <div className="w-16 h-16 lg:w-20 lg:h-20 bg-muted rounded-xl flex-shrink-0 relative overflow-hidden shadow-lg group-hover:scale-105 transition-transform">
                         {album.coverImageUrl ? (
                           <img
-                            src={album.coverImageUrl}
+                            src={artworkUrl(album.coverImageUrl, 384)}
                             alt={album.title}
                             className="w-full h-full object-cover"
                           />

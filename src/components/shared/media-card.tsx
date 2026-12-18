@@ -7,6 +7,7 @@ import type * as React from "react"
 
 import { ArtistCredits, type CreditSource } from "@/components/shared/artist-credits"
 import { Button } from "@/components/ui/button"
+import { artworkUrl } from "@/lib/image-url"
 import { cn } from "@/lib/utils"
 
 interface MediaCardProps {
@@ -69,7 +70,7 @@ export function MediaCard({
           {imageUrl ? (
             // biome-ignore lint/performance/noImgElement: remote artwork from arbitrary hosts
             <img
-              src={imageUrl}
+              src={artworkUrl(imageUrl, 384)}
               alt={title}
               className="h-full w-full object-cover"
               loading="lazy"
