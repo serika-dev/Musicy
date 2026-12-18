@@ -18,7 +18,7 @@ const ADS_URL = (process.env.NEXT_PUBLIC_SERIKA_ADS_URL || "https://cdn.serika.d
 // with NEXT_PUBLIC_SERIKA_ADS_AUDIO_PLACEMENT; set it to "off" to disable ads.
 const PLACEMENT_SETTING = process.env.NEXT_PUBLIC_SERIKA_ADS_AUDIO_PLACEMENT || "8";
 const PLACEMENT = PLACEMENT_SETTING === "off" ? "" : PLACEMENT_SETTING;
-/** Seconds of music between ad breaks. */
+/** Seconds of music actually played (song audio, not wall time) between breaks. */
 const INTERVAL = Number(process.env.NEXT_PUBLIC_SERIKA_ADS_INTERVAL_SECONDS) || 15 * 60;
 const CLOCK_KEY = "musicy:ad-clock";
 const FETCH_TIMEOUT_MS = 4000;
@@ -88,12 +88,17 @@ export function useAdBreaks({
   isPlaying,
   volume,
   isMuted,
+  currentTime,
+  track,
   onAdStart,
 }: {
   signedIn: boolean;
   isPlaying: boolean;
   volume: number;
   isMuted: boolean;
+  /** The song's playback position; the clock advances as it does. */
+  currentTime: number;
+  track: Track | null;
   /** Stop whatever the main player is still playing (the previous song). */
   onAdStart?: () => void;
 }) {
@@ -130,19 +135,36 @@ export function useAdBreaks({
     };
   }, [signedIn]);
 
-  // Count music time (not ad time) towards the next break.
+  // Count music actually played towards the next break: the song's own
+  // playback position moving forward, a second at a time. Pauses, buffering,
+  // seeking ahead, podcasts and ads don't count, so 15 minutes of songs is
+  // 15 minutes of listening.
   useEffect(() => {
     clockRef.current = readClock();
   }, []);
+  const lastRef = useRef<{ id: string; t: number } | null>(null);
+  const unsavedRef = useRef(0);
+  const trackId = track?.id ?? null;
+  const isMusic = !!track && !track.podcast && !track.streamUrl;
   useEffect(() => {
-    if (!enabled || !isPlaying || adBreak) return;
-    const t = setInterval(() => {
-      // The stored value can be ahead (another tab, or set by hand to test).
-      clockRef.current = Math.max(clockRef.current, readClock()) + 5;
+    if (!trackId || !enabled || !isMusic || adBreak) {
+      lastRef.current = trackId ? { id: trackId, t: currentTime } : null;
+      return;
+    }
+    const last = lastRef.current;
+    lastRef.current = { id: trackId, t: currentTime };
+    if (!last || last.id !== trackId) return;
+    const delta = currentTime - last.t;
+    // Normal playback moves under ~1s per update; bigger jumps are seeks.
+    if (delta <= 0 || delta > 2) return;
+    // The stored value can be ahead (another tab, or set by hand to test).
+    clockRef.current = Math.max(clockRef.current, readClock()) + delta;
+    unsavedRef.current += delta;
+    if (unsavedRef.current >= 5) {
+      unsavedRef.current = 0;
       writeClock(clockRef.current);
-    }, 5000);
-    return () => clearInterval(t);
-  }, [enabled, isPlaying, adBreak]);
+    }
+  }, [currentTime, trackId, enabled, isMusic, adBreak]);
 
   // The listener's pause/play and volume apply to the ad too.
   useEffect(() => {

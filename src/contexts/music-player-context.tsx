@@ -238,6 +238,8 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     isPlaying,
     volume,
     isMuted,
+    currentTime,
+    track: currentTrack,
     onAdStart: pauseForAd,
   });
   const adGateRef = useRef(adGate);
