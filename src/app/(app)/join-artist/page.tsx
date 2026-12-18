@@ -45,7 +45,7 @@ const FEATURES = [
   {
     icon: Languages,
     title: "Lyrics that keep up",
-    body: "Synced lyrics, with romanization for Japanese, Korean and Chinese, follow along as your songs play.",
+    body: "Synced lyrics, with romanization for Japanese, Korean and Hindi, follow along as your songs play.",
   },
 ];
 
