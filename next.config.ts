@@ -83,6 +83,11 @@ const nextConfig: NextConfig = {
         destination: "/developers",
         permanent: true,
       },
+      {
+        source: "/dmca",
+        destination: "/copyright",
+        permanent: true,
+      },
     ];
   },
 };

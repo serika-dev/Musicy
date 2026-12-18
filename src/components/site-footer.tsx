@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { Globe, ExternalLink, ChevronUp, Music2 } from "lucide-react";
+import { Globe, ExternalLink, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type FooterLink = {
@@ -31,9 +31,26 @@ const FOOTER_COLUMNS: FooterColumn[] = [
   {
     title: "Platform",
     links: [
-      { label: "For Artists", href: "/join-artist" },
       { label: "Developers", href: "/developers" },
       { label: "Support", href: "/support" },
+    ],
+  },
+  {
+    title: "For Artists",
+    links: [
+      { label: "Join as an artist", href: "/join-artist" },
+      { label: "Artist terms", href: "/artist-terms" },
+      { label: "Labels & distributors", href: "/distributors" },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { label: "Terms of Service", href: "/terms" },
+      { label: "Privacy Policy", href: "/privacy" },
+      { label: "Cookies & storage", href: "/cookies" },
+      { label: "Acceptable use", href: "/acceptable-use" },
+      { label: "Copyright & DMCA", href: "/copyright" },
     ],
   },
 ];
@@ -80,9 +97,9 @@ export function SiteFooter({ className }: SiteFooterProps) {
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Main Footer Content */}
-        <div className="grid grid-cols-2 gap-8 py-12 md:grid-cols-3 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-8 py-12 md:grid-cols-4 lg:grid-cols-5">
           {/* Brand Column */}
-          <div className="col-span-2 space-y-4 lg:col-span-1">
+          <div className="col-span-2 space-y-4 md:col-span-4 lg:col-span-1">
             <Link href="/" className="inline-flex items-center gap-2">
               <Logo size="md" />
             </Link>
@@ -151,6 +168,10 @@ export function SiteFooter({ className }: SiteFooterProps) {
             <span>•</span>
             <Link href="/terms" className="hover:text-zinc-300 transition-colors">
               Terms of Service
+            </Link>
+            <span>•</span>
+            <Link href="/cookies" className="hover:text-zinc-300 transition-colors">
+              Cookies
             </Link>
             <span>•</span>
             <Link href="/licenses" className="hover:text-zinc-300 transition-colors">
