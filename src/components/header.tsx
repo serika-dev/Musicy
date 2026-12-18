@@ -16,12 +16,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Search, User, LogOut, Settings, Shield, LayoutDashboard, Home, LayoutGrid } from "lucide-react"
+import { Search, User, LogOut, Settings, Shield, Mic2, Home, LayoutGrid } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
 import { Logo } from "@/components/ui/logo"
 import { cn } from "@/lib/utils"
 
 export function Header() {
   const { data: session, status } = useSession()
+  // Artists get Artist Studio in the menu; everyone else a way to join.
+  const { data: myArtists } = useQuery<{ artists: { id: string }[] }>({
+    queryKey: ["artist-applications"],
+    queryFn: async () => {
+      const res = await fetch("/api/artist-applications")
+      if (!res.ok) throw new Error("Failed")
+      return res.json()
+    },
+    enabled: status === "authenticated",
+    staleTime: 5 * 60 * 1000,
+  })
+  const runsArtist = (myArtists?.artists.length ?? 0) > 0
   const router = useRouter()
   const pathname = usePathname()
   const [searchQuery, setSearchQuery] = useState("")
@@ -170,7 +183,11 @@ export function Header() {
                   <Link href="/profile"><User className="mr-2 h-4 w-4" />Profile</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="cursor-pointer">
-                  <Link href="/dashboard"><LayoutDashboard className="mr-2 h-4 w-4" />Dashboard</Link>
+                  {runsArtist ? (
+                    <Link href="/studio"><Mic2 className="mr-2 h-4 w-4" />Artist Studio</Link>
+                  ) : (
+                    <Link href="/join-artist"><Mic2 className="mr-2 h-4 w-4" />For artists</Link>
+                  )}
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="cursor-pointer">
                   <Link href="/settings"><Settings className="mr-2 h-4 w-4" />Settings</Link>

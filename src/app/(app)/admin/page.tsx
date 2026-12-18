@@ -71,6 +71,7 @@ import { AdminSettings } from "@/components/admin/admin-settings";
 import { AlbumUploader } from "@/components/admin/album-uploader";
 import { McpAccess } from "@/components/admin/mcp-access";
 import { PodcastManager } from "@/components/admin/podcast-manager";
+import { ArtistApplications } from "@/components/admin/artist-applications";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useAdminAlbums,
@@ -1519,6 +1520,7 @@ export default function AdminPage() {
         { value: "artists", label: "Artists", icon: UserIcon, count: artistsData?.total, description: "Profiles, verification and duplicate merging." },
         { value: "collabs", label: "Collabs", icon: Users, count: collabsData?.total, description: "Group acts and the members they credit." },
         { value: "podcasts", label: "Podcasts", icon: Mic, description: "Shows added from RSS feeds. Episodes stream from the publisher." },
+        { value: "applications", label: "Artist applications", icon: UserIcon, description: "Listeners applying to run an artist in Artist Studio." },
       ],
     },
     {
@@ -2305,6 +2307,10 @@ export default function AdminPage() {
 
         <TabsContent value="podcasts" className="mt-0 space-y-6">
           <PodcastManager />
+        </TabsContent>
+
+        <TabsContent value="applications" className="mt-0 space-y-6">
+          <ArtistApplications />
         </TabsContent>
 
         {/* 💿 ALBUMS MANAGEMENT TAB (25 per page) */}

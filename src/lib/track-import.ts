@@ -306,6 +306,12 @@ export interface ImportTrackOptions {
   /** Cover to use when the album has none (falls back to embedded art). */
   cover?: { data: Buffer; mime: string } | null;
   /**
+   * Artist Studio uploads: the track and its album belong to this artist
+   * whatever the tags say, the album must be theirs, and featured artists are
+   * only linked if they already exist (never created).
+   */
+  lockArtistId?: string;
+  /**
    * Put the audio at `finalKey` and return its URL. Defaults to uploading
    * `buffer`; the MCP server copies an already-uploaded staging object instead.
    */
@@ -365,7 +371,9 @@ export async function importTrack(
       ? (metadata.discNumber as number) * 100 + baseTrackNo
       : baseTrackNo;
 
-  const { artist } = await findOrCreateArtist(artistName);
+  const artist = opts.lockArtistId
+    ? await prisma.artist.findUniqueOrThrow({ where: { id: opts.lockArtistId } })
+    : (await findOrCreateArtist(artistName)).artist;
 
   const duplicate = await prisma.track.findFirst({
     where: { title, artistId: artist.id },
@@ -383,7 +391,10 @@ export async function importTrack(
   const featured = [];
   for (const name of metadata.featuredArtists) {
     if (name.toLowerCase() === artist.name.toLowerCase()) continue;
-    featured.push((await findOrCreateArtist(name)).artist);
+    const feat = opts.lockArtistId
+      ? await resolveArtist(name)
+      : (await findOrCreateArtist(name)).artist;
+    if (feat && feat.id !== artist.id) featured.push(feat);
   }
 
   let album: {
@@ -392,13 +403,17 @@ export async function importTrack(
     coverImageUrl: string | null;
   } | null = null;
   if (opts.albumId) {
-    album = await prisma.album.findUnique({
-      where: { id: opts.albumId },
+    album = await prisma.album.findFirst({
+      where: {
+        id: opts.albumId,
+        ...(opts.lockArtistId ? { artistId: opts.lockArtistId } : {}),
+      },
       select: { id: true, title: true, coverImageUrl: true },
     });
     if (!album) throw new Error(`Album ${opts.albumId} not found`);
   } else if (albumTitle) {
     const albumArtist =
+      opts.lockArtistId ||
       albumArtistName.toLowerCase() === artist.name.toLowerCase()
         ? artist
         : (await findOrCreateArtist(albumArtistName)).artist;

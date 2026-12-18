@@ -70,6 +70,10 @@ model User {
   // Podcasts
   podcastSubscriptions  PodcastSubscription[]
   podcastProgress       PodcastEpisodeProgress[]
+
+  // Artists this account runs (Artist Studio), and its applications to join
+  managedArtists        Artist[] @relation("ArtistOwner")
+  artistApplications    ArtistApplication[]
   
   @@map("users")
 }
@@ -130,6 +134,12 @@ model Artist {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // The account that runs this artist in Artist Studio (set when an
+  // application is approved).
+  ownerId     String?
+  owner       User?    @relation("ArtistOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  applications ArtistApplication[]
+
   // Relations
   tracks      Track[]
   albums      Album[]
@@ -141,7 +151,38 @@ model Artist {
   collabMembers     CollabMember[] @relation("CollabGroup")
   collabOf          CollabMember[] @relation("CollabMember")
 
+  @@index([ownerId])
   @@map("artists")
+}
+
+/// A listener asking to run an artist on Musicy: a new artist, or a claim on
+/// one already in the catalogue (artistId). Admins approve or reject it.
+model ArtistApplication {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  artistName   String
+  artistId     String?
+  artist       Artist?  @relation(fields: [artistId], references: [id], onDelete: SetNull)
+  bio          String?
+  links        String[]
+  message      String?
+  status       ArtistApplicationStatus @default(PENDING)
+  reviewNote   String?
+  reviewedAt   DateTime?
+  reviewedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("artist_applications")
+}
+
+enum ArtistApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 // Explicit many-to-many for collaboration members

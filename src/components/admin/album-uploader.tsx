@@ -95,7 +95,23 @@ function pickCover(images: { file: File; path: string }[]): File | null {
   return ranked[0].file;
 }
 
-export function AlbumUploader({ onUploaded }: { onUploaded?: () => void }) {
+interface AlbumUploaderProps {
+  onUploaded?: () => void;
+  /** Where each track is POSTed (default: the admin upload route). */
+  endpoint?: string;
+  /** Artist Studio: every track belongs to this artist; the field is fixed. */
+  lockedArtistName?: string;
+  title?: string;
+  description?: string;
+}
+
+export function AlbumUploader({
+  onUploaded,
+  endpoint = "/api/admin/upload/album",
+  lockedArtistName,
+  title = "Album Uploader",
+  description = "Drop a whole album folder. Tags, track numbers and embedded art are read from each file; artists are matched to existing ones automatically and tracks already in the library are skipped.",
+}: AlbumUploaderProps) {
   const [items, setItems] = useState<Item[]>([]);
   const [cover, setCover] = useState<File | null>(null);
   const [albumTitle, setAlbumTitle] = useState("");
@@ -185,14 +201,15 @@ export function AlbumUploader({ onUploaded }: { onUploaded?: () => void }) {
       const fd = new FormData();
       fd.append("audioFile", item.file, item.file.name);
       if (albumTitle.trim()) fd.append("albumTitle", albumTitle.trim());
-      if (albumArtist.trim()) fd.append("albumArtistName", albumArtist.trim());
+      if (!lockedArtistName && albumArtist.trim())
+        fd.append("albumArtistName", albumArtist.trim());
       if (year.trim()) fd.append("year", year.trim());
       if (genre.trim()) fd.append("genre", genre.trim());
       fd.append("albumType", albumType);
       fd.append("isPublic", String(isPublic));
       if (cover && !coverApplied) fd.append("coverImage", cover, cover.name);
       try {
-        const res = await fetch("/api/admin/upload/album", {
+        const res = await fetch(endpoint, {
           method: "POST",
           body: fd,
         });
@@ -262,12 +279,10 @@ export function AlbumUploader({ onUploaded }: { onUploaded?: () => void }) {
       <CardHeader className="border-b border-border pb-4">
         <CardTitle className="text-xl font-semibold text-white flex items-center gap-2">
           <Disc3 className="w-5 h-5 text-primary" />
-          Album Uploader
+          {title}
         </CardTitle>
         <CardDescription className="text-muted-foreground text-xs">
-          Drop a whole album folder. Tags, track numbers and embedded art are
-          read from each file; artists are matched to existing ones
-          automatically and tracks already in the library are skipped.
+          {description}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5 pt-4">
@@ -408,10 +423,11 @@ export function AlbumUploader({ onUploaded }: { onUploaded?: () => void }) {
                 Album artist
               </Label>
               <Input
-                value={albumArtist}
+                value={lockedArtistName ?? albumArtist}
                 onChange={(e) => setAlbumArtist(e.target.value)}
                 placeholder="From tags"
-                disabled={running}
+                disabled={running || !!lockedArtistName}
+                readOnly={!!lockedArtistName}
                 className="bg-background/60 h-9"
               />
             </div>
