@@ -7,10 +7,13 @@ import {
   Check,
   Download,
   Languages,
+  Laptop,
   Mic,
   MonitorSmartphone,
   Play,
+  Smartphone,
   Sparkles,
+  Tablet,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -180,6 +183,221 @@ function ArtColumn({
   );
 }
 
+/** A mock player card: shows what playing looks like (made-up song). */
+function NowPlayingCard() {
+  return (
+    <div
+      aria-hidden
+      className="absolute -bottom-4 -left-4 w-[17rem] rounded-2xl border border-white/10 bg-neutral-950/85 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md sm:-left-10 lg:bottom-10 lg:-left-16"
+    >
+      <div className="flex items-center gap-3">
+        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-violet-600 to-fuchsia-500">
+          <div className="absolute inset-0 m-auto h-7 w-7 rounded-full border-[3px] border-white/40" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">Midnight Signals</p>
+          <p className="truncate text-xs text-white/55">Your favourite artist</p>
+        </div>
+        <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[0.625rem] font-bold text-primary">
+          FLAC
+        </span>
+      </div>
+      <div className="mt-3 flex items-center gap-2 text-[0.625rem] tabular-nums text-white/50">
+        <span>1:42</span>
+        <div className="h-1 flex-1 rounded-full bg-white/15">
+          <div className="h-full w-[46%] rounded-full bg-white" />
+        </div>
+        <span>3:41</span>
+      </div>
+      <p className="mt-3 text-center text-sm font-semibold text-white">
+        the city hums along with us
+      </p>
+      <p className="text-center text-[0.6875rem] text-white/40">Lossless FLAC · synced lyrics</p>
+    </div>
+  );
+}
+
+function StatsStrip({ albums }: { albums?: number }) {
+  const stats = [
+    { value: albums ? albums.toLocaleString() : "—", label: "albums in the catalogue" },
+    { value: "24-bit", label: "lossless FLAC streaming" },
+    { value: "3", label: "places to listen: web, Android, iPhone" },
+    { value: "€0", label: "to start, no card needed" },
+  ];
+  return (
+    <section className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-white/[0.06] lg:grid-cols-4">
+      {stats.map((s) => (
+        <div key={s.label} className="bg-background p-5 sm:p-6">
+          <p className="text-2xl font-black tabular-nums sm:text-3xl">{s.value}</p>
+          <p className="mt-1 text-xs leading-snug text-white/55 sm:text-sm">{s.label}</p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Synced lyrics, illustrated with original lines (no real song lyrics). */
+function LyricsDemo() {
+  const lines = [
+    { t: "0:58", text: "Streetlights blinking out of time", state: "past" },
+    { t: "1:04", text: "Counting stations on the line", state: "past" },
+    { t: "1:11", text: "Hold the note a little longer", state: "now", roman: "" },
+    { t: "1:17", text: "夜明けまで歌おう", state: "next", roman: "yoake made utaou" },
+    { t: "1:24", text: "Till the morning finds us here", state: "next" },
+  ] as const;
+  return (
+    <section className="grid items-center gap-10 lg:grid-cols-2">
+      <div className="space-y-4">
+        <p className="text-sm font-semibold uppercase tracking-wider text-primary">Synced lyrics</p>
+        <h2 className="text-3xl font-black tracking-tight sm:text-4xl">Sing along, word for word.</h2>
+        <p className="text-white/65">
+          Lyrics scroll with the song and highlight the line you&apos;re on.
+          Tap a line to jump there. Japanese, Korean and Hindi lyrics can show
+          romanization underneath, so you can follow along even if you
+          can&apos;t read the script.
+        </p>
+        <ul className="space-y-2 text-sm text-white/70">
+          {["Line-by-line sync in the full-screen player", "Tap any line to jump to it", "Romanization you can switch on in Settings"].map((x) => (
+            <li key={x} className="flex gap-2">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              {x}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div
+        aria-hidden
+        className="rounded-3xl bg-gradient-to-br from-violet-700/60 via-fuchsia-700/30 to-background p-6 ring-1 ring-white/10 sm:p-8"
+      >
+        <div className="space-y-4">
+          {lines.map((l) => (
+            <div key={l.t} className="flex gap-4">
+              <span className="w-9 shrink-0 pt-1 text-xs tabular-nums text-white/35">{l.t}</span>
+              <div>
+                <p
+                  className={cn(
+                    "font-bold leading-snug transition-colors",
+                    l.state === "now"
+                      ? "text-2xl text-white sm:text-3xl"
+                      : l.state === "past"
+                        ? "text-lg text-white/35 sm:text-xl"
+                        : "text-lg text-white/60 sm:text-xl",
+                  )}
+                >
+                  {l.text}
+                </p>
+                {"roman" in l && l.roman ? (
+                  <p className="text-sm text-white/45">{l.roman}</p>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Playback handoff between devices (mock UI). */
+function DevicesDemo() {
+  const devices = [
+    { icon: Laptop, name: "This laptop", note: "Browser", active: false },
+    { icon: Smartphone, name: "Phone", note: "Android app · playing", active: true },
+    { icon: Tablet, name: "Tablet", note: "iPhone & iPad app", active: false },
+  ];
+  return (
+    <section className="grid items-center gap-10 lg:grid-cols-2">
+      <div aria-hidden className="order-2 rounded-3xl bg-white/[0.04] p-5 ring-1 ring-white/10 sm:p-6 lg:order-1">
+        <p className="px-1 text-xs font-semibold uppercase tracking-wider text-white/50">Connect to a device</p>
+        <ul className="mt-3 space-y-1.5">
+          {devices.map((d) => (
+            <li
+              key={d.name}
+              className={cn(
+                "flex items-center gap-3 rounded-xl p-3",
+                d.active ? "bg-primary/15 ring-1 ring-primary/40" : "bg-white/[0.03]",
+              )}
+            >
+              <d.icon className={cn("h-5 w-5", d.active ? "text-primary" : "text-white/60")} />
+              <div className="min-w-0 flex-1">
+                <p className={cn("text-sm font-semibold", d.active && "text-primary")}>{d.name}</p>
+                <p className="text-xs text-white/50">{d.note}</p>
+              </div>
+              {d.active && (
+                <span className="flex items-end gap-0.5" aria-hidden>
+                  {[8, 14, 10].map((h, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: static decoration
+                    <span key={i} className="w-1 rounded-sm bg-primary" style={{ height: h }} />
+                  ))}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="order-1 space-y-4 lg:order-2">
+        <p className="text-sm font-semibold uppercase tracking-wider text-primary">Every device</p>
+        <h2 className="text-3xl font-black tracking-tight sm:text-4xl">Pick up right where you left off.</h2>
+        <p className="text-white/65">
+          Your queue, position and volume follow you. Start on your laptop,
+          then move the music to your phone with one tap, or use your phone
+          as a remote for whatever&apos;s playing on your computer.
+        </p>
+        <ul className="space-y-2 text-sm text-white/70">
+          {["Hand playback between devices like a remote", "Download songs for offline listening", "Native Android and iPhone apps, plus the web"].map((x) => (
+            <li key={x} className="flex gap-2">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              {x}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+const FAQ = [
+  {
+    q: "Is Musicy really free?",
+    a: "Yes. The free plan has the whole app, lossless audio included. Free listeners hear a short audio ad after about 15 minutes of music. Premium removes the ads.",
+  },
+  {
+    q: "What does lossless mean?",
+    a: "Lossless (FLAC) keeps every bit of the original recording, unlike compressed formats that throw detail away to save space. You can switch to a lighter quality any time, for example on mobile data.",
+  },
+  {
+    q: "Which devices can I use?",
+    a: "Any modern browser, plus the native Android and iPhone apps. You can move playback between them and download songs to listen offline.",
+  },
+  {
+    q: "How do I get Premium?",
+    a: "Premium comes with Serika Premium on your Serika Account. Link your account in Settings and the ads go away on every device.",
+  },
+  {
+    q: "Can I put my own music on Musicy?",
+    a: "Yes. Artists can apply on the For Artists page. Once approved, Artist Studio lets you upload releases in lossless quality, edit your profile and see who's listening.",
+  },
+];
+
+function Faq() {
+  return (
+    <section className="mx-auto max-w-3xl space-y-6">
+      <h2 className="text-center text-3xl font-black tracking-tight sm:text-4xl">Questions</h2>
+      <div className="divide-y divide-white/[0.07] rounded-2xl bg-white/[0.03]">
+        {FAQ.map((f) => (
+          <details key={f.q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
+              {f.q}
+              <span className="text-xl leading-none text-white/50 transition-transform group-open:rotate-45">+</span>
+            </summary>
+            <p className="mt-2.5 text-sm leading-relaxed text-white/65">{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Logged-out home: what Musicy is, the real catalogue, and how to join. */
 export function LandingPage() {
   const { data } = useCatalogueSize();
@@ -237,19 +455,24 @@ export function LandingPage() {
             ) : null}
           </div>
 
-          {/* Abstract sleeves drifting past (no real artwork: copyright) */}
-          <div
-            aria-hidden
-            className="relative mx-auto h-72 w-full max-w-md [mask-image:linear-gradient(to_bottom,transparent,black_15%,black_85%,transparent)] sm:h-80 lg:h-[30rem]"
-          >
-            <div className="flex h-full gap-3">
-              <ArtColumn offset={0} duration={60} />
-              <ArtColumn offset={1} duration={75} reverse />
-              <ArtColumn offset={2} duration={68} />
+          <div className="relative mx-auto w-full max-w-md">
+            {/* Abstract sleeves drifting past (no real artwork: copyright) */}
+            <div
+              aria-hidden
+              className="h-72 [mask-image:linear-gradient(to_bottom,transparent,black_15%,black_85%,transparent)] sm:h-80 lg:h-[30rem]"
+            >
+              <div className="flex h-full gap-3">
+                <ArtColumn offset={0} duration={60} />
+                <ArtColumn offset={1} duration={75} reverse />
+                <ArtColumn offset={2} duration={68} />
+              </div>
             </div>
+            <NowPlayingCard />
           </div>
         </div>
       </section>
+
+      <StatsStrip albums={data?.total} />
 
       {/* Quality ladder */}
       <section className="mx-auto max-w-5xl space-y-8 text-center">
@@ -302,6 +525,10 @@ export function LandingPage() {
           ))}
         </div>
       </section>
+
+      <LyricsDemo />
+
+      <DevicesDemo />
 
       {/* Plans */}
       <section className="mx-auto max-w-4xl space-y-8">
@@ -368,6 +595,8 @@ export function LandingPage() {
           </Link>
         </div>
       </section>
+
+      <Faq />
 
       {/* Final call */}
       <section className="space-y-6 text-center">
