@@ -136,6 +136,25 @@ test("STRANGER THAN HEAVEN: combined lead + the same four as featured", () => {
   expect(show(out)).toBe("Snoop Dogg, Ado, Tori Kelly & Satoshi Fujihara");
 });
 
+test("split keeps feat. pieces featured; add promotes featured to primary", () => {
+  const out = substituteCombined(
+    [{ artistId: "combo", name: "MC Virgins feat. Wonder", role: "primary", joinPhrase: "" }],
+    "combo",
+    [
+      { artistId: "mc", name: "MC Virgins", joinPhrase: " feat. ", role: "primary" },
+      { artistId: "w", name: "Wonder", joinPhrase: "", role: "featured" },
+    ],
+  );
+  expect(out.map((c) => c.role)).toEqual(["primary", "featured"]);
+  expect(show(out)).toBe("MC Virgins feat. Wonder");
+  const start = applyCreditOps([], {
+    replace: [{ artistId: "ado", name: "Ado", role: "primary" }, { artistId: "tak", name: "Tak", role: "featured" }],
+  });
+  const promoted = applyCreditOps(start, { add: [{ artistId: "tak", name: "Tak", role: "primary" }] });
+  expect(promoted.map((c) => `${c.artistId}:${c.role}`)).toEqual(["ado:primary", "tak:primary"]);
+  expect(show(promoted)).toBe("Ado & Tak");
+});
+
 describe("isStale (409 on stale saves)", () => {
   const now = new Date("2026-12-18T10:00:00.123Z");
   test("no expected version: not stale (old clients)", () => {

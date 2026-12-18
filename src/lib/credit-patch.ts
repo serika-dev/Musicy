@@ -69,6 +69,9 @@ export function applyCreditOps(current: Credit[], ops: CreditOps): Credit[] {
   }
   for (const a of ops.add ?? []) {
     if (list.some((c) => same(c, { artistId: a.artistId, role: a.role || "primary" }))) continue;
+    // Promoting featured -> primary (or back) moves the artist, not a copy.
+    const swap = (a.role || "primary") === "primary" ? "featured" : a.role === "featured" ? "primary" : null;
+    if (swap) list = list.filter((c) => !same(c, { artistId: a.artistId, role: swap }));
     const { position, ...credit } = a;
     const entry = { ...credit, role: credit.role || "primary" };
     if (position == null || position >= list.length) list.push(entry);
@@ -110,7 +113,7 @@ export function sameCredits(a: Credit[], b: Credit[]): boolean {
 export function substituteCombined(
   current: Credit[],
   combinedId: string,
-  pieces: { artistId: string; name: string; joinPhrase: string }[],
+  pieces: { artistId: string; name: string; joinPhrase: string; role?: string }[],
 ): Credit[] {
   const out: CreditDraft[] = [];
   for (const c of current) {
@@ -122,7 +125,8 @@ export function substituteCombined(
       out.push({
         artistId: p.artistId,
         name: p.name,
-        role: c.role,
+        // "A feat. B": B stays featured; the rest take the combined role.
+        role: p.role === "featured" ? "featured" : c.role,
         joinPhrase: i === pieces.length - 1 ? c.joinPhrase : p.joinPhrase,
       });
     }
@@ -132,7 +136,8 @@ export function substituteCombined(
   // the split credits them in the combined artist's place.
   const pieceIds = new Set(pieces.map((p) => p.artistId));
   const role = current.find((c) => c.artistId === combinedId)?.role;
-  const cleaned = out.filter((c) => !pieceIds.has(c.artistId) || c.role === role);
+  const pieceRole = new Map(pieces.map((p) => [p.artistId, p.role === "featured" ? "featured" : role]));
+  const cleaned = out.filter((c) => !pieceIds.has(c.artistId) || c.role === pieceRole.get(c.artistId));
   const list = dedupeCredits(cleaned);
   // The last credit ends the string; the rest keep their phrases.
   return withJoinPhrases(

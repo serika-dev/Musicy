@@ -315,14 +315,20 @@ export function registerCreditTools(server: McpServer) {
         // ---- The pieces
         const known = await knownArtistNames();
         const self = combined.name.toLowerCase();
-        const rawPieces: { artistId?: string; name?: string; joinPhrase?: string }[] =
+        const rawPieces: { artistId?: string; name?: string; joinPhrase?: string; role?: string }[] =
           a.into ??
           splitArtistString(combined.name, {
             isKnown: (n) => n.toLowerCase() !== self && known.has(n.toLowerCase()),
-          }).map((p) => ({ name: p.name, joinPhrase: p.joinPhrase }));
+          }).map((p) => ({ name: p.name, joinPhrase: p.joinPhrase, role: p.role }));
         if (rawPieces.length < 2)
           return fail(`"${combined.name}" doesn't split into several artists; pass them in \`into\``);
-        const pieces: { artistId: string | null; name: string; joinPhrase: string; create: boolean }[] = [];
+        const pieces: {
+          artistId: string | null;
+          name: string;
+          joinPhrase: string;
+          role?: string;
+          create: boolean;
+        }[] = [];
         for (const [i, p] of rawPieces.entries()) {
           const found = p.artistId
             ? await prisma.artist.findUnique({ where: { id: p.artistId }, select: { id: true, name: true } })
@@ -336,11 +342,17 @@ export function registerCreditTools(server: McpServer) {
             joinPhrase:
               p.joinPhrase ??
               (i === rawPieces.length - 1 ? "" : i === rawPieces.length - 2 ? " & " : ", "),
+            role: p.role,
             create: !found,
           });
         }
         const placeholder = (p: (typeof pieces)[number]) => p.artistId ?? `new:${p.name}`;
-        const pieceRefs = pieces.map((p) => ({ artistId: placeholder(p), name: p.name, joinPhrase: p.joinPhrase }));
+        const pieceRefs = pieces.map((p) => ({
+          artistId: placeholder(p),
+          name: p.name,
+          joinPhrase: p.joinPhrase,
+          role: p.role,
+        }));
 
         // ---- Everything that credits it
         const [tracks, albums, followers] = await Promise.all([
@@ -443,6 +455,7 @@ export function registerCreditTools(server: McpServer) {
             name: p.name,
             artistId: p.artistId,
             action: p.create ? "create" : "use existing",
+            role: p.role === "featured" ? "featured" : "same as the combined artist",
             joinPhrase: p.joinPhrase,
           })),
           tracks: trackPlan.map(({ credits: _c, ...t }) => t),
