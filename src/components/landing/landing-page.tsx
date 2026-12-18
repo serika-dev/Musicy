@@ -543,7 +543,7 @@ export function LandingPage() {
           </div>
           <Link
             href="/join-artist"
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-white/25 px-6 font-bold transition-colors hover:border-white hover:bg-white/5"
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-white px-6 font-bold text-black shadow-lg shadow-black/40 transition-transform hover:scale-[1.03]"
           >
             Musicy for Artists <ArrowRight className="h-4 w-4" />
           </Link>
