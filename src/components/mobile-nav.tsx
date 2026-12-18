@@ -24,8 +24,8 @@ export function MobileNav() {
     {
       label: "Your Library",
       icon: Library,
-      href: "/playlists",
-      active: pathname?.startsWith("/playlists") || pathname?.startsWith("/artists") || pathname?.startsWith("/albums") || pathname === "/liked-songs",
+      href: "/library",
+      active: pathname === "/library" || pathname?.startsWith("/playlists") || pathname?.startsWith("/artists") || pathname?.startsWith("/albums") || pathname?.startsWith("/podcasts") || pathname === "/liked-songs",
     },
     {
       label: "Downloads",

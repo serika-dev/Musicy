@@ -8,8 +8,9 @@ import {
   useContextMenu,
 } from "@/components/context-menu/context-menu-provider"
 import { usePathname } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   DropdownMenu,
@@ -27,19 +28,24 @@ import {
 } from "@/components/ui/tooltip"
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ArrowUpDown,
   BadgeCheck,
   Disc3,
   Download,
   Heart,
+  LayoutGrid,
   Library,
+  List,
   ListMusic,
   Mic,
   MoreHorizontal,
   Pin,
   PinOff,
   Plus,
+  Search,
   Sparkles,
   Volume2,
   X,
@@ -96,9 +102,14 @@ interface LibraryItem {
   href: string
   title: string
   subtitle: React.ReactNode
+  /** Plain-text subtitle, for search. */
+  subtitleText: string
   /** Sort key for "Creator". */
   creator: string
-  art: React.ReactNode
+  /** Artwork; `sizes` is the next/image sizes hint for the slot it fills. */
+  art: (sizes: string) => React.ReactNode
+  /** Artists get round artwork. */
+  round?: boolean
   playing?: boolean
   /** Hidden in the "all" view unless pinned (keeps mixes from swamping it). */
   collapsed?: boolean
@@ -108,6 +119,10 @@ type DropPosition = "before" | "after"
 
 interface LibraryRowProps {
   item: LibraryItem
+  /** "list" rows (sidebar, page list view) or "grid" tiles (page grid view). */
+  layout: "list" | "grid"
+  /** Big rows with an always-visible ⋯ on touch screens (the full page). */
+  roomy?: boolean
   active: boolean
   pinned: boolean
   canMoveUp: boolean
@@ -124,6 +139,8 @@ interface LibraryRowProps {
 
 function LibraryRow({
   item,
+  layout,
+  roomy = false,
   active,
   pinned,
   canMoveUp,
@@ -138,6 +155,7 @@ function LibraryRow({
   onDragEnd,
 }: LibraryRowProps) {
   const { openMenu } = useContextMenu()
+  const grid = layout === "grid"
   const showMenu = (e: {
     clientX: number
     clientY: number
@@ -156,21 +174,51 @@ function LibraryRow({
         {
           type: "item",
           id: "move-up",
-          label: "Move up",
-          icon: ArrowUp,
+          label: grid ? "Move left" : "Move up",
+          icon: grid ? ArrowLeft : ArrowUp,
           disabled: !canMoveUp,
           onSelect: () => onMove(-1),
         },
         {
           type: "item",
           id: "move-down",
-          label: "Move down",
-          icon: ArrowDown,
+          label: grid ? "Move right" : "Move down",
+          icon: grid ? ArrowRight : ArrowDown,
           disabled: !canMoveDown,
           onSelect: () => onMove(1),
         },
       ],
     })
+
+  const optionsButton = (
+    <button
+      type="button"
+      aria-label={`Options for ${item.title}`}
+      aria-haspopup="menu"
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        showMenu({
+          clientX: r.right,
+          clientY: r.bottom + 4,
+          preventDefault: () => e.preventDefault(),
+          stopPropagation: () => e.stopPropagation(),
+        })
+      }}
+      className={cn(
+        "absolute flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100",
+        grid
+          ? "right-4 top-4 bg-black/60 text-white backdrop-blur-sm hover:bg-black/80"
+          : "right-2 top-1/2 -translate-y-1/2 hover:bg-accent",
+        roomy && "pointer-coarse:opacity-100",
+      )}
+    >
+      <MoreHorizontal className="h-4 w-4" />
+    </button>
+  )
+
+  const pinBadge = pinned && (
+    <Pin className="h-3 w-3 shrink-0 rotate-45 fill-primary text-primary" aria-label="Pinned" />
+  )
 
   return (
     <li
@@ -184,7 +232,11 @@ function LibraryRow({
       onDragOver={(e) => {
         e.preventDefault()
         const rect = e.currentTarget.getBoundingClientRect()
-        onDragOver(e.clientY < rect.top + rect.height / 2 ? "before" : "after")
+        onDragOver(
+          grid
+            ? e.clientX < rect.left + rect.width / 2 ? "before" : "after"
+            : e.clientY < rect.top + rect.height / 2 ? "before" : "after",
+        )
       }}
       onDrop={(e) => {
         e.preventDefault()
@@ -197,59 +249,89 @@ function LibraryRow({
         <div
           aria-hidden
           className={cn(
-            "pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-primary",
-            dropIndicator === "before" ? "-top-px" : "-bottom-px",
+            "pointer-events-none absolute z-10 rounded-full bg-primary",
+            grid
+              ? cn("inset-y-2 w-0.5", dropIndicator === "before" ? "-left-1.5" : "-right-1.5")
+              : cn("inset-x-2 h-0.5", dropIndicator === "before" ? "-top-px" : "-bottom-px"),
           )}
         />
       )}
-      <Link
-        href={item.href}
-        aria-current={active ? "page" : undefined}
-        draggable={false}
-        className={cn(
-          "flex min-w-0 items-center gap-3 rounded-md p-2 pr-10 transition-colors",
-          active ? "bg-accent" : "hover:bg-panel-hover",
-        )}
-      >
-        <div className="relative h-12 w-12 shrink-0 overflow-hidden">{item.art}</div>
-        <div className="min-w-0 flex-1">
+      {grid ? (
+        <Link
+          href={item.href}
+          aria-current={active ? "page" : undefined}
+          draggable={false}
+          className={cn(
+            "block rounded-lg p-2 transition-colors md:p-3",
+            active ? "bg-accent" : "hover:bg-panel-hover",
+          )}
+        >
+          <div
+            className={cn(
+              "relative aspect-square overflow-hidden shadow-lg shadow-black/30",
+              item.round ? "rounded-full" : "rounded-md",
+            )}
+          >
+            {item.art("(max-width: 640px) 45vw, 200px")}
+          </div>
           <p
             className={cn(
-              "truncate text-[15px] leading-tight",
+              "mt-2.5 truncate text-sm font-medium",
               item.playing ? "text-primary" : "text-foreground",
+              item.round && "text-center",
             )}
           >
             {item.title}
           </p>
-          <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[13px] text-muted-foreground">
-            {pinned && (
-              <Pin className="h-3 w-3 shrink-0 rotate-45 fill-primary text-primary" aria-label="Pinned" />
+          <p
+            className={cn(
+              "mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground",
+              item.round && "justify-center",
             )}
+          >
+            {pinBadge}
             <span className="truncate">{item.subtitle}</span>
           </p>
-        </div>
-        {item.playing && (
-          <Volume2 className="h-4 w-4 shrink-0 text-primary" aria-label="Now playing" />
-        )}
-      </Link>
-
-      <button
-        type="button"
-        aria-label={`Options for ${item.title}`}
-        aria-haspopup="menu"
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          showMenu({
-            clientX: r.right,
-            clientY: r.bottom + 4,
-            preventDefault: () => e.preventDefault(),
-            stopPropagation: () => e.stopPropagation(),
-          })
-        }}
-        className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100"
-      >
-        <MoreHorizontal className="h-4 w-4" />
-      </button>
+        </Link>
+      ) : (
+        <Link
+          href={item.href}
+          aria-current={active ? "page" : undefined}
+          draggable={false}
+          className={cn(
+            "flex min-w-0 items-center gap-3 rounded-md p-2 pr-10 transition-colors",
+            active ? "bg-accent" : "hover:bg-panel-hover",
+          )}
+        >
+          <div
+            className={cn(
+              "relative shrink-0 overflow-hidden",
+              roomy ? "h-14 w-14" : "h-12 w-12",
+            )}
+          >
+            {item.art(roomy ? "56px" : "48px")}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p
+              className={cn(
+                "truncate leading-tight",
+                roomy ? "text-base" : "text-[15px]",
+                item.playing ? "text-primary" : "text-foreground",
+              )}
+            >
+              {item.title}
+            </p>
+            <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[13px] text-muted-foreground">
+              {pinBadge}
+              <span className="truncate">{item.subtitle}</span>
+            </p>
+          </div>
+          {item.playing && (
+            <Volume2 className="h-4 w-4 shrink-0 text-primary" aria-label="Now playing" />
+          )}
+        </Link>
+      )}
+      {optionsButton}
     </li>
   )
 }
@@ -264,9 +346,45 @@ function moveKey(list: string[], key: string, target: string, pos: DropPosition)
 }
 
 export function Sidebar({ className }: SidebarProps) {
+  return <LibraryView className={className} variant="sidebar" />
+}
+
+const VIEW_KEY = "musicy:library-view"
+
+/**
+ * Your Library: the sidebar panel, or the full /library page (search, and a
+ * list or grid view). Both share the same items, sort, pins and order.
+ */
+export function LibraryView({
+  className,
+  variant = "sidebar",
+}: {
+  className?: string
+  variant?: "sidebar" | "page"
+}) {
+  const page = variant === "page"
   const { data: session } = useSession()
   const pathname = usePathname()
   const [filter, setFilter] = useState<LibraryFilter>("all")
+  const [query, setQuery] = useState("")
+  const [view, setView] = useState<"list" | "grid">("list")
+  // The page remembers list/grid per browser; phones start on the list.
+  useEffect(() => {
+    if (!page) return
+    let saved: string | null = null
+    try {
+      saved = localStorage.getItem(VIEW_KEY)
+    } catch {}
+    if (saved === "list" || saved === "grid") setView(saved)
+    else if (window.matchMedia("(min-width: 768px)").matches) setView("grid")
+  }, [page])
+  const chooseView = (v: "list" | "grid") => {
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {}
+  }
+  const rowLayout = page ? view : "list"
   const [dragKey, setDragKey] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ key: string; pos: DropPosition } | null>(null)
   const { data: playlistsData } = usePlaylists(true, 50, 0)
@@ -309,13 +427,14 @@ export function Sidebar({ className }: SidebarProps) {
       kind: "playlists",
       href: "/liked-songs",
       title: "Liked Songs",
+      subtitleText: "Playlist",
       creator: "",
       subtitle: (
         <>
           <span className="text-primary">●</span> Playlist
         </>
       ),
-      art: (
+      art: () => (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-indigo-600 via-violet-500 to-fuchsia-300">
           <Heart className="h-5 w-5 fill-white text-white" />
         </div>
@@ -326,9 +445,10 @@ export function Sidebar({ className }: SidebarProps) {
       kind: "playlists",
       href: "/downloads",
       title: "Downloads",
+      subtitleText: "Offline library",
       creator: "",
       subtitle: "Offline library",
-      art: (
+      art: () => (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-emerald-600 to-teal-300">
           <Download className="h-5 w-5 text-white" />
         </div>
@@ -342,10 +462,11 @@ export function Sidebar({ className }: SidebarProps) {
       title: mix.name,
       creator: "Musicy",
       subtitle: `Mix · ${mix.tracks?.length || 0} songs`,
+      subtitleText: `Mix · ${mix.tracks?.length || 0} songs`,
       playing: isPlayingFrom("daily-mix", mix.id),
       collapsed: i >= 3,
-      art: mix.coverImageUrl ? (
-        <Image src={mix.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes="48px" />
+      art: (sizes: string) => mix.coverImageUrl ? (
+        <Image src={mix.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes={sizes} />
       ) : (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-primary/50 to-primary">
           <Sparkles className="h-5 w-5 text-white" />
@@ -359,9 +480,10 @@ export function Sidebar({ className }: SidebarProps) {
       title: playlist.name,
       creator: playlist.owner.displayName || playlist.owner.username || "",
       subtitle: `Playlist · ${playlist._count.tracks} songs`,
+      subtitleText: `Playlist · ${playlist._count.tracks} songs`,
       playing: isPlayingFrom("playlist", playlist.id),
-      art: playlist.coverImageUrl ? (
-        <Image src={playlist.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes="48px" />
+      art: (sizes: string) => playlist.coverImageUrl ? (
+        <Image src={playlist.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes={sizes} />
       ) : (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-secondary">
           <ListMusic className="h-5 w-5 text-muted-foreground" />
@@ -375,9 +497,10 @@ export function Sidebar({ className }: SidebarProps) {
       title: album.title,
       creator: album.artist.name,
       subtitle: `Album · ${album.artist.name}`,
+      subtitleText: `Album · ${album.artist.name}`,
       playing: isPlayingFrom("album", album.id),
-      art: album.coverImageUrl ? (
-        <Image src={album.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes="48px" />
+      art: (sizes: string) => album.coverImageUrl ? (
+        <Image src={album.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes={sizes} />
       ) : (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-secondary">
           <Disc3 className="h-5 w-5 text-muted-foreground" />
@@ -393,7 +516,8 @@ export function Sidebar({ className }: SidebarProps) {
             title: "Podcasts",
             creator: "",
             subtitle: "Browse and follow shows",
-            art: (
+            subtitleText: "Browse and follow shows",
+            art: () => (
               <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-teal-600 to-cyan-300">
                 <Mic className="h-5 w-5 text-white" />
               </div>
@@ -408,9 +532,10 @@ export function Sidebar({ className }: SidebarProps) {
       title: podcast.title,
       creator: podcast.author || "",
       subtitle: `Podcast · ${podcast.author || `${podcast._count.episodes} episodes`}`,
+      subtitleText: `Podcast · ${podcast.author || `${podcast._count.episodes} episodes`}`,
       playing: isPlayingFrom("podcast", podcast.id),
-      art: podcast.imageUrl ? (
-        <Image src={podcast.imageUrl} alt="" fill className="rounded-md object-cover" sizes="48px" />
+      art: (sizes: string) => podcast.imageUrl ? (
+        <Image src={podcast.imageUrl} alt="" fill className="rounded-md object-cover" sizes={sizes} />
       ) : (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-secondary">
           <Mic className="h-5 w-5 text-muted-foreground" />
@@ -423,13 +548,15 @@ export function Sidebar({ className }: SidebarProps) {
       href: `/artists/${artist.id}`,
       title: artist.name,
       creator: artist.name,
+      subtitleText: "Artist",
+      round: true,
       subtitle: (
         <span className="inline-flex items-center gap-1">
           Artist
           {artist.verified && <BadgeCheck className="h-3.5 w-3.5 text-primary" aria-label="Verified" />}
         </span>
       ),
-      art: (
+      art: () => (
         <ArtistImage
           artistId={artist.id}
           artistImageUrl={artist.imageUrl}
@@ -477,8 +604,18 @@ export function Sidebar({ className }: SidebarProps) {
       )
   }
   const pinnedItems = pinnedKeys.map((k) => byKey.get(k) as LibraryItem)
+  const q = query.trim().toLocaleLowerCase()
+  const matches = (it: LibraryItem) =>
+    !q ||
+    it.title.toLocaleLowerCase().includes(q) ||
+    it.subtitleText.toLocaleLowerCase().includes(q) ||
+    it.creator.toLocaleLowerCase().includes(q)
+  // The sidebar folds older mixes away; the page and searches show everything.
   const visible = (it: LibraryItem) =>
-    filter === "all" ? !it.collapsed || pinnedSet.has(it.key) || layout.sort === "custom" : it.kind === filter
+    matches(it) &&
+    (filter === "all"
+      ? page || !!q || !it.collapsed || pinnedSet.has(it.key) || layout.sort === "custom"
+      : it.kind === filter)
   const shownPinned = pinnedItems.filter(visible)
   const shownRest = sortedRest.filter(visible)
 
@@ -541,6 +678,8 @@ export function Sidebar({ className }: SidebarProps) {
     <LibraryRow
       key={item.key}
       item={item}
+      layout={rowLayout}
+      roomy={page}
       active={isActive(item.href)}
       pinned={pinnedSet.has(item.key)}
       canMoveUp={index > 0}
@@ -566,147 +705,235 @@ export function Sidebar({ className }: SidebarProps) {
   const nothingToShow = shownPinned.length + shownRest.length === 0
   const sortLabel = SORTS.find((s) => s.id === layout.sort)?.label ?? "Type"
 
+  const createButton = page ? (
+    <Button
+      onClick={handleCreatePlaylist}
+      disabled={isCreating}
+      className="h-9 shrink-0 gap-1.5 rounded-full bg-foreground px-4 font-semibold text-background hover:bg-foreground/90"
+    >
+      <Plus className="h-4 w-4" />
+      <span className="max-sm:sr-only">Create playlist</span>
+    </Button>
+  ) : (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+          onClick={handleCreatePlaylist}
+          disabled={isCreating}
+          aria-label="Create playlist"
+        >
+          <Plus className="!size-5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Create playlist</TooltipContent>
+    </Tooltip>
+  )
+
+  const sortMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Sort library: ${sortLabel}`}
+          className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {sortLabel}
+          <ArrowUpDown className="h-3.5 w-3.5" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Sort by</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={layout.sort}
+          onValueChange={(v) => {
+            const sort = v as LibrarySort
+            // Switching to custom keeps whatever order is on screen now.
+            saveLayout(
+              sort === "custom" && layout.sort !== "custom"
+                ? { sort, order: sortedRest.map((it) => it.key) }
+                : { sort },
+            )
+          }}
+        >
+          {SORTS.map((s) => (
+            <DropdownMenuRadioItem key={s.id} value={s.id}>
+              {s.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <p className="px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
+          Drag items to reorder, or right-click one to pin it.
+        </p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  const grid = rowLayout === "grid"
+  const items$ = (
+    <ul
+      aria-label="Your Library"
+      className={cn(
+        grid
+          ? "grid grid-cols-2 gap-x-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+          : "space-y-0.5",
+      )}
+    >
+      {shownPinned.map((item, i) => renderRow(item, shownPinned, i))}
+      {shownPinned.length > 0 && shownRest.length > 0 && (
+        <li aria-hidden className={cn("h-px bg-border/60", grid ? "col-span-full mx-2 my-2" : "mx-2 my-1")} />
+      )}
+      {shownRest.map((item, i) => renderRow(item, shownRest, i))}
+    </ul>
+  )
+
+  const emptyHint = nothingToShow && (q || filter !== "all") && (
+    <div className={cn("mt-2 rounded-lg bg-secondary/60 p-4", page ? "max-w-md" : "mx-2")}>
+      <p className="text-sm font-semibold">
+        {q
+          ? `Nothing in Your Library matches "${query.trim()}"`
+          : filter === "artists"
+            ? "Follow your first artist"
+            : filter === "albums"
+              ? "Save your first album"
+              : filter === "podcasts"
+                ? "Follow your first podcast"
+                : filter === "mixes"
+                  ? "Your mixes are brewing"
+                  : "Create your first playlist"}
+      </p>
+      <p className="mt-1 text-[13px] text-muted-foreground">
+        {q
+          ? "Try another word, or clear the search."
+          : filter === "artists"
+            ? "Tap follow on any artist page to keep them here."
+            : filter === "albums"
+              ? "Tap ⊕ on any album page to keep it here."
+              : filter === "podcasts"
+                ? "Follow a show on its podcast page to keep it here."
+                : filter === "mixes"
+                  ? "Listen to a few songs and daily mixes will appear."
+                  : "It's easy, we'll help you."}
+      </p>
+      {!q && filter === "playlists" && (
+        <Button
+          size="sm"
+          onClick={handleCreatePlaylist}
+          disabled={isCreating}
+          className="mt-3 rounded-full bg-foreground px-4 font-semibold text-background hover:bg-foreground/90"
+        >
+          Create playlist
+        </Button>
+      )}
+    </div>
+  )
+
+  const chips = (
+    <div className={cn("flex items-center gap-2 overflow-x-auto no-scrollbar", page ? "py-1" : "px-4 pb-2 pt-1")}>
+      {filter !== "all" && (
+        <button
+          type="button"
+          onClick={() => setFilter("all")}
+          aria-label="Clear filter"
+          className="chip w-8 justify-center px-0"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      )}
+      {FILTERS.map((f) => (
+        <button
+          key={f.id}
+          type="button"
+          className="chip"
+          data-active={filter === f.id}
+          aria-pressed={filter === f.id}
+          onClick={() => setFilter(filter === f.id ? "all" : f.id)}
+        >
+          {f.label}
+        </button>
+      ))}
+    </div>
+  )
+
+  if (page) {
+    return (
+      <div className={cn("space-y-4", className)}>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Your Library</h1>
+          {createButton}
+        </div>
+        {chips}
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 max-w-xs flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search in Your Library"
+              aria-label="Search in Your Library"
+              className="h-9 rounded-full border-0 bg-secondary/60 pl-9"
+            />
+          </div>
+          <div className="ml-auto flex items-center gap-1">
+            {sortMenu}
+            <div className="flex items-center rounded-full bg-secondary/60 p-0.5">
+              {(
+                [
+                  { id: "list", label: "List view", Icon: List },
+                  { id: "grid", label: "Grid view", Icon: LayoutGrid },
+                ] as const
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={label}
+                  aria-pressed={view === id}
+                  onClick={() => chooseView(id)}
+                  className={cn(
+                    "flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+                    view === id
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="-mx-2">{items$}</div>
+        {emptyHint}
+      </div>
+    )
+  }
+
   return (
     <div className={cn("app-panel flex flex-col rounded-xl", className)}>
       {/* Header */}
       <div className="flex items-center justify-between px-4 pb-2 pt-3">
         <Link
-          href="/playlists"
+          href="/library"
           className="flex items-center gap-2.5 font-semibold text-muted-foreground transition-colors hover:text-foreground"
         >
           <Library className="h-5 w-5" />
           <span>Your Library</span>
         </Link>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-8 w-8 rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={handleCreatePlaylist}
-              disabled={isCreating}
-              aria-label="Create playlist"
-            >
-              <Plus className="!size-5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Create playlist</TooltipContent>
-        </Tooltip>
+        {createButton}
       </div>
 
-      {/* Filter chips */}
-      <div className="flex items-center gap-2 overflow-x-auto px-4 pb-2 pt-1 no-scrollbar">
-        {filter !== "all" && (
-          <button
-            type="button"
-            onClick={() => setFilter("all")}
-            aria-label="Clear filter"
-            className="chip w-8 justify-center px-0"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            className="chip"
-            data-active={filter === f.id}
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(filter === f.id ? "all" : f.id)}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      {chips}
 
-      {/* Sort */}
-      <div className="flex justify-end px-3 pb-1">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={`Sort library: ${sortLabel}`}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {sortLabel}
-              <ArrowUpDown className="h-3.5 w-3.5" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Sort by</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={layout.sort}
-              onValueChange={(v) => {
-                const sort = v as LibrarySort
-                // Switching to custom keeps whatever order is on screen now.
-                saveLayout(
-                  sort === "custom" && layout.sort !== "custom"
-                    ? { sort, order: sortedRest.map((it) => it.key) }
-                    : { sort },
-                )
-              }}
-            >
-              {SORTS.map((s) => (
-                <DropdownMenuRadioItem key={s.id} value={s.id}>
-                  {s.label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <p className="px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
-              Drag items to reorder, or right-click one to pin it.
-            </p>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <div className="flex justify-end px-3 pb-1">{sortMenu}</div>
 
       <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
         <div className="pb-2">
-          <ul aria-label="Your Library" className="space-y-0.5">
-            {shownPinned.map((item, i) => renderRow(item, shownPinned, i))}
-            {shownPinned.length > 0 && shownRest.length > 0 && (
-              <li aria-hidden className="mx-2 my-1 h-px bg-border/60" />
-            )}
-            {shownRest.map((item, i) => renderRow(item, shownRest, i))}
-          </ul>
-
-          {nothingToShow && filter !== "all" && (
-            <div className="mx-2 mt-2 rounded-lg bg-secondary/60 p-4">
-              <p className="text-sm font-semibold">
-                {filter === "artists"
-                  ? "Follow your first artist"
-                  : filter === "albums"
-                    ? "Save your first album"
-                    : filter === "podcasts"
-                      ? "Follow your first podcast"
-                      : filter === "mixes"
-                        ? "Your mixes are brewing"
-                        : "Create your first playlist"}
-              </p>
-              <p className="mt-1 text-[13px] text-muted-foreground">
-                {filter === "artists"
-                  ? "Tap follow on any artist page to keep them here."
-                  : filter === "albums"
-                    ? "Tap ⊕ on any album page to keep it here."
-                    : filter === "podcasts"
-                      ? "Follow a show on its podcast page to keep it here."
-                      : filter === "mixes"
-                        ? "Listen to a few songs and daily mixes will appear."
-                        : "It's easy, we'll help you."}
-              </p>
-              {filter === "playlists" && (
-                <Button
-                  size="sm"
-                  onClick={handleCreatePlaylist}
-                  disabled={isCreating}
-                  className="mt-3 rounded-full bg-foreground px-4 font-semibold text-background hover:bg-foreground/90"
-                >
-                  Create playlist
-                </Button>
-              )}
-            </div>
-          )}
+          {items$}
+          {emptyHint}
         </div>
       </ScrollArea>
     </div>
