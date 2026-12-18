@@ -207,7 +207,7 @@ function ImageUrlOrUploadField({
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
         <Label className="text-xs font-bold text-foreground/90">{label}</Label>
-        <label className="text-[11px] text-primary hover:text-primary/80 font-bold cursor-pointer flex items-center gap-1 transition-colors">
+        <label className="text-[0.6875rem] text-primary hover:text-primary/80 font-bold cursor-pointer flex items-center gap-1 transition-colors">
           <Upload className="w-3 h-3" />
           {isUploading ? "Uploading..." : "Upload & Crop File"}
           <input
@@ -1478,7 +1478,7 @@ export default function AdminPage() {
 
   if (status === "loading" || profileLoading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[500px] gap-4">
+      <div className="flex flex-col items-center justify-center min-h-[31.25rem] gap-4">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
         <p className="text-sm font-medium text-muted-foreground animate-pulse">
           Verifying administrator permissions...
@@ -1546,7 +1546,7 @@ export default function AdminPage() {
       {/* Header */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+          <p className="flex items-center gap-1.5 text-[0.8125rem] font-medium text-muted-foreground">
             <Shield className="h-3.5 w-3.5" /> Admin
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight">{currentSection.label}</h1>
@@ -1586,7 +1586,7 @@ export default function AdminPage() {
             {navGroups.map((group) => (
               <div key={group.label || "top"}>
                 {group.label && (
-                  <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+                  <p className="mb-1.5 px-3 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground/70">
                     {group.label}
                   </p>
                 )}
@@ -1711,7 +1711,7 @@ export default function AdminPage() {
                     {renditionStats.byQuality && Object.keys(renditionStats.byQuality).length > 0 && (
                       <div className="flex gap-2">
                         {Object.entries(renditionStats.byQuality).map(([q, n]) => (
-                          <Badge key={q} className="bg-primary/15 text-primary border-primary/40 text-[10px] font-bold">{q}: {n as number}</Badge>
+                          <Badge key={q} className="bg-primary/15 text-primary border-primary/40 text-[0.625rem] font-bold">{q}: {n as number}</Badge>
                         ))}
                       </div>
                     )}
@@ -1806,14 +1806,14 @@ export default function AdminPage() {
             <CardContent className="space-y-3 pt-4 text-xs text-muted-foreground leading-relaxed">
               <p>Each track is transcoded into multiple quality tiers on upload using <span className="font-bold text-white">ffmpeg</span>:</p>
               <ul className="space-y-1.5 ml-4">
-                <li className="flex items-center gap-2"><Badge className="bg-primary/15 text-primary border-primary/40 text-[10px] font-bold">lossless</Badge> FLAC — bit-for-bit identical to source</li>
-                <li className="flex items-center gap-2"><Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 text-[10px] font-bold">high</Badge> MP3 320 kbps</li>
-                <li className="flex items-center gap-2"><Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[10px] font-bold">medium</Badge> MP3 192 kbps</li>
-                <li className="flex items-center gap-2"><Badge className="bg-secondary text-foreground/80 border-border text-[10px] font-bold">low</Badge> MP3 128 kbps</li>
+                <li className="flex items-center gap-2"><Badge className="bg-primary/15 text-primary border-primary/40 text-[0.625rem] font-bold">lossless</Badge> FLAC — bit-for-bit identical to source</li>
+                <li className="flex items-center gap-2"><Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 text-[0.625rem] font-bold">high</Badge> MP3 320 kbps</li>
+                <li className="flex items-center gap-2"><Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[0.625rem] font-bold">medium</Badge> MP3 192 kbps</li>
+                <li className="flex items-center gap-2"><Badge className="bg-secondary text-foreground/80 border-border text-[0.625rem] font-bold">low</Badge> MP3 128 kbps</li>
               </ul>
-              <p className="pt-1">Mobile clients pick a tier via the <code className="text-primary bg-background/60 px-1.5 py-0.5 rounded text-[11px]">audioQuality</code> setting and stream through <code className="text-primary bg-background/60 px-1.5 py-0.5 rounded text-[11px]">/api/tracks/&#123;id&#125;/stream?quality=</code>, which 302-redirects to the matching rendition (falling back to the original when none exists).</p>
+              <p className="pt-1">Mobile clients pick a tier via the <code className="text-primary bg-background/60 px-1.5 py-0.5 rounded text-[0.6875rem]">audioQuality</code> setting and stream through <code className="text-primary bg-background/60 px-1.5 py-0.5 rounded text-[0.6875rem]">/api/tracks/&#123;id&#125;/stream?quality=</code>, which 302-redirects to the matching rendition (falling back to the original when none exists).</p>
               <p className="pt-1"><span className="font-bold text-amber-400">Backfill Missing</span> generates renditions for tracks with no, failed, or pending status. <span className="font-bold text-white">Regenerate All</span> force-regenerates every track, even those already marked ready.</p>
-              <p className="pt-1 text-muted-foreground/80">Processing runs sequentially in the background via Next.js <code className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded text-[11px]">after()</code>. The progress bar auto-refreshes every 3 seconds while tracks are being processed.</p>
+              <p className="pt-1 text-muted-foreground/80">Processing runs sequentially in the background via Next.js <code className="text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded text-[0.6875rem]">after()</code>. The progress bar auto-refreshes every 3 seconds while tracks are being processed.</p>
             </CardContent>
           </Card>
         </TabsContent>
@@ -2005,10 +2005,10 @@ export default function AdminPage() {
                           {track.artist.name}
                           {track.artist.verified && <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" />}
                         </div>
-                        <div className="text-xs text-muted-foreground font-medium truncate max-w-[180px]">{track.album?.title || "Single"}</div>
+                        <div className="text-xs text-muted-foreground font-medium truncate max-w-[11.25rem]">{track.album?.title || "Single"}</div>
                       </TableCell>
                       <TableCell>
-                        <Badge className="bg-primary/15 text-primary border-primary/40 text-[10px] font-bold">
+                        <Badge className="bg-primary/15 text-primary border-primary/40 text-[0.625rem] font-bold">
                           {track.format || "FLAC"} {track.bitRate ? `${Math.round(track.bitRate / 1000)}k` : ""}
                         </Badge>
                       </TableCell>
@@ -2017,24 +2017,24 @@ export default function AdminPage() {
                       </TableCell>
                       <TableCell>
                         {track.renditionStatus === 'ready' ? (
-                          <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold">Ready</Badge>
+                          <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[0.625rem] font-bold">Ready</Badge>
                         ) : track.renditionStatus === 'processing' ? (
-                          <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[10px] font-bold">Processing</Badge>
+                          <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[0.625rem] font-bold">Processing</Badge>
                         ) : track.renditionStatus === 'pending' ? (
-                          <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 text-[10px] font-bold">Pending</Badge>
+                          <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 text-[0.625rem] font-bold">Pending</Badge>
                         ) : track.renditionStatus === 'failed' ? (
-                          <Badge className="bg-rose-500/20 text-rose-300 border-rose-500/40 text-[10px] font-bold">Failed</Badge>
+                          <Badge className="bg-rose-500/20 text-rose-300 border-rose-500/40 text-[0.625rem] font-bold">Failed</Badge>
                         ) : (
-                          <Badge variant="outline" className="text-muted-foreground border-border text-[10px] font-semibold">None</Badge>
+                          <Badge variant="outline" className="text-muted-foreground border-border text-[0.625rem] font-semibold">None</Badge>
                         )}
                       </TableCell>
                       <TableCell>
                         {track.syncedLyrics ? (
-                          <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold">Synced LRC</Badge>
+                          <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[0.625rem] font-bold">Synced LRC</Badge>
                         ) : track.plainLyrics ? (
-                          <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 text-[10px] font-bold">Plain Lyrics</Badge>
+                          <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 text-[0.625rem] font-bold">Plain Lyrics</Badge>
                         ) : (
-                          <Badge variant="outline" className="text-muted-foreground border-border text-[10px] font-semibold">No Lyrics</Badge>
+                          <Badge variant="outline" className="text-muted-foreground border-border text-[0.625rem] font-semibold">No Lyrics</Badge>
                         )}
                       </TableCell>
                       <TableCell>
@@ -2150,7 +2150,7 @@ export default function AdminPage() {
                               {artist.name}
                               {artist.verified && <CheckCircle2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
                               {(artist.isCollab === true || (artist.isCollab === null && artist.name?.includes(' & '))) && (
-                                <Badge className="bg-primary/15 text-primary border-primary/40 text-[8px] font-bold py-0 px-1.5 uppercase">Collab</Badge>
+                                <Badge className="bg-primary/15 text-primary border-primary/40 text-[0.5rem] font-bold py-0 px-1.5 uppercase">Collab</Badge>
                               )}
                             </div>
                           </div>
@@ -2158,21 +2158,21 @@ export default function AdminPage() {
                       </TableCell>
                       <TableCell>
                         {artist.verified ? (
-                          <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 gap-1 text-[10px] font-bold">
+                          <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 gap-1 text-[0.625rem] font-bold">
                             <CheckCircle2 className="w-3 h-3 text-blue-400" /> VERIFIED
                           </Badge>
                         ) : (
-                          <Badge variant="secondary" className="text-[10px] font-semibold">Standard</Badge>
+                          <Badge variant="secondary" className="text-[0.625rem] font-semibold">Standard</Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-xs font-bold text-foreground/90">{artist._count?.tracks || 0} tracks</TableCell>
                       <TableCell className="text-xs font-bold text-foreground/90">{artist._count?.albums || 0} albums</TableCell>
                       <TableCell>
-                        <div className="text-xs text-muted-foreground font-medium truncate max-w-[200px]">
+                        <div className="text-xs text-muted-foreground font-medium truncate max-w-[12.5rem]">
                           {artist.bio || "No bio set"}
                         </div>
                         {artist.website && (
-                          <a href={artist.website} target="_blank" rel="noreferrer" className="text-[10px] text-primary hover:underline flex items-center gap-1 mt-0.5 font-semibold">
+                          <a href={artist.website} target="_blank" rel="noreferrer" className="text-[0.625rem] text-primary hover:underline flex items-center gap-1 mt-0.5 font-semibold">
                             <Globe className="w-2.5 h-2.5" /> Website
                           </a>
                         )}
@@ -2254,24 +2254,24 @@ export default function AdminPage() {
                             <div className="font-bold text-sm text-white flex items-center gap-1.5">
                               {collab.name}
                               {collab.verified && <CheckCircle2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
-                              <Badge className="bg-primary/15 text-primary border-primary/40 text-[8px] font-bold py-0 px-1.5 uppercase">Collab</Badge>
+                              <Badge className="bg-primary/15 text-primary border-primary/40 text-[0.5rem] font-bold py-0 px-1.5 uppercase">Collab</Badge>
                             </div>
                           </div>
                         </div>
                       </TableCell>
                       <TableCell>
                         {collab.verified ? (
-                          <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 gap-1 text-[10px] font-bold">
+                          <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/40 gap-1 text-[0.625rem] font-bold">
                             <CheckCircle2 className="w-3 h-3 text-blue-400" /> VERIFIED
                           </Badge>
                         ) : (
-                          <Badge variant="secondary" className="text-[10px] font-semibold">Standard</Badge>
+                          <Badge variant="secondary" className="text-[0.625rem] font-semibold">Standard</Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-xs font-bold text-foreground/90">{collab._count?.tracks || 0} tracks</TableCell>
                       <TableCell className="text-xs font-bold text-foreground/90">{collab._count?.albums || 0} albums</TableCell>
                       <TableCell>
-                        <div className="text-xs text-muted-foreground font-medium truncate max-w-[200px]">
+                        <div className="text-xs text-muted-foreground font-medium truncate max-w-[12.5rem]">
                           {collab.bio || "No bio set"}
                         </div>
                       </TableCell>
@@ -2367,7 +2367,7 @@ export default function AdminPage() {
                         {album.artist?.name || "Unknown Artist"}
                       </TableCell>
                       <TableCell>
-                        <Badge className="bg-primary/15 text-primary border-primary/40 text-[10px] font-bold">
+                        <Badge className="bg-primary/15 text-primary border-primary/40 text-[0.625rem] font-bold">
                           {album.albumType || "ALBUM"}
                         </Badge>
                       </TableCell>
@@ -2555,11 +2555,11 @@ export default function AdminPage() {
                     <span className="text-muted-foreground">— streaming renditions</span>
                   </div>
                   {recentUpload.status === "ready" ? (
-                    <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold">Ready</Badge>
+                    <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[0.625rem] font-bold">Ready</Badge>
                   ) : recentUpload.status === "failed" ? (
-                    <Badge className="bg-rose-500/20 text-rose-300 border-rose-500/40 text-[10px] font-bold">Failed</Badge>
+                    <Badge className="bg-rose-500/20 text-rose-300 border-rose-500/40 text-[0.625rem] font-bold">Failed</Badge>
                   ) : (
-                    <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[10px] font-bold flex items-center gap-1">
+                    <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[0.625rem] font-bold flex items-center gap-1">
                       <RefreshCw className="w-3 h-3 animate-spin" />
                       {recentUpload.status === "processing" ? "Processing" : "Pending"}
                     </Badge>
@@ -2804,7 +2804,7 @@ export default function AdminPage() {
                 placeholder="e.g. Hoshimachi Suisei, Suisei (comma-separated)"
                 className="bg-background/60 border-border text-xs text-white font-medium"
               />
-              <p className="text-[10px] text-muted-foreground/80">Comma-separated names users can search by (romanized, English, etc.)</p>
+              <p className="text-[0.625rem] text-muted-foreground/80">Comma-separated names users can search by (romanized, English, etc.)</p>
             </div>
 
             <div className="space-y-1.5">
@@ -2874,7 +2874,7 @@ export default function AdminPage() {
           <div className="space-y-5 py-3">
             {/* Preview name */}
             <div className="p-4 rounded-xl bg-primary/10 border border-primary/20">
-              <Label className="text-[10px] font-bold text-primary uppercase tracking-wider">Collaboration Name</Label>
+              <Label className="text-[0.625rem] font-bold text-primary uppercase tracking-wider">Collaboration Name</Label>
               <p className="text-lg font-bold text-white mt-1">
                 {editingCollab?.name || "Loading..."}
               </p>
@@ -2899,7 +2899,7 @@ export default function AdminPage() {
                     >
                       <Avatar className="h-6 w-6 border border-foreground/20">
                         <AvatarImage src={member.imageUrl} alt={member.name} />
-                        <AvatarFallback className="bg-primary text-white text-[10px] font-bold">
+                        <AvatarFallback className="bg-primary text-white text-[0.625rem] font-bold">
                           {member.name.charAt(0).toUpperCase()}
                         </AvatarFallback>
                       </Avatar>
@@ -2939,7 +2939,7 @@ export default function AdminPage() {
                       >
                         <Avatar className="h-6 w-6 border border-foreground/20">
                           <AvatarImage src={artist.imageUrl} alt={artist.name} />
-                          <AvatarFallback className="bg-accent text-white text-[10px] font-bold">
+                          <AvatarFallback className="bg-accent text-white text-[0.625rem] font-bold">
                             {artist.name.charAt(0).toUpperCase()}
                           </AvatarFallback>
                         </Avatar>
@@ -3042,12 +3042,12 @@ export default function AdminPage() {
                   </div>
                   <div className="space-y-1 max-h-32 overflow-y-auto">
                     {collabTracks.slice(0, 8).map((track) => (
-                      <div key={track.id} className="text-[10px] text-muted-foreground font-medium truncate">
+                      <div key={track.id} className="text-[0.625rem] text-muted-foreground font-medium truncate">
                         {track.title} {track.playCount > 0 && `• ${track.playCount} plays`}
                       </div>
                     ))}
                     {collabTracks.length > 8 && (
-                      <div className="text-[10px] text-muted-foreground/80">+{collabTracks.length - 8} more...</div>
+                      <div className="text-[0.625rem] text-muted-foreground/80">+{collabTracks.length - 8} more...</div>
                     )}
                   </div>
                 </div>
@@ -3058,12 +3058,12 @@ export default function AdminPage() {
                   </div>
                   <div className="space-y-1 max-h-32 overflow-y-auto">
                     {collabAlbums.slice(0, 8).map((album) => (
-                      <div key={album.id} className="text-[10px] text-muted-foreground font-medium truncate">
+                      <div key={album.id} className="text-[0.625rem] text-muted-foreground font-medium truncate">
                         {album.title} • {album.albumType}
                       </div>
                     ))}
                     {collabAlbums.length > 8 && (
-                      <div className="text-[10px] text-muted-foreground/80">+{collabAlbums.length - 8} more...</div>
+                      <div className="text-[0.625rem] text-muted-foreground/80">+{collabAlbums.length - 8} more...</div>
                     )}
                   </div>
                 </div>
@@ -3352,7 +3352,7 @@ export default function AdminPage() {
                       <div className="flex items-center justify-between p-3 border-b border-border">
                         <div>
                           <p className="text-sm font-bold text-white">{group.title}</p>
-                          <p className="text-[10px] text-muted-foreground/80">{group.albums.length} copies found</p>
+                          <p className="text-[0.625rem] text-muted-foreground/80">{group.albums.length} copies found</p>
                         </div>
                         <Button
                           size="sm"
@@ -3373,13 +3373,13 @@ export default function AdminPage() {
                             </div>
                             <div className="flex-1 min-w-0">
                               <p className="text-xs font-bold text-white truncate">{album.artist.name}</p>
-                              <p className="text-[10px] text-muted-foreground/80">{album.tracks} tracks</p>
+                              <p className="text-[0.625rem] text-muted-foreground/80">{album.tracks} tracks</p>
                             </div>
                             {ai === 0 && (
-                              <Badge className="bg-green-500/20 text-green-300 border-green-500/40 text-[8px] font-bold uppercase">Keep</Badge>
+                              <Badge className="bg-green-500/20 text-green-300 border-green-500/40 text-[0.5rem] font-bold uppercase">Keep</Badge>
                             )}
                             {ai > 0 && (
-                              <Badge className="bg-red-500/20 text-red-300 border-red-500/40 text-[8px] font-bold uppercase">Delete</Badge>
+                              <Badge className="bg-red-500/20 text-red-300 border-red-500/40 text-[0.5rem] font-bold uppercase">Delete</Badge>
                             )}
                           </div>
                         ))}
@@ -3448,11 +3448,11 @@ export default function AdminPage() {
                           <div className="flex items-center gap-1.5">
                             <span className="font-bold text-sm text-white truncate">{artist.name}</span>
                             {ai === 0 && (
-                              <Badge className="bg-cyan-500/20 text-cyan-300 border-cyan-500/40 text-[10px] font-bold py-0 px-1.5">TARGET</Badge>
+                              <Badge className="bg-cyan-500/20 text-cyan-300 border-cyan-500/40 text-[0.625rem] font-bold py-0 px-1.5">TARGET</Badge>
                             )}
                             {artist.verified && <CheckCircle2 className="w-3 h-3 text-blue-400 shrink-0" />}
                           </div>
-                          <div className="text-[10px] text-muted-foreground/80 font-medium">
+                          <div className="text-[0.625rem] text-muted-foreground/80 font-medium">
                             {artist.tracks} tracks • {artist.albums} albums • {artist.followers} followers
                             {artist.altNames?.length > 0 && ` • alt: ${artist.altNames.join(", ")}`}
                           </div>
@@ -3463,7 +3463,7 @@ export default function AdminPage() {
                             variant="ghost"
                             onClick={() => handleMergeArtist(artist.id, group.artists[0].id)}
                             disabled={isMergingArtists}
-                            className="text-cyan-300 hover:text-cyan-200 hover:bg-cyan-950/50 font-bold text-[10px] h-7 px-2 gap-1 shrink-0"
+                            className="text-cyan-300 hover:text-cyan-200 hover:bg-cyan-950/50 font-bold text-[0.625rem] h-7 px-2 gap-1 shrink-0"
                           >
                             <CheckCircle2 className="w-3 h-3" /> Merge into target
                           </Button>
@@ -3543,10 +3543,10 @@ export default function AdminPage() {
                           <div className="flex items-center gap-1.5">
                             <span className="font-bold text-sm text-white truncate">{track.title}</span>
                             {ti === 0 && (
-                              <Badge className="bg-primary/15 text-primary border-primary/40 text-[10px] font-bold py-0 px-1.5">TARGET</Badge>
+                              <Badge className="bg-primary/15 text-primary border-primary/40 text-[0.625rem] font-bold py-0 px-1.5">TARGET</Badge>
                             )}
                           </div>
-                          <div className="text-[10px] text-muted-foreground/80 font-medium">
+                          <div className="text-[0.625rem] text-muted-foreground/80 font-medium">
                             {track.artist.name} • {track.format} {track.bitRate ? `${track.bitRate}kbps` : ""} • {track.playCount} plays
                             {track.album ? ` • ${track.album.title}` : ""}
                           </div>
@@ -3557,7 +3557,7 @@ export default function AdminPage() {
                             variant="ghost"
                             onClick={() => handleMergeTrack(track.id, group.tracks[0].id)}
                             disabled={isMergingTracks}
-                            className="text-primary hover:text-primary/80 hover:bg-primary/10 font-bold text-[10px] h-7 px-2 gap-1 shrink-0"
+                            className="text-primary hover:text-primary/80 hover:bg-primary/10 font-bold text-[0.625rem] h-7 px-2 gap-1 shrink-0"
                           >
                             <CheckCircle2 className="w-3 h-3" /> Merge into target
                           </Button>
@@ -3649,7 +3649,7 @@ export default function AdminPage() {
               <div className="p-4 rounded-xl bg-background/60 border border-border space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-primary">LRCLib Lyrics Found</span>
-                  <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-bold">Auto Synced</Badge>
+                  <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[0.625rem] font-bold">Auto Synced</Badge>
                 </div>
                 <div className="max-h-60 overflow-y-auto font-mono text-xs text-foreground/80 p-3.5 rounded-lg bg-card border border-border leading-relaxed">
                   {selectedTrackForLyrics?.lrcData?.syncedLyrics || selectedTrackForLyrics?.lrcData?.plainLyrics || "No lyrics content in match."}

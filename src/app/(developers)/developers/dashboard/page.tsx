@@ -200,7 +200,7 @@ export default function ApiKeysPage() {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{k.name}</p>
-                      <code className="mt-1 block truncate font-mono text-[13px] text-muted-foreground">
+                      <code className="mt-1 block truncate font-mono text-[0.8125rem] text-muted-foreground">
                         {revealed === k.id ? k.key : mask(k.key)}
                       </code>
                       <p className="mt-1 text-xs text-muted-foreground">

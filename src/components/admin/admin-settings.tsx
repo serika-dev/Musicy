@@ -206,7 +206,7 @@ export function AdminSettings({
         <section key={group.title} className="rounded-xl bg-raised">
           <header className="px-5 pb-2 pt-5">
             <h2 className="font-semibold">{group.title}</h2>
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-[0.8125rem] text-muted-foreground">
               {group.description}
             </p>
           </header>
@@ -233,7 +233,7 @@ export function AdminSettings({
                     >
                       {f.label}
                     </label>
-                    <p className="mt-0.5 text-[13px] text-muted-foreground">
+                    <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
                       {f.description}
                     </p>
                   </div>
@@ -244,7 +244,7 @@ export function AdminSettings({
                         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                       )}
                       {f.danger && v === "true" && (
-                        <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-semibold text-destructive">
+                        <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-destructive">
                           Active
                         </span>
                       )}
@@ -328,7 +328,7 @@ export function AdminSettings({
         <section className="rounded-xl bg-raised">
           <header className="px-5 pb-2 pt-5">
             <h2 className="font-semibold">Advanced</h2>
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-[0.8125rem] text-muted-foreground">
               Other keys stored in the database.
             </p>
           </header>
@@ -338,7 +338,7 @@ export function AdminSettings({
                 key={k}
                 className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
               >
-                <code className="text-[13px]">{k}</code>
+                <code className="text-[0.8125rem]">{k}</code>
                 <div className="flex items-center gap-2">
                   <Input
                     value={drafts[k] ?? settings[k] ?? ""}

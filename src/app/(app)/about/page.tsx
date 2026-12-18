@@ -138,7 +138,7 @@ export default function AboutPage() {
           {/* Decorative waveform */}
           <div
             aria-hidden="true"
-            className="flex h-32 items-center gap-[3px] sm:h-40 lg:h-56"
+            className="flex h-32 items-center gap-[0.1875rem] sm:h-40 lg:h-56"
           >
             {WAVE.map((h, i) => (
               <span

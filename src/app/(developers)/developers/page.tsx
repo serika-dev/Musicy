@@ -149,7 +149,7 @@ export default function DevelopersHome() {
                 {g.endpoints.slice(0, 4).map((e) => (
                   <li
                     key={e.id}
-                    className="flex items-center gap-2 text-[13px]"
+                    className="flex items-center gap-2 text-[0.8125rem]"
                   >
                     <MethodBadge
                       method={e.method}
@@ -161,7 +161,7 @@ export default function DevelopersHome() {
                   </li>
                 ))}
                 {g.endpoints.length > 4 && (
-                  <li className="pl-[3.75rem] text-[13px] text-muted-foreground">
+                  <li className="pl-[3.75rem] text-[0.8125rem] text-muted-foreground">
                     +{g.endpoints.length - 4} more
                   </li>
                 )}

@@ -29,7 +29,7 @@ export default function DashboardPage() {
 
   if (status === "loading" || profileLoading) {
     return (
-      <div className="flex min-h-[400px] items-center justify-center">
+      <div className="flex min-h-[25rem] items-center justify-center">
         <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-primary" />
       </div>
     );

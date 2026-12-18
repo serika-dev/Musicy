@@ -178,7 +178,7 @@ export default function EmbedPage() {
         src={trackToPlay?.id ? `/api/tracks/${trackToPlay.id}/stream?quality=high` : undefined}
       />
       
-      <div className="relative w-[120px] h-[120px] shrink-0 rounded-lg overflow-hidden shadow-2xl mr-4 group">
+      <div className="relative w-[7.5rem] h-[7.5rem] shrink-0 rounded-lg overflow-hidden shadow-2xl mr-4 group">
         {coverImage ? (
           <img src={coverImage} alt={title} className="w-full h-full object-cover" />
         ) : (
@@ -199,7 +199,7 @@ export default function EmbedPage() {
       </div>
 
       <div className="flex-1 min-w-0 pr-4">
-        <div className="text-[10px] font-black uppercase tracking-[0.2em] text-primary/80 mb-1">Musicy</div>
+        <div className="text-[0.625rem] font-black uppercase tracking-[0.2em] text-primary/80 mb-1">Musicy</div>
         <h2 className="text-lg font-black truncate pr-4 leading-tight mb-0.5">{title}</h2>
         <p className="text-white/50 text-xs truncate font-bold mb-4">{subtitle}</p>
         
@@ -224,7 +224,7 @@ export default function EmbedPage() {
               className="absolute inset-0 w-full h-1 opacity-0 cursor-pointer"
             />
           </div>
-          <div className="flex justify-between text-[10px] font-black text-white/30 font-mono tracking-tighter">
+          <div className="flex justify-between text-[0.625rem] font-black text-white/30 font-mono tracking-tighter">
              <span>{formatDuration(currentTime)}</span>
              <span>{formatDuration(duration)}</span>
           </div>

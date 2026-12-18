@@ -59,15 +59,21 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      {
-        source: "/_next/static/:path*",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=31536000, immutable, no-transform",
-          },
-        ],
-      },
+      // Production only: in dev, immutable caching makes the browser keep
+      // stale chunks across edits ("module factory is not available").
+      ...(process.env.NODE_ENV === "production"
+        ? [
+            {
+              source: "/_next/static/:path*",
+              headers: [
+                {
+                  key: "Cache-Control",
+                  value: "public, max-age=31536000, immutable, no-transform",
+                },
+              ],
+            },
+          ]
+        : []),
     ];
   },
   async redirects() {

@@ -71,11 +71,11 @@ export function SiteFooter({ className }: SiteFooterProps) {
       {/* Ambient Glowing Background Effects */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-40 left-1/2 -z-10 h-[300px] w-[600px] -translate-x-1/2 rounded-full bg-purple-600/10 blur-[120px]"
+        className="pointer-events-none absolute -top-40 left-1/2 -z-10 h-[18.75rem] w-[37.5rem] -translate-x-1/2 rounded-full bg-purple-600/10 blur-[120px]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 right-0 -z-10 h-[250px] w-[350px] rounded-full bg-violet-600/10 blur-[100px]"
+        className="pointer-events-none absolute bottom-0 right-0 -z-10 h-[15.625rem] w-[21.875rem] rounded-full bg-violet-600/10 blur-[100px]"
       />
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -127,7 +127,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
                       >
                         {link.label}
                         {link.badge && (
-                          <span className="rounded-full bg-purple-500/20 px-1.5 py-0.5 text-[9px] font-medium text-purple-300 border border-purple-500/30">
+                          <span className="rounded-full bg-purple-500/20 px-1.5 py-0.5 text-[0.5625rem] font-medium text-purple-300 border border-purple-500/30">
                             {link.badge}
                           </span>
                         )}

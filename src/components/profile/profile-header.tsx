@@ -109,13 +109,13 @@ export function ProfileHeader({
                 Profile
               </span>
               {isAdmin && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary/20 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/20 px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-primary">
                   <Shield className="h-3 w-3" aria-hidden="true" />
                   Admin
                 </span>
               )}
               {isPremium && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-yellow-500/15 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-yellow-500">
+                <span className="inline-flex items-center gap-1 rounded-full bg-yellow-500/15 px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-yellow-500">
                   <Crown className="h-3 w-3" aria-hidden="true" />
                   Premium
                 </span>

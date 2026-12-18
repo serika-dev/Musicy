@@ -218,7 +218,7 @@ export default function DailyMixPage() {
             <div className="space-y-1">
               <Badge
                 variant="secondary"
-                className="bg-primary/20 text-primary border-none font-black text-[10px] py-0 px-2 uppercase tracking-widest"
+                className="bg-primary/20 text-primary border-none font-black text-[0.625rem] py-0 px-2 uppercase tracking-widest"
               >
                 Daily Mix
               </Badge>

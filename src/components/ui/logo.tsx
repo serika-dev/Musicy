@@ -25,7 +25,7 @@ interface LogoProps {
 const sizeMap = {
   sm: {
     title: "text-lg leading-none",
-    sub: "text-[10px] leading-tight",
+    sub: "text-[0.625rem] leading-tight",
     gap: "gap-0.5",
   },
   md: {

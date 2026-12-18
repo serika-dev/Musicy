@@ -160,7 +160,7 @@ function SearchPageContent() {
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-[400px] items-center justify-center">
+      <div className="flex min-h-[25rem] items-center justify-center">
         <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
       </div>
     );
@@ -421,7 +421,7 @@ export default function SearchPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[400px] items-center justify-center">
+        <div className="flex min-h-[25rem] items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />
         </div>
       }

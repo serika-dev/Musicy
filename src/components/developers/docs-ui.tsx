@@ -25,7 +25,7 @@ export function MethodBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-[3.25rem] items-center justify-center rounded px-1.5 font-mono text-[11px] font-semibold",
+        "inline-flex h-5 min-w-[3.25rem] items-center justify-center rounded px-1.5 font-mono text-[0.6875rem] font-semibold",
         METHOD_STYLE[method],
         className,
       )}
@@ -39,7 +39,7 @@ export function AuthBadge({ auth }: { auth: AuthMode }) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium ring-1",
+        "inline-flex h-5 items-center rounded-full px-2 text-[0.6875rem] font-medium ring-1",
         auth === "required"
           ? "text-foreground ring-foreground/25"
           : auth === "optional"
@@ -95,7 +95,7 @@ export function ParamTable({
 }) {
   return (
     <div>
-      <h4 className="mb-2 text-[13px] font-semibold text-muted-foreground">
+      <h4 className="mb-2 text-[0.8125rem] font-semibold text-muted-foreground">
         {title}
       </h4>
       <div className="divide-y divide-border rounded-lg ring-1 ring-border">
@@ -105,14 +105,14 @@ export function ParamTable({
             className="grid gap-1 px-4 py-3 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4"
           >
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <code className="font-mono text-[13px] font-semibold text-foreground">
+              <code className="font-mono text-[0.8125rem] font-semibold text-foreground">
                 {p.name}
               </code>
-              <span className="font-mono text-[11px] text-muted-foreground">
+              <span className="font-mono text-[0.6875rem] text-muted-foreground">
                 {p.type}
               </span>
               {p.required && (
-                <span className="text-[11px] font-medium text-amber-300">
+                <span className="text-[0.6875rem] font-medium text-amber-300">
                   required
                 </span>
               )}

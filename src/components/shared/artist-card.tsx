@@ -32,7 +32,7 @@ export function ArtistCard({ id, name, imageUrl, subtitle = "Artist", className 
         />
       </div>
       <p className="mt-2.5 truncate text-sm font-medium leading-snug">{name}</p>
-      <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{subtitle}</p>
+      <p className="mt-0.5 truncate text-[0.8125rem] text-muted-foreground">{subtitle}</p>
     </Link>
   )
 }

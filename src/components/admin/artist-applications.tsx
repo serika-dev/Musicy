@@ -209,7 +209,7 @@ function ApplicationRow({
         </div>
         <span
           className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+            "rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold",
             app.status === "PENDING" && "bg-amber-300/15 text-amber-200",
             app.status === "APPROVED" && "bg-emerald-400/15 text-emerald-300",
             app.status === "REJECTED" && "bg-rose-400/15 text-rose-300",

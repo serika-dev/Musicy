@@ -100,11 +100,11 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
         <ChevronDown className="!size-7" />
       </Button>
       <div className="min-w-0 text-center">
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-white/70">
+        <p className="text-[0.6875rem] font-semibold uppercase tracking-widest text-white/70">
           {contextLabel ? `Playing from ${contextLabel}` : "Now playing"}
         </p>
         {contextLabel && playbackContext?.name && (
-          <p className="truncate text-[13px] font-bold text-white">{playbackContext.name}</p>
+          <p className="truncate text-[0.8125rem] font-bold text-white">{playbackContext.name}</p>
         )}
       </div>
       <span className="w-9" aria-hidden />
@@ -164,8 +164,8 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
               {art && <Image src={art} alt="" fill sizes="44px" className="object-cover" />}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] text-white">{t.title}</span>
-              <span className="block truncate text-[13px] text-white/60">{t.artist.name}</span>
+              <span className="block truncate text-[0.9375rem] text-white">{t.title}</span>
+              <span className="block truncate text-[0.8125rem] text-white/60">{t.artist.name}</span>
             </span>
           </button>
         );

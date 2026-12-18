@@ -153,7 +153,7 @@ export default function AuthenticationDocs() {
               >
                 <code className="font-mono font-semibold">{code}</code>
                 <p className="text-muted-foreground">{text}</p>
-                <code className="font-mono text-[12px] text-muted-foreground">
+                <code className="font-mono text-[0.75rem] text-muted-foreground">
                   {body}
                 </code>
               </div>

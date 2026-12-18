@@ -180,7 +180,7 @@ export default function Playground() {
                         >
                           <MethodBadge
                             method={e.method}
-                            className="min-w-[3rem] text-[10px]"
+                            className="min-w-[3rem] text-[0.625rem]"
                           />
                           <span className="truncate">{e.title}</span>
                         </button>
@@ -217,11 +217,11 @@ export default function Playground() {
                   <div key={p.name} className="block">
                     <label
                       htmlFor={`param-${p.name}`}
-                      className="flex items-baseline gap-2 text-[13px]"
+                      className="flex items-baseline gap-2 text-[0.8125rem]"
                     >
                       <code className="font-mono font-semibold">{p.name}</code>
                       {p.required && (
-                        <span className="text-[11px] text-amber-300">
+                        <span className="text-[0.6875rem] text-amber-300">
                           required
                         </span>
                       )}
@@ -233,7 +233,7 @@ export default function Playground() {
                       onChange={(e) =>
                         setValues((v) => ({ ...v, [p.name]: e.target.value }))
                       }
-                      className="mt-1 h-9 font-mono text-[13px]"
+                      className="mt-1 h-9 font-mono text-[0.8125rem]"
                     />
                   </div>
                 ))}
@@ -242,13 +242,13 @@ export default function Playground() {
 
             {ep.body?.length ? (
               <label className="mt-5 block">
-                <span className="text-[13px] font-semibold">JSON body</span>
+                <span className="text-[0.8125rem] font-semibold">JSON body</span>
                 <textarea
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   spellCheck={false}
                   rows={Math.min(10, Math.max(4, body.split("\n").length + 1))}
-                  className="mt-1 w-full rounded-md border border-input bg-background/60 p-3 font-mono text-[13px] focus:border-primary focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-input bg-background/60 p-3 font-mono text-[0.8125rem] focus:border-primary focus:outline-none"
                 />
               </label>
             ) : null}
@@ -256,7 +256,7 @@ export default function Playground() {
             <div className="mt-5">
               <label
                 htmlFor="playground-key"
-                className="text-[13px] font-semibold"
+                className="text-[0.8125rem] font-semibold"
               >
                 API key
               </label>
@@ -271,12 +271,12 @@ export default function Playground() {
                     : "Paste a key"
                 }
                 autoComplete="off"
-                className="mt-1 h-9 font-mono text-[13px]"
+                className="mt-1 h-9 font-mono text-[0.8125rem]"
               />
             </div>
 
             {ep.method !== "GET" && (
-              <p className="mt-4 flex items-start gap-2 text-[13px] text-amber-300">
+              <p className="mt-4 flex items-start gap-2 text-[0.8125rem] text-amber-300">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 This request changes real data in the account it runs as.
               </p>
@@ -296,7 +296,7 @@ export default function Playground() {
                 Send request
               </Button>
               {missing.length > 0 && (
-                <span className="text-[13px] text-muted-foreground">
+                <span className="text-[0.8125rem] text-muted-foreground">
                   Fill in {missing.map((m) => m.name).join(", ")}
                 </span>
               )}

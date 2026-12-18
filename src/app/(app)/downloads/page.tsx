@@ -196,21 +196,21 @@ export default function DownloadsPage() {
               <div className="text-lg font-black">
                 {formatBytes(totals.size)}
               </div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+              <div className="text-[0.625rem] font-bold uppercase tracking-wider text-white/50">
                 Stored
               </div>
             </div>
             <div className="rounded-md border border-white/10 bg-black/25 p-3 backdrop-blur">
               <WifiOff className="mx-auto mb-2 h-4 w-4 text-cyan-300" />
               <div className="text-lg font-black">{totals.web}</div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+              <div className="text-[0.625rem] font-bold uppercase tracking-wider text-white/50">
                 Offline
               </div>
             </div>
             <div className="rounded-md border border-white/10 bg-black/25 p-3 backdrop-blur">
               <Smartphone className="mx-auto mb-2 h-4 w-4 text-violet-300" />
               <div className="text-lg font-black">{totals.native}</div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+              <div className="text-[0.625rem] font-bold uppercase tracking-wider text-white/50">
                 Native
               </div>
             </div>

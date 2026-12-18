@@ -250,7 +250,7 @@ export function MenuSurface({
             return (
               <div
                 key={entry.id}
-                className="truncate px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+                className="truncate px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground"
               >
                 {entry.label}
               </div>

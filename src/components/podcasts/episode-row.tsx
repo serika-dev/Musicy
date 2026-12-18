@@ -125,10 +125,10 @@ export function EpisodeRow({
               <Play className="ml-0.5 !size-4 fill-current" />
             )}
           </Button>
-          <span className="text-[13px] text-muted-foreground">
+          <span className="text-[0.8125rem] text-muted-foreground">
             {meta.join(" · ")}
             {episode.explicit && (
-              <span className="ml-2 rounded-sm bg-muted-foreground/30 px-1 text-[10px] font-bold text-foreground">
+              <span className="ml-2 rounded-sm bg-muted-foreground/30 px-1 text-[0.625rem] font-bold text-foreground">
                 E
               </span>
             )}

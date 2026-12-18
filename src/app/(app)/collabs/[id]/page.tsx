@@ -129,14 +129,14 @@ export default function CollabPage() {
               <div className="flex items-center gap-2">
                 <Badge
                   variant="secondary"
-                  className="bg-primary/20 text-primary border-none font-black text-[10px] py-0 px-2 uppercase"
+                  className="bg-primary/20 text-primary border-none font-black text-[0.625rem] py-0 px-2 uppercase"
                 >
                   Collaboration
                 </Badge>
                 {artist.verified && (
                   <Badge
                     variant="secondary"
-                    className="bg-primary/20 text-primary border-none font-black text-[10px] py-0 px-2 uppercase"
+                    className="bg-primary/20 text-primary border-none font-black text-[0.625rem] py-0 px-2 uppercase"
                   >
                     Verified
                   </Badge>
@@ -261,7 +261,7 @@ export default function CollabPage() {
                         {member.verified && (
                           <Badge
                             variant="secondary"
-                            className="bg-primary/20 text-primary border-none font-black text-[8px] py-0 px-1.5 uppercase"
+                            className="bg-primary/20 text-primary border-none font-black text-[0.5rem] py-0 px-1.5 uppercase"
                           >
                             Verified
                           </Badge>
@@ -363,7 +363,7 @@ export default function CollabPage() {
                         <h4 className="font-bold text-sm lg:text-base truncate group-hover:text-primary transition-colors">
                           {album.title}
                         </h4>
-                        <p className="text-[11px] lg:text-xs text-muted-foreground/80 font-medium">
+                        <p className="text-[0.6875rem] lg:text-xs text-muted-foreground/80 font-medium">
                           {album.releaseDate
                             ? new Date(album.releaseDate).getFullYear()
                             : "N/A"}{" "}

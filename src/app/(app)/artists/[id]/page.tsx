@@ -188,7 +188,7 @@ export default function ArtistPage() {
                 {artist.verified && (
                   <Badge
                     variant="secondary"
-                    className="bg-primary/20 text-primary border-none font-black text-[10px] py-0 px-2 uppercase"
+                    className="bg-primary/20 text-primary border-none font-black text-[0.625rem] py-0 px-2 uppercase"
                   >
                     Verified
                   </Badge>
@@ -419,7 +419,7 @@ export default function ArtistPage() {
                           {collab.name}
                         </span>
                         {collab.bio && (
-                          <span className="text-[11px] text-muted-foreground/70 font-medium line-clamp-1 max-w-[200px]">
+                          <span className="text-[0.6875rem] text-muted-foreground/70 font-medium line-clamp-1 max-w-[12.5rem]">
                             {collab.bio}
                           </span>
                         )}
@@ -481,7 +481,7 @@ export default function ArtistPage() {
                         <h4 className="font-bold text-sm lg:text-base truncate group-hover:text-primary transition-colors">
                           {album.title}
                         </h4>
-                        <p className="text-[11px] lg:text-xs text-muted-foreground/80 font-medium">
+                        <p className="text-[0.6875rem] lg:text-xs text-muted-foreground/80 font-medium">
                           {album.releaseDate
                             ? new Date(album.releaseDate).getFullYear()
                             : "N/A"}{" "}

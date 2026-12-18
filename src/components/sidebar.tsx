@@ -285,7 +285,7 @@ function LibraryRow({
           </p>
           <p
             className={cn(
-              "mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground",
+              "mt-0.5 flex min-w-0 items-center gap-1 text-[0.8125rem] text-muted-foreground",
               item.round && "justify-center",
             )}
           >
@@ -315,13 +315,13 @@ function LibraryRow({
             <p
               className={cn(
                 "truncate leading-tight",
-                roomy ? "text-base" : "text-[15px]",
+                roomy ? "text-base" : "text-[0.9375rem]",
                 item.playing ? "text-primary" : "text-foreground",
               )}
             >
               {item.title}
             </p>
-            <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[13px] text-muted-foreground">
+            <p className="mt-1 flex min-w-0 items-center gap-1 truncate text-[0.8125rem] text-muted-foreground">
               {pinBadge}
               <span className="truncate">{item.subtitle}</span>
             </p>
@@ -738,7 +738,7 @@ export function LibraryView({
         <button
           type="button"
           aria-label={`Sort library: ${sortLabel}`}
-          className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+          className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] text-muted-foreground transition-colors hover:text-foreground"
         >
           {sortLabel}
           <ArrowUpDown className="h-3.5 w-3.5" />
@@ -765,7 +765,7 @@ export function LibraryView({
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <p className="px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
+        <p className="px-2 py-1.5 text-[0.6875rem] leading-snug text-muted-foreground">
           Drag items to reorder, or right-click one to pin it.
         </p>
       </DropdownMenuContent>
@@ -805,7 +805,7 @@ export function LibraryView({
                   ? "Your mixes are brewing"
                   : "Create your first playlist"}
       </p>
-      <p className="mt-1 text-[13px] text-muted-foreground">
+      <p className="mt-1 text-[0.8125rem] text-muted-foreground">
         {q
           ? "Try another word, or clear the search."
           : filter === "artists"

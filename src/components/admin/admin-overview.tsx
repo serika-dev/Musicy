@@ -90,10 +90,10 @@ function StatTile({
 }) {
   return (
     <div className="rounded-xl bg-raised p-5">
-      <p className="text-[13px] text-muted-foreground">{label}</p>
+      <p className="text-[0.8125rem] text-muted-foreground">{label}</p>
       <p className="mt-1 text-3xl font-semibold tracking-tight">{value}</p>
       {detail && (
-        <p className="mt-1 text-[13px] text-muted-foreground">{detail}</p>
+        <p className="mt-1 text-[0.8125rem] text-muted-foreground">{detail}</p>
       )}
     </div>
   );
@@ -126,14 +126,14 @@ function DailyColumns({
       <div className="flex items-baseline justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold">{title}</h3>
-          <p className="text-[13px] text-muted-foreground">Last 14 days</p>
+          <p className="text-[0.8125rem] text-muted-foreground">Last 14 days</p>
         </div>
         <p className="text-2xl font-semibold tabular-nums">{fmt(total)}</p>
       </div>
 
       <div className="relative mt-5 flex h-40 gap-3">
         {/* y ticks */}
-        <div className="flex w-8 flex-col justify-between pb-5 text-right text-[11px] tabular-nums text-muted-foreground">
+        <div className="flex w-8 flex-col justify-between pb-5 text-right text-[0.6875rem] tabular-nums text-muted-foreground">
           <span>{fmt(top)}</span>
           <span>0</span>
         </div>
@@ -175,7 +175,7 @@ function DailyColumns({
           </div>
           {/* x labels: first and last only */}
           <div
-            className="absolute inset-x-0 bottom-0 flex justify-between text-[11px] text-muted-foreground"
+            className="absolute inset-x-0 bottom-0 flex justify-between text-[0.6875rem] text-muted-foreground"
             aria-hidden
           >
             <span>{data[0] && dayLabel(data[0].date)}</span>
@@ -239,7 +239,7 @@ function HealthRow({
         <p className="text-sm">{label}</p>
         {check && (
           <p
-            className="truncate text-[13px] text-muted-foreground"
+            className="truncate text-[0.8125rem] text-muted-foreground"
             title={check.detail}
           >
             {check.ok ? `Responded in ${check.ms} ms` : check.detail}
@@ -249,11 +249,11 @@ function HealthRow({
       {loading || !check ? (
         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
       ) : check.ok ? (
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] text-success">
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-success">
           <CheckCircle2 className="h-4 w-4" /> Healthy
         </span>
       ) : (
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] text-destructive">
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-destructive">
           <XCircle className="h-4 w-4" /> Down
         </span>
       )}
@@ -431,11 +431,11 @@ export function AdminOverview({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{t.title}</span>
-                    <span className="block truncate text-[13px] text-muted-foreground">
+                    <span className="block truncate text-[0.8125rem] text-muted-foreground">
                       {t.artist.name}
                     </span>
                   </span>
-                  <span className="text-[13px] tabular-nums text-muted-foreground">
+                  <span className="text-[0.8125rem] tabular-nums text-muted-foreground">
                     {fmt(t.plays)}
                   </span>
                 </li>
@@ -451,7 +451,7 @@ export function AdminOverview({
             <button
               type="button"
               onClick={() => onNavigate("users")}
-              className="text-[13px] font-semibold text-muted-foreground hover:text-foreground"
+              className="text-[0.8125rem] font-semibold text-muted-foreground hover:text-foreground"
             >
               Show all
             </button>
@@ -476,12 +476,12 @@ export function AdminOverview({
                     <span className="block truncate text-sm">
                       {user.displayName || user.username || "Listener"}
                     </span>
-                    <span className="block truncate text-[13px] text-muted-foreground">
+                    <span className="block truncate text-[0.8125rem] text-muted-foreground">
                       {user.email}
                     </span>
                   </span>
                   {user.role === "ADMIN" && (
-                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-primary">
                       Admin
                     </span>
                   )}
@@ -523,7 +523,7 @@ export function AdminOverview({
               />
             </div>
             {health.isError && (
-              <p className="mt-2 text-[13px] text-destructive">
+              <p className="mt-2 text-[0.8125rem] text-destructive">
                 Health check request failed.
               </p>
             )}

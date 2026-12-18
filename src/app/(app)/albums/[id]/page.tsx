@@ -301,7 +301,7 @@ export default function AlbumPage() {
       {/* Tracks */}
       <section>
         {allTracks.length > 0 && (
-          <div className="mb-2 hidden items-center gap-4 border-b border-border px-3 pb-2 text-[13px] text-muted-foreground sm:flex">
+          <div className="mb-2 hidden items-center gap-4 border-b border-border px-3 pb-2 text-[0.8125rem] text-muted-foreground sm:flex">
             <span className="w-6 text-center">#</span>
             <span className="flex-1">Title</span>
             <Clock className="mr-9 h-4 w-4" aria-label="Duration" />

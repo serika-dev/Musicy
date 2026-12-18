@@ -26,7 +26,7 @@ export function QualityBadge({ variant = "bar", className }: QualityBadgeProps) 
   return (
     <div
       className={cn(
-        "flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+        "flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wider",
         immersive
           ? "bg-white/15 text-white/90"
           : "bg-muted/80 text-muted-foreground",

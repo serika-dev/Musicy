@@ -72,7 +72,7 @@ export function QuickAccess() {
           >
             <item.icon className="h-5 w-5 text-white md:h-6 md:w-6" />
           </div>
-          <span className="min-w-0 flex-1 truncate px-3 text-[13px] font-semibold md:text-sm">
+          <span className="min-w-0 flex-1 truncate px-3 text-[0.8125rem] font-semibold md:text-sm">
             {item.name}
           </span>
           {item.onPlay && (

@@ -39,7 +39,7 @@ export function SeekBar({
   if (inline) {
     return (
       <div className={cn("flex w-full items-center gap-2", className)}>
-        <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
+        <span className="w-10 shrink-0 text-right text-[0.6875rem] tabular-nums text-muted-foreground">
           {elapsedLabel}
         </span>
         <Slider
@@ -50,7 +50,7 @@ export function SeekBar({
           aria-label="Seek"
           className="cursor-pointer"
         />
-        <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted-foreground">
+        <span className="w-10 shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">
           {endLabel}
         </span>
       </div>
@@ -73,7 +73,7 @@ export function SeekBar({
       {showTimes && (
         <div
           className={cn(
-            "mt-1.5 flex justify-between text-[11px] font-medium tabular-nums",
+            "mt-1.5 flex justify-between text-[0.6875rem] font-medium tabular-nums",
             immersive ? "text-white/60" : "text-muted-foreground",
           )}
         >

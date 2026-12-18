@@ -170,7 +170,7 @@ export default function ConventionsDocs() {
                         className="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-foreground/[0.04]"
                       >
                         <MethodBadge method={e.method} />
-                        <code className="min-w-0 flex-1 truncate font-mono text-[13px]">
+                        <code className="min-w-0 flex-1 truncate font-mono text-[0.8125rem]">
                           {e.path}
                         </code>
                         <span className="hidden text-muted-foreground sm:block">

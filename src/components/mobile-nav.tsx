@@ -56,7 +56,7 @@ export function MobileNav() {
               className="h-6 w-6"
               strokeWidth={item.active ? 2.4 : 1.8}
             />
-            <span className={cn("text-[11px]", item.active ? "font-semibold" : "font-medium")}>
+            <span className={cn("text-[0.6875rem]", item.active ? "font-semibold" : "font-medium")}>
               {item.label}
             </span>
           </Link>

@@ -98,7 +98,7 @@ export function MediaCard({
             {title}
           </h3>
           {(subtitle || badge) && (
-            <p className="mt-0.5 line-clamp-1 text-[13px] text-muted-foreground">
+            <p className="mt-0.5 line-clamp-1 text-[0.8125rem] text-muted-foreground">
               {badge && (
                 <span>
                   {badge}

@@ -80,7 +80,7 @@ export function TrackListItem({
       aria-label={`Play ${track.title} by ${track.artist.name}`}
     >
       {index !== undefined && (
-        <div className="hidden w-6 shrink-0 items-center justify-center text-[15px] tabular-nums text-muted-foreground sm:flex">
+        <div className="hidden w-6 shrink-0 items-center justify-center text-[0.9375rem] tabular-nums text-muted-foreground sm:flex">
           {active ? (
             <>
               <span className="group-hover:hidden">{eq}</span>
@@ -153,13 +153,13 @@ export function TrackListItem({
         <div className="flex min-w-0">
           <Link 
             href={`/tracks/${track.id}`}
-            className={cn("truncate text-[15px] leading-snug hover:underline", active ? "text-primary" : "text-foreground")}
+            className={cn("truncate text-[0.9375rem] leading-snug hover:underline", active ? "text-primary" : "text-foreground")}
             onClick={(e) => e.stopPropagation()}
           >
             {track.title}
           </Link>
         </div>
-        <div className="mt-0.5 flex items-center gap-1 truncate text-[13px] text-muted-foreground">
+        <div className="mt-0.5 flex items-center gap-1 truncate text-[0.8125rem] text-muted-foreground">
           {track.artist.name === "Various Artists" ? (
             <Popover>
               <PopoverTrigger asChild>
@@ -185,7 +185,7 @@ export function TrackListItem({
                           {art.imageUrl ? (
                             <Image src={art.imageUrl} alt={art.name} fill className="object-cover" />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center bg-primary/20 text-[10px]">
+                            <div className="w-full h-full flex items-center justify-center bg-primary/20 text-[0.625rem]">
                               {art.name[0]}
                             </div>
                           )}
@@ -222,12 +222,12 @@ export function TrackListItem({
       </div>
 
       {/* Track Details */}
-      <div className="hidden items-center gap-4 text-[13px] text-muted-foreground lg:flex">
+      <div className="hidden items-center gap-4 text-[0.8125rem] text-muted-foreground lg:flex">
         {track.genre && (
           <span className="hidden max-w-[10rem] truncate xl:block">{track.genre}</span>
         )}
         {track.format && (
-          <span className="rounded border border-border px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide">
+          <span className="rounded border border-border px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-wide">
             {track.format}
           </span>
         )}
@@ -254,7 +254,7 @@ export function TrackListItem({
           <AddToPlaylistButton trackId={track.id} />
         </div>
 
-        <span className="hidden w-11 text-right text-[13px] tabular-nums text-muted-foreground sm:block">
+        <span className="hidden w-11 text-right text-[0.8125rem] tabular-nums text-muted-foreground sm:block">
           {formatDuration(track.duration)}
         </span>
 

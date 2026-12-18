@@ -25,6 +25,7 @@ import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSearchParams } from "next/navigation";
+import { InterfaceSizeControl } from "@/components/interface-size-control";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -51,7 +52,7 @@ const SECTIONS = [
   { value: "playback", label: "Playback", icon: Play, description: "What happens between and after songs." },
   { value: "taste", label: "Your taste", icon: Sparkles, description: "What your home and mixes are built around." },
   { value: "lyrics", label: "Lyrics", icon: Languages, description: "Romanization for Japanese, Korean and Hindi lyrics." },
-  { value: "appearance", label: "Appearance", icon: Palette, description: "Theme, motion and density." },
+  { value: "appearance", label: "Appearance", icon: Palette, description: "Interface size, theme, motion and density." },
   { value: "notifications", label: "Notifications", icon: Bell, description: "What we tell you about, and when." },
   { value: "devices", label: "Devices", icon: Radio, description: "Where you're signed in and playing." },
   { value: "privacy", label: "Privacy", icon: Shield, description: "Listening history, scrobbling and your account." },
@@ -192,12 +193,12 @@ function DevicesPanel() {
                   <div className="font-medium flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="truncate">{d.name}</span>
                     {isThis && (
-                      <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                      <span className="text-[0.625rem] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                         This device
                       </span>
                     )}
                     {isActive && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
+                      <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
                         <span className="h-1 w-1 rounded-full bg-current animate-pulse" />
                         Playing
                       </span>
@@ -502,7 +503,7 @@ export default function SettingsPage() {
 
   if (status === "loading" || !hydrated) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
+      <div className="flex items-center justify-center min-h-[25rem]">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" />
       </div>
     );
@@ -712,7 +713,7 @@ export default function SettingsPage() {
                     value={testText}
                     onChange={(e) => setTestText(e.target.value)}
                     placeholder="Enter Japanese, Korean, or Hindi text..."
-                    className="w-full min-h-[80px] p-3 border border-input rounded-md bg-background text-sm resize-none"
+                    className="w-full min-h-[5rem] p-3 border border-input rounded-md bg-background text-sm resize-none"
                   />
                   <div className="flex items-center gap-2">
                     <Button
@@ -876,6 +877,8 @@ export default function SettingsPage() {
                 <CardDescription>Customize the look and feel</CardDescription>
               </CardHeader>
               <CardContent className="divide-y divide-border">
+                <InterfaceSizeControl />
+
                 <SettingRow
                   title="Theme"
                   description="Choose your preferred color scheme"

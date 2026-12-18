@@ -29,7 +29,7 @@ export function EndpointCard({
             </h2>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <MethodBadge method={ep.method} />
-              <code className="break-all font-mono text-[13px] text-foreground">
+              <code className="break-all font-mono text-[0.8125rem] text-foreground">
                 {ep.path}
               </code>
               <AuthBadge auth={ep.auth} />

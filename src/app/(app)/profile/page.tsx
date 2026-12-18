@@ -535,7 +535,7 @@ function ProfileSkeleton() {
         {["a", "b", "c", "d"].map((k) => (
           <div
             key={k}
-            className="h-[76px] animate-pulse rounded-xl bg-foreground/[0.05]"
+            className="h-[4.75rem] animate-pulse rounded-xl bg-foreground/[0.05]"
           />
         ))}
       </div>

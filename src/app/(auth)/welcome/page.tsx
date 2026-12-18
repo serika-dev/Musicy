@@ -347,7 +347,7 @@ export default function WelcomePage() {
                     aria-pressed={on}
                     onClick={() => toggleGenre(g.name)}
                     className={cn(
-                      "inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[15px] font-semibold transition-all active:scale-95",
+                      "inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[0.9375rem] font-semibold transition-all active:scale-95",
                       on
                         ? "border-foreground bg-foreground text-background"
                         : "border-border bg-secondary/60 hover:border-foreground/40",
@@ -383,7 +383,7 @@ export default function WelcomePage() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search artists"
                 aria-label="Search artists"
-                className="h-12 rounded-full border-transparent bg-secondary pl-12 text-[15px] focus-visible:border-foreground/60 focus-visible:ring-0 focus-visible:ring-offset-0"
+                className="h-12 rounded-full border-transparent bg-secondary pl-12 text-[0.9375rem] focus-visible:border-foreground/60 focus-visible:ring-0 focus-visible:ring-offset-0"
               />
             </div>
             <div className="mt-8 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 md:grid-cols-5">
@@ -431,7 +431,7 @@ export default function WelcomePage() {
                         </span>
                       </span>
                     </span>
-                    <span className="mt-2.5 line-clamp-2 text-[13px] font-semibold leading-tight">
+                    <span className="mt-2.5 line-clamp-2 text-[0.8125rem] font-semibold leading-tight">
                       {a.name}
                     </span>
                   </button>
@@ -486,7 +486,7 @@ export default function WelcomePage() {
                       <span className="flex items-center gap-2 font-bold">
                         {q.title}
                         {q.badge && (
-                          <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-primary">
                             {q.badge}
                           </span>
                         )}

@@ -125,7 +125,7 @@ export function CodeBlock({ tabs, title, className }: CodeBlockProps) {
           )}
         </button>
       </div>
-      <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-white/85">
+      <pre className="overflow-x-auto p-4 font-mono text-[0.8125rem] leading-relaxed text-white/85">
         <code>{highlight(current.code)}</code>
       </pre>
     </div>

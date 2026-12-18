@@ -116,7 +116,7 @@ export function ShareMenu({ title, url, id, type, trigger }: ShareMenuProps) {
                   <span className="text-xs font-black uppercase tracking-widest text-white/40">Preview</span>
                   <Badge variant="secondary" className="bg-primary/20 text-primary border-none">152px Height</Badge>
                </div>
-               <div className="p-0 bg-neutral-900 h-[152px]">
+               <div className="p-0 bg-neutral-900 h-[9.5rem]">
                   <iframe 
                     width="100%" 
                     height="152" 
@@ -135,7 +135,7 @@ export function ShareMenu({ title, url, id, type, trigger }: ShareMenuProps) {
                    Copy Code
                 </Button>
               </div>
-              <pre className="p-4 bg-black rounded-xl border border-white/5 overflow-x-auto text-[10px] font-mono leading-relaxed text-emerald-400/80 whitespace-pre-wrap break-all">
+              <pre className="p-4 bg-black rounded-xl border border-white/5 overflow-x-auto text-[0.625rem] font-mono leading-relaxed text-emerald-400/80 whitespace-pre-wrap break-all">
                 {embedCode}
               </pre>
             </div>

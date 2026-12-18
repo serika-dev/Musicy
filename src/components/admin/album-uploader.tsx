@@ -361,12 +361,12 @@ export function AlbumUploader({
         </section>
 
         <div className="grid grid-cols-1 md:grid-cols-[120px_1fr] gap-5">
-          <div className="relative w-[120px] group">
+          <div className="relative w-[7.5rem] group">
             <button
               type="button"
               onClick={() => coverInput.current?.click()}
               disabled={running}
-              className="aspect-square w-[120px] overflow-hidden rounded-lg border border-border bg-background/60 flex items-center justify-center"
+              className="aspect-square w-[7.5rem] overflow-hidden rounded-lg border border-border bg-background/60 flex items-center justify-center"
               title="Album cover (optional — embedded art is used otherwise)"
             >
               {coverPreview ? (
@@ -379,7 +379,7 @@ export function AlbumUploader({
               ) : (
                 <div className="flex flex-col items-center gap-1 text-muted-foreground">
                   <ImageIcon className="w-6 h-6" />
-                  <span className="text-[10px]">Cover</span>
+                  <span className="text-[0.625rem]">Cover</span>
                 </div>
               )}
             </button>

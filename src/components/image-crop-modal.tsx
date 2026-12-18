@@ -181,9 +181,9 @@ export function ImageCropModal({
   // Frame dimension classes using Tailwind aspect ratios
   let frameDimensionsClass = "w-56 h-56 aspect-square"; // 1:1 Square
   if (aspectRatio >= 2.5) {
-    frameDimensionsClass = "w-full max-w-[380px] aspect-[3/1]"; // 3:1 Banner
+    frameDimensionsClass = "w-full max-w-[23.75rem] aspect-[3/1]"; // 3:1 Banner
   } else if (Math.abs(aspectRatio - 16 / 9) < 0.1) {
-    frameDimensionsClass = "w-full max-w-[350px] aspect-[16/9]"; // 16:9 Widescreen
+    frameDimensionsClass = "w-full max-w-[21.875rem] aspect-[16/9]"; // 16:9 Widescreen
   }
 
   return (
@@ -210,7 +210,7 @@ export function ImageCropModal({
                   setAspectRatio(1);
                   setIsCircular(false);
                 }}
-                className="h-7 px-2.5 text-[11px] font-bold gap-1"
+                className="h-7 px-2.5 text-[0.6875rem] font-bold gap-1"
               >
                 <Square className="w-3 h-3" /> 1:1 Square
               </Button>
@@ -222,7 +222,7 @@ export function ImageCropModal({
                   setAspectRatio(1);
                   setIsCircular(true);
                 }}
-                className="h-7 px-2.5 text-[11px] font-bold gap-1"
+                className="h-7 px-2.5 text-[0.6875rem] font-bold gap-1"
               >
                 <Circle className="w-3 h-3" /> Avatar Circle
               </Button>
@@ -234,7 +234,7 @@ export function ImageCropModal({
                   setAspectRatio(3);
                   setIsCircular(false);
                 }}
-                className="h-7 px-2.5 text-[11px] font-bold gap-1"
+                className="h-7 px-2.5 text-[0.6875rem] font-bold gap-1"
               >
                 <RectangleHorizontal className="w-3 h-3" /> 3:1 Banner
               </Button>
@@ -246,7 +246,7 @@ export function ImageCropModal({
                   setAspectRatio(16 / 9);
                   setIsCircular(false);
                 }}
-                className="h-7 px-2 text-[11px] font-bold gap-1"
+                className="h-7 px-2 text-[0.6875rem] font-bold gap-1"
               >
                 <ImageIcon className="w-3 h-3" /> 16:9
               </Button>
@@ -318,7 +318,7 @@ export function ImageCropModal({
             </div>
 
             {/* Drag helper hint */}
-            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none bg-zinc-900/90 border border-zinc-700/80 rounded-full px-3.5 py-1 text-[10px] text-zinc-300 font-bold flex items-center gap-1.5 backdrop-blur-md shadow-md">
+            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none bg-zinc-900/90 border border-zinc-700/80 rounded-full px-3.5 py-1 text-[0.625rem] text-zinc-300 font-bold flex items-center gap-1.5 backdrop-blur-md shadow-md">
               <Move className="w-3 h-3 text-purple-400" /> Drag photo to reposition inside cutout
             </div>
           </div>
@@ -336,7 +336,7 @@ export function ImageCropModal({
                   setZoom(1);
                   setPosition({ x: 0, y: 0 });
                 }}
-                className="h-6 px-2 text-[11px] text-zinc-400 hover:text-white"
+                className="h-6 px-2 text-[0.6875rem] text-zinc-400 hover:text-white"
               >
                 <RefreshCw className="w-3 h-3 mr-1" /> Reset Position
               </Button>

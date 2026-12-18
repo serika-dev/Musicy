@@ -109,7 +109,7 @@ export function Header() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="What do you want to play?"
               aria-label="Search songs, artists, albums"
-              className="h-12 w-full rounded-full border-transparent bg-secondary pl-12 pr-16 text-[15px] shadow-none transition-colors placeholder:text-muted-foreground hover:bg-accent focus-visible:border-foreground/80 focus-visible:bg-accent focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="h-12 w-full rounded-full border-transparent bg-secondary pl-12 pr-16 text-[0.9375rem] shadow-none transition-colors placeholder:text-muted-foreground hover:bg-accent focus-visible:border-foreground/80 focus-visible:bg-accent focus-visible:ring-0 focus-visible:ring-offset-0"
             />
             <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
               <span className="mr-1 h-6 w-px bg-border" aria-hidden="true" />
@@ -171,7 +171,7 @@ export function Header() {
                       <p className="text-sm font-semibold leading-tight">{session.user?.name || "User"}</p>
                       <p className="text-xs text-muted-foreground">@{session.user?.username || session.user?.email}</p>
                       {isAdmin && (
-                        <span className="text-[10px] font-medium text-primary bg-primary/10 px-1.5 py-0.5 rounded mt-1 w-fit">
+                        <span className="text-[0.625rem] font-medium text-primary bg-primary/10 px-1.5 py-0.5 rounded mt-1 w-fit">
                           Admin
                         </span>
                       )}

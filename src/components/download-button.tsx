@@ -33,7 +33,7 @@ export function DownloadButton({ track, className, showLabel = false }: Download
       >
         <Loader2 className="h-5 w-5 animate-spin" />
         {progress > 0 && (
-          <span className="absolute -bottom-1 text-[8px] font-bold">
+          <span className="absolute -bottom-1 text-[0.5rem] font-bold">
             {progress}%
           </span>
         )}

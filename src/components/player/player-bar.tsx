@@ -76,10 +76,10 @@ export function PlayerBar() {
                 {cover("40px")}
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-[13px] font-semibold leading-tight text-white">
+                <span className="block truncate text-[0.8125rem] font-semibold leading-tight text-white">
                   {currentTrack.title}
                 </span>
-                <span className="mt-0.5 block truncate text-[12px] leading-tight text-white/70">
+                <span className="mt-0.5 block truncate text-[0.75rem] leading-tight text-white/70">
                   {currentTrack.artist.name}
                 </span>
               </span>

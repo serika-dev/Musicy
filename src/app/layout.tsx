@@ -6,6 +6,7 @@ import { JsonLd } from "@/components/json-ld";
 import { NativeAppBridge } from "@/components/native-app-bridge";
 import { Providers } from "@/components/providers/session-provider";
 import { ServiceWorkerRegistration } from "@/components/sw-registration";
+import { UiScaleShortcuts } from "@/components/ui-scale-shortcuts";
 import {
   SITE_LOCALE,
   SITE_NAME,
@@ -15,6 +16,7 @@ import {
   getAppUrl,
   websiteJsonLd,
 } from "@/lib/seo";
+import { UI_SCALE_BOOT_SCRIPT } from "@/lib/ui-scale";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -123,8 +125,17 @@ export default function RootLayout({
   return (
     // Font variables live on <html> so every font-family rule (including the
     // root one) can resolve them; on <body> the root fell back to system fonts.
-    <html lang="en" className={`dark ${geistSans.variable} ${geistMono.variable}`}>
+    <html
+      lang="en"
+      className={`dark ${geistSans.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
+        {/* Interface size, before first paint (see src/lib/ui-scale.ts). */}
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: static, built from constants
+          dangerouslySetInnerHTML={{ __html: UI_SCALE_BOOT_SCRIPT }}
+        />
         <Script
           src="/web-scrobbler-connector.js"
           strategy="afterInteractive"
@@ -150,6 +161,7 @@ export default function RootLayout({
         <Providers>
           <NativeAppBridge />
           <ServiceWorkerRegistration />
+          <UiScaleShortcuts />
           {children}
           <Toaster
             position="top-right"

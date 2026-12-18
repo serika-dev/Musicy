@@ -130,7 +130,7 @@ export default function ArtistAlbumsPage() {
                 <h4 className="font-bold text-sm lg:text-base truncate group-hover:text-primary transition-colors">
                   {album.title}
                 </h4>
-                <p className="text-[11px] lg:text-xs text-muted-foreground/80 font-medium">
+                <p className="text-[0.6875rem] lg:text-xs text-muted-foreground/80 font-medium">
                   {album.releaseDate
                     ? new Date(album.releaseDate).getFullYear()
                     : "N/A"}{" "}
