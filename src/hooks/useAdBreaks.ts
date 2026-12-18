@@ -111,14 +111,22 @@ export function useAdBreaks({
       return;
     }
     let off = false;
-    fetch("/api/user/profile")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((p) => {
-        if (!off) setPremium(p ? !!p.isPremium : null);
-      })
-      .catch(() => {});
+    const check = () =>
+      fetch("/api/user/profile")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((p) => {
+          if (!off) setPremium(p ? !!p.isPremium : null);
+        })
+        .catch(() => {});
+    check();
+    // A plan change (upgrade or downgrade) applies when you come back to the tab.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       off = true;
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [signedIn]);
 
