@@ -6,9 +6,15 @@ import {
   AudioWaveform,
   Check,
   Download,
+  Heart,
   Languages,
   Laptop,
   Mic,
+  Pause,
+  Repeat,
+  Shuffle,
+  SkipBack,
+  SkipForward,
   MonitorSmartphone,
   Play,
   Smartphone,
@@ -16,6 +22,7 @@ import {
   Tablet,
   X,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -94,125 +101,84 @@ const PLANS = [
   },
 ];
 
-/**
- * Original abstract "sleeve" art drawn in CSS: gradients, rings and bars.
- * No real album artwork is shown on the landing page (copyright).
- */
-const TILE_ART = [
-  { bg: "from-violet-600 to-fuchsia-500", motif: "rings" },
-  { bg: "from-sky-500 to-indigo-700", motif: "bars" },
-  { bg: "from-rose-500 to-orange-400", motif: "disc" },
-  { bg: "from-emerald-500 to-teal-700", motif: "wave" },
-  { bg: "from-amber-400 to-pink-600", motif: "rings" },
-  { bg: "from-indigo-500 to-violet-800", motif: "disc" },
-  { bg: "from-fuchsia-600 to-purple-900", motif: "bars" },
-  { bg: "from-cyan-400 to-blue-700", motif: "wave" },
-] as const;
+/** CC0 photos (StockSnap), credited in public/landing/CREDITS.md. */
+const PHOTOS = {
+  closeup: "/landing/headphones-closeup.webp",
+  brick: "/landing/listening-brick-wall.webp",
+  hands: "/landing/headphones-hands.webp",
+  concert: "/landing/concert-hands.webp",
+  heart: "/landing/crowd-heart-hands.webp",
+  vinyl: "/landing/turntable-white-vinyl.webp",
+} as const;
 
-function ArtTile({ index }: { index: number }) {
-  const art = TILE_ART[index % TILE_ART.length];
-  return (
-    <div
-      className={cn(
-        "relative aspect-square overflow-hidden rounded-lg bg-gradient-to-br shadow-lg shadow-black/40",
-        art.bg,
-      )}
-    >
-      {art.motif === "rings" && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="h-3/4 w-3/4 rounded-full border-[6px] border-white/25" />
-          <div className="absolute h-1/3 w-1/3 rounded-full border-4 border-white/40" />
-        </div>
-      )}
-      {art.motif === "disc" && (
-        <div className="absolute -right-1/4 top-1/2 h-[110%] w-[110%] -translate-y-1/2 rounded-full bg-black/70 ring-[10px] ring-black/30">
-          <div className="absolute left-1/2 top-1/2 h-1/4 w-1/4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80" />
-        </div>
-      )}
-      {art.motif === "bars" && (
-        <div className="absolute inset-x-[18%] bottom-[18%] flex h-1/2 items-end gap-[6%]">
-          {[45, 80, 60, 100, 70, 35].map((h, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static decoration
-            <div key={i} className="flex-1 rounded-sm bg-white/60" style={{ height: `${h}%` }} />
-          ))}
-        </div>
-      )}
-      {art.motif === "wave" && (
-        <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" role="img" aria-label="Wave pattern">
-          {[30, 45, 60, 75].map((y) => (
-            <path
-              key={y}
-              d={`M0 ${y} Q 25 ${y - 14} 50 ${y} T 100 ${y}`}
-              fill="none"
-              stroke="rgba(255,255,255,0.45)"
-              strokeWidth="3"
-            />
-          ))}
-        </svg>
-      )}
-    </div>
-  );
-}
-
-/** A column of tiles that scrolls forever (paused for reduced motion). */
-function ArtColumn({
-  offset,
-  duration,
-  reverse = false,
+function Photo({
+  src,
+  className,
+  sizes,
+  priority = false,
 }: {
-  offset: number;
-  duration: number;
-  reverse?: boolean;
+  src: string;
+  className?: string;
+  sizes: string;
+  priority?: boolean;
 }) {
-  const tiles = Array.from({ length: 6 }, (_, i) => offset + i * 3);
   return (
-    <div className="flex-1 overflow-hidden">
-      <div
-        className="landing-marquee flex flex-col gap-3"
-        style={{
-          animationDuration: `${duration}s`,
-          animationDirection: reverse ? "reverse" : "normal",
-        }}
-      >
-        {[...tiles, ...tiles].map((t, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the list is repeated on purpose for the loop
-          <ArtTile key={i} index={t} />
-        ))}
-      </div>
+    <div className={cn("relative overflow-hidden rounded-2xl bg-white/5", className)}>
+      <Image src={src} alt="" fill sizes={sizes} priority={priority} className="object-cover" />
     </div>
   );
 }
 
-/** A mock player card: shows what playing looks like (made-up song). */
+/** Hero collage: listening, live music and vinyl (no album artwork). */
+function HeroCollage() {
+  return (
+    <div aria-hidden className="grid h-full grid-cols-6 grid-rows-6 gap-3">
+      <Photo src={PHOTOS.closeup} sizes="(max-width: 1024px) 60vw, 300px" priority className="col-span-4 row-span-4" />
+      <Photo src={PHOTOS.concert} sizes="(max-width: 1024px) 30vw, 160px" className="col-span-2 row-span-3" />
+      <Photo src={PHOTOS.vinyl} sizes="(max-width: 1024px) 30vw, 160px" className="col-span-2 row-span-3" />
+      <Photo src={PHOTOS.heart} sizes="(max-width: 1024px) 60vw, 300px" className="col-span-4 row-span-2" />
+    </div>
+  );
+}
+
+/** A mock player with real controls (made-up song, no real artwork). */
 function NowPlayingCard() {
   return (
     <div
       aria-hidden
-      className="absolute -bottom-4 -left-4 w-[17rem] rounded-2xl border border-white/10 bg-neutral-950/85 p-3.5 shadow-2xl shadow-black/60 backdrop-blur-md sm:-left-10 lg:bottom-10 lg:-left-16"
+      className="absolute -bottom-6 left-1/2 w-[18.5rem] -translate-x-1/2 rounded-2xl border border-white/10 bg-neutral-950/90 p-4 shadow-2xl shadow-black/70 backdrop-blur-md lg:-bottom-8 lg:-left-14 lg:translate-x-0"
     >
       <div className="flex items-center gap-3">
-        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-violet-600 to-fuchsia-500">
-          <div className="absolute inset-0 m-auto h-7 w-7 rounded-full border-[3px] border-white/40" />
+        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md">
+          <Image src={PHOTOS.vinyl} alt="" fill sizes="48px" className="object-cover" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">Midnight Signals</p>
           <p className="truncate text-xs text-white/55">Your favourite artist</p>
         </div>
-        <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[0.625rem] font-bold text-primary">
-          FLAC
-        </span>
+        <Heart className="h-4 w-4 shrink-0 fill-primary text-primary" />
       </div>
       <div className="mt-3 flex items-center gap-2 text-[0.625rem] tabular-nums text-white/50">
         <span>1:42</span>
-        <div className="h-1 flex-1 rounded-full bg-white/15">
+        <div className="relative h-1 flex-1 rounded-full bg-white/15">
           <div className="h-full w-[46%] rounded-full bg-white" />
+          <div className="absolute left-[46%] top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow" />
         </div>
         <span>3:41</span>
       </div>
-      <p className="mt-3 text-center text-sm font-semibold text-white">
-        the city hums along with us
-      </p>
-      <p className="text-center text-[0.6875rem] text-white/40">Lossless FLAC · synced lyrics</p>
+      <div className="mt-3 flex items-center justify-between px-1">
+        <Shuffle className="h-4 w-4 text-primary" />
+        <SkipBack className="h-5 w-5 fill-white text-white" />
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black">
+          <Pause className="h-4 w-4 fill-current" />
+        </span>
+        <SkipForward className="h-5 w-5 fill-white text-white" />
+        <Repeat className="h-4 w-4 text-white/60" />
+      </div>
+      <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-[0.6875rem] text-white/50">
+        <span className="font-semibold text-primary">FLAC · Lossless</span>
+        <span>Lyrics · Queue</span>
+      </div>
     </div>
   );
 }
@@ -267,9 +233,11 @@ function LyricsDemo() {
       </div>
       <div
         aria-hidden
-        className="rounded-3xl bg-gradient-to-br from-violet-700/60 via-fuchsia-700/30 to-background p-6 ring-1 ring-white/10 sm:p-8"
+        className="relative overflow-hidden rounded-3xl p-6 ring-1 ring-white/10 sm:p-8"
       >
-        <div className="space-y-4">
+        <Image src={PHOTOS.brick} alt="" fill sizes="(max-width: 1024px) 100vw, 560px" className="object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-br from-violet-950/90 via-black/80 to-black/90" />
+        <div className="relative space-y-4">
           {lines.map((l) => (
             <div key={l.t} className="flex gap-4">
               <span className="w-9 shrink-0 pt-1 text-xs tabular-nums text-white/35">{l.t}</span>
@@ -405,11 +373,6 @@ export function LandingPage() {
   return (
     // A centred column: on wide screens the page shouldn't stretch edge to edge.
     <div className="mx-auto w-full max-w-6xl space-y-20 pb-12 md:space-y-28">
-      <style>{`
-        @keyframes landing-marquee { from { transform: translateY(0) } to { transform: translateY(-50%) } }
-        .landing-marquee { animation: landing-marquee linear infinite; }
-        @media (prefers-reduced-motion: reduce) { .landing-marquee { animation: none; } }
-      `}</style>
 
       {/* Hero */}
       <section className="relative overflow-hidden rounded-3xl bg-white/[0.02] ring-1 ring-white/[0.06]">
@@ -417,7 +380,7 @@ export function LandingPage() {
           aria-hidden
           className="absolute inset-0 bg-[radial-gradient(70%_60%_at_20%_20%,hsl(var(--primary)/0.35),transparent_70%),radial-gradient(50%_50%_at_90%_80%,rgba(236,72,153,0.18),transparent_70%)]"
         />
-        <div className="relative grid items-center gap-10 px-6 py-12 md:px-12 lg:grid-cols-[1.15fr_1fr] lg:gap-12 lg:py-0">
+        <div className="relative grid items-center gap-10 px-6 py-12 md:px-12 lg:grid-cols-[1.1fr_1fr] lg:gap-14 lg:py-14">
           <div className="max-w-xl space-y-6">
             <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-1 text-xs font-semibold text-white/85">
               <AudioWaveform className="h-3.5 w-3.5 text-primary" />
@@ -455,18 +418,8 @@ export function LandingPage() {
             ) : null}
           </div>
 
-          <div className="relative mx-auto w-full max-w-md">
-            {/* Abstract sleeves drifting past (no real artwork: copyright) */}
-            <div
-              aria-hidden
-              className="h-72 [mask-image:linear-gradient(to_bottom,transparent,black_15%,black_85%,transparent)] sm:h-80 lg:h-[30rem]"
-            >
-              <div className="flex h-full gap-3">
-                <ArtColumn offset={0} duration={60} />
-                <ArtColumn offset={1} duration={75} reverse />
-                <ArtColumn offset={2} duration={68} />
-              </div>
-            </div>
+          <div className="relative mx-auto mb-6 h-80 w-full max-w-md sm:h-96 lg:mb-0 lg:h-[28rem]">
+            <HeroCollage />
             <NowPlayingCard />
           </div>
         </div>
@@ -577,8 +530,9 @@ export function LandingPage() {
       </section>
 
       {/* Artists */}
-      <section className="relative overflow-hidden rounded-3xl bg-white/[0.04] px-6 py-10 sm:px-10">
-        <div aria-hidden className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-primary/25 blur-3xl" />
+      <section className="relative overflow-hidden rounded-3xl px-6 py-12 sm:px-10">
+        <Image src={PHOTOS.concert} alt="" fill sizes="(max-width: 1152px) 100vw, 1152px" className="object-cover" />
+        <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-violet-950/60" />
         <div className="relative flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
           <div className="max-w-xl space-y-2">
             <h2 className="text-2xl font-black tracking-tight sm:text-3xl">Make music? Put it here.</h2>
