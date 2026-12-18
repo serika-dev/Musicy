@@ -14,25 +14,14 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { creditsText } from "@/components/shared/artist-credits";
-import type { ArtistCredit } from "@/lib/artist-credits";
-import { artworkUrl } from "@/lib/image-url";
 import { cn } from "@/lib/utils";
 
-interface ShowcaseAlbum {
-  id: string;
-  title: string;
-  coverImageUrl: string | null;
-  artist: { id: string; name: string };
-  credits?: ArtistCredit[];
-}
-
-/** The newest albums with artwork, for the cover wall (public endpoint). */
-function useShowcase() {
-  return useQuery<{ albums: ShowcaseAlbum[]; total: number }>({
-    queryKey: ["landing-showcase"],
+/** Just the catalogue size, for the hero (no artwork is shown). */
+function useCatalogueSize() {
+  return useQuery<{ total: number }>({
+    queryKey: ["landing-catalogue-size"],
     queryFn: async () => {
-      const res = await fetch("/api/albums?limit=48");
+      const res = await fetch("/api/albums?limit=1");
       if (!res.ok) throw new Error("Failed to load albums");
       return res.json();
     },
@@ -102,38 +91,77 @@ const PLANS = [
   },
 ];
 
-function CoverTile({ album, size = 256 }: { album: ShowcaseAlbum; size?: 128 | 256 }) {
+/**
+ * Original abstract "sleeve" art drawn in CSS: gradients, rings and bars.
+ * No real album artwork is shown on the landing page (copyright).
+ */
+const TILE_ART = [
+  { bg: "from-violet-600 to-fuchsia-500", motif: "rings" },
+  { bg: "from-sky-500 to-indigo-700", motif: "bars" },
+  { bg: "from-rose-500 to-orange-400", motif: "disc" },
+  { bg: "from-emerald-500 to-teal-700", motif: "wave" },
+  { bg: "from-amber-400 to-pink-600", motif: "rings" },
+  { bg: "from-indigo-500 to-violet-800", motif: "disc" },
+  { bg: "from-fuchsia-600 to-purple-900", motif: "bars" },
+  { bg: "from-cyan-400 to-blue-700", motif: "wave" },
+] as const;
+
+function ArtTile({ index }: { index: number }) {
+  const art = TILE_ART[index % TILE_ART.length];
   return (
-    <Link
-      href={`/albums/${album.id}`}
-      className="group relative block aspect-square overflow-hidden rounded-lg bg-secondary shadow-lg shadow-black/40"
-      title={`${album.title} · ${creditsText(album) || album.artist.name}`}
-    >
-      {album.coverImageUrl && (
-        // biome-ignore lint/performance/noImgElement: optimizer URL built by artworkUrl
-        <img
-          src={artworkUrl(album.coverImageUrl, size)}
-          alt={`${album.title} by ${creditsText(album) || album.artist.name}`}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-        />
+    <div
+      className={cn(
+        "relative aspect-square overflow-hidden rounded-lg bg-gradient-to-br shadow-lg shadow-black/40",
+        art.bg,
       )}
-    </Link>
+    >
+      {art.motif === "rings" && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="h-3/4 w-3/4 rounded-full border-[6px] border-white/25" />
+          <div className="absolute h-1/3 w-1/3 rounded-full border-4 border-white/40" />
+        </div>
+      )}
+      {art.motif === "disc" && (
+        <div className="absolute -right-1/4 top-1/2 h-[110%] w-[110%] -translate-y-1/2 rounded-full bg-black/70 ring-[10px] ring-black/30">
+          <div className="absolute left-1/2 top-1/2 h-1/4 w-1/4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80" />
+        </div>
+      )}
+      {art.motif === "bars" && (
+        <div className="absolute inset-x-[18%] bottom-[18%] flex h-1/2 items-end gap-[6%]">
+          {[45, 80, 60, 100, 70, 35].map((h, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: static decoration
+            <div key={i} className="flex-1 rounded-sm bg-white/60" style={{ height: `${h}%` }} />
+          ))}
+        </div>
+      )}
+      {art.motif === "wave" && (
+        <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" role="img" aria-label="Wave pattern">
+          {[30, 45, 60, 75].map((y) => (
+            <path
+              key={y}
+              d={`M0 ${y} Q 25 ${y - 14} 50 ${y} T 100 ${y}`}
+              fill="none"
+              stroke="rgba(255,255,255,0.45)"
+              strokeWidth="3"
+            />
+          ))}
+        </svg>
+      )}
+    </div>
   );
 }
 
-/** A column of covers that scrolls forever (paused for reduced motion). */
-function CoverColumn({
-  albums,
+/** A column of tiles that scrolls forever (paused for reduced motion). */
+function ArtColumn({
+  offset,
   duration,
   reverse = false,
 }: {
-  albums: ShowcaseAlbum[];
+  offset: number;
   duration: number;
   reverse?: boolean;
 }) {
-  if (albums.length === 0) return <div className="flex-1" />;
-  const loop = [...albums, ...albums];
+  const tiles = Array.from({ length: 6 }, (_, i) => offset + i * 3);
   return (
     <div className="flex-1 overflow-hidden">
       <div
@@ -143,9 +171,9 @@ function CoverColumn({
           animationDirection: reverse ? "reverse" : "normal",
         }}
       >
-        {loop.map((a, i) => (
+        {[...tiles, ...tiles].map((t, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the list is repeated on purpose for the loop
-          <CoverTile key={`${a.id}-${i}`} album={a} />
+          <ArtTile key={i} index={t} />
         ))}
       </div>
     </div>
@@ -154,10 +182,7 @@ function CoverColumn({
 
 /** Logged-out home: what Musicy is, the real catalogue, and how to join. */
 export function LandingPage() {
-  const { data } = useShowcase();
-  const albums = (data?.albums ?? []).filter((a) => a.coverImageUrl);
-  const cols = [0, 1, 2].map((c) => albums.filter((_, i) => i % 3 === c).slice(0, 8));
-  const fresh = albums.slice(0, 14);
+  const { data } = useCatalogueSize();
 
   return (
     <div className="space-y-20 pb-12 md:space-y-28">
@@ -211,24 +236,16 @@ export function LandingPage() {
             ) : null}
           </div>
 
-          {/* Cover wall: the real catalogue, drifting past */}
+          {/* Abstract sleeves drifting past (no real artwork: copyright) */}
           <div
             aria-hidden
             className="relative -mx-5 h-72 [mask-image:linear-gradient(to_bottom,transparent,black_15%,black_85%,transparent)] sm:h-96 lg:mx-0 lg:h-[34rem]"
           >
-            {albums.length > 0 ? (
-              <div className="flex h-full gap-3 px-5 lg:px-0">
-                <CoverColumn albums={cols[0]} duration={60} />
-                <CoverColumn albums={cols[1]} duration={75} reverse />
-                <CoverColumn albums={cols[2]} duration={68} />
-              </div>
-            ) : (
-              <div className="grid h-full grid-cols-3 gap-3 px-5 lg:px-0">
-                {["a", "b", "c", "d", "e", "f"].map((k) => (
-                  <div key={k} className="aspect-square animate-pulse rounded-lg bg-white/5" />
-                ))}
-              </div>
-            )}
+            <div className="flex h-full gap-3 px-5 lg:px-0">
+              <ArtColumn offset={0} duration={60} />
+              <ArtColumn offset={1} duration={75} reverse />
+              <ArtColumn offset={2} duration={68} />
+            </div>
           </div>
         </div>
       </section>
@@ -284,30 +301,6 @@ export function LandingPage() {
           ))}
         </div>
       </section>
-
-      {/* Fresh on Musicy */}
-      {fresh.length > 0 && (
-        <section className="space-y-5">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <h2 className="text-2xl font-black tracking-tight sm:text-3xl">Fresh on Musicy</h2>
-              <p className="text-sm text-white/55">Just added. Tap one to have a look.</p>
-            </div>
-            <Link href="/register" className="hidden shrink-0 items-center gap-1 text-sm font-semibold text-white/80 hover:text-white sm:inline-flex">
-              Listen to all of it <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-          <div className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
-            {fresh.map((a) => (
-              <div key={a.id} className="w-36 shrink-0 sm:w-44">
-                <CoverTile album={a} />
-                <p className="mt-2 truncate text-sm font-medium">{a.title}</p>
-                <p className="truncate text-xs text-white/55">{creditsText(a) || a.artist.name}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* Plans */}
       <section className="mx-auto max-w-4xl space-y-8">
