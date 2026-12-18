@@ -128,7 +128,7 @@ export async function GET(req: NextRequest) {
     } else if (type === "playlists") {
       const playlist = await prisma.playlist.findUnique({
         where: { id },
-        include: { owner: true },
+        include: { owner: { select: { id: true, username: true, displayName: true } } },
       });
       if (!playlist) {
         return NextResponse.json(

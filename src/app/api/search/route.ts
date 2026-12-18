@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { CREDITS_SELECT } from "@/lib/credits"
+import { cached } from "@/lib/server-cache"
+
+/** What result rows need about an artist (not their whole bio). */
+const ARTIST_CARD = { id: true, name: true, imageUrl: true, verified: true } as const
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -13,6 +17,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "No search query provided" }, { status: 400 })
   }
 
+  // Same for everyone: cached briefly so repeated and typed-ahead searches
+  // don't each hit the database.
+  const results = await cached(
+    `search:${query}:${type.join(",")}:${limit}:${offset}`,
+    30_000,
+    () => runSearch(query, type, limit, offset),
+  )
+  return NextResponse.json(results)
+}
+
+async function runSearch(query: string, type: string[], limit: number, offset: number) {
   const results: any = {}
 
   if (type.includes("track")) {
@@ -31,7 +46,9 @@ export async function GET(req: NextRequest) {
     results.tracks = {
       items: (await prisma.track.findMany({
         where: trackWhere,
-        include: { artist: true, album: true, credits: CREDITS_SELECT },
+        include: { artist: { select: ARTIST_CARD }, album: true, credits: CREDITS_SELECT },
+        // Lyrics are big and search never shows them.
+        omit: { plainLyrics: true, syncedLyrics: true, romanizedPlain: true, romanizedSynced: true },
         take: limit,
         skip: offset,
       })).map(track => ({ ...track, fileSize: track.fileSize.toString() })),
@@ -76,7 +93,7 @@ export async function GET(req: NextRequest) {
     results.albums = {
       items: await prisma.album.findMany({
         where: albumWhere,
-        include: { artist: true, credits: CREDITS_SELECT },
+        include: { artist: { select: ARTIST_CARD }, credits: CREDITS_SELECT },
         take: limit,
         skip: offset,
       }),
@@ -93,7 +110,11 @@ export async function GET(req: NextRequest) {
           name: { contains: query, mode: "insensitive" },
           isPublic: true
         },
-        include: { owner: true },
+        // Public: only what a playlist card shows about its owner (never the
+        // account row: email, password hash, plan...).
+        include: {
+          owner: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+        },
         take: limit,
         skip: offset,
       }),
@@ -105,5 +126,5 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json(results)
+  return results
 }
