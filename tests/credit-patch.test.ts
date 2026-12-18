@@ -117,6 +117,25 @@ describe("substituteCombined (split_artist)", () => {
   });
 });
 
+test("STRANGER THAN HEAVEN: combined lead + the same four as featured", () => {
+  const before: Credit[] = [
+    { artistId: "combo", name: "Snoop Dogg, Ado, Tori Kelly & Satoshi Fujihara", role: "primary", joinPhrase: " feat. " },
+    { artistId: "ado", name: "Ado", role: "featured", joinPhrase: ", " },
+    { artistId: "sat", name: "Satoshi Fujihara", role: "featured", joinPhrase: ", " },
+    { artistId: "snoop", name: "Snoop Dogg", role: "featured", joinPhrase: " & " },
+    { artistId: "tori", name: "Tori Kelly", role: "featured", joinPhrase: "" },
+  ];
+  const out = substituteCombined(before, "combo", [
+    { artistId: "snoop", name: "Snoop Dogg", joinPhrase: ", " },
+    { artistId: "ado", name: "Ado", joinPhrase: ", " },
+    { artistId: "tori", name: "Tori Kelly", joinPhrase: " & " },
+    { artistId: "sat", name: "Satoshi Fujihara", joinPhrase: "" },
+  ]);
+  expect(ids(out)).toEqual(["snoop", "ado", "tori", "sat"]);
+  expect(out.every((c) => c.role === "primary")).toBe(true);
+  expect(show(out)).toBe("Snoop Dogg, Ado, Tori Kelly & Satoshi Fujihara");
+});
+
 describe("isStale (409 on stale saves)", () => {
   const now = new Date("2026-12-18T10:00:00.123Z");
   test("no expected version: not stale (old clients)", () => {

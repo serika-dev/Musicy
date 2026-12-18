@@ -127,6 +127,15 @@ export function substituteCombined(
       });
     }
   }
-  // A piece already credited in the same role keeps its first position.
-  return withJoinPhrases(dedupeCredits(out));
+  // A piece already credited in the same role keeps its first position, and
+  // other credits for a piece (e.g. listed again as featured) are dropped:
+  // the split credits them in the combined artist's place.
+  const pieceIds = new Set(pieces.map((p) => p.artistId));
+  const role = current.find((c) => c.artistId === combinedId)?.role;
+  const cleaned = out.filter((c) => !pieceIds.has(c.artistId) || c.role === role);
+  const list = dedupeCredits(cleaned);
+  // The last credit ends the string; the rest keep their phrases.
+  return withJoinPhrases(
+    list.map((c, i) => (i === list.length - 1 ? { ...c, joinPhrase: "" } : c)),
+  );
 }
