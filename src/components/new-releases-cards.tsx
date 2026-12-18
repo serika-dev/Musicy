@@ -65,6 +65,7 @@ export function NewReleasesCards() {
               title={release.title}
               badge={ALBUM_TYPE_LABEL[release.albumType] ?? "Album"}
               subtitle={release.artist.name}
+              artists={release}
               subtitleHref={`/artists/${release.artist.id}`}
               imageUrl={release.coverImageUrl}
               onPlay={(e) => {

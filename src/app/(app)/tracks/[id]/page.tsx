@@ -1,5 +1,7 @@
 "use client";
 
+import { ArtistCredits } from "@/components/shared/artist-credits";
+import type { ArtistCredit } from "@/lib/artist-credits";
 import { useQuery } from "@tanstack/react-query";
 import { Clock, Heart, Music, Pause, Play, Share } from "lucide-react";
 import Image from "next/image";
@@ -29,6 +31,8 @@ interface Track {
     name: string;
     verified: boolean;
   };
+  /** Every credited artist in order; `artist` is the lead. */
+  credits?: ArtistCredit[];
   album?: {
     id: string;
     title: string;
@@ -115,15 +119,11 @@ export default function TrackPage() {
             </Badge>
             <p className="text-4xl font-bold mb-2" aria-hidden="true">{track.title}</p>
             <div className="flex items-center space-x-2 text-lg">
-              <Link
-                href={`/artists/${track.artist.id}`}
-                className="text-muted-foreground hover:text-foreground hover:underline"
-              >
-                {track.artist.name}
-                {track.artist.verified && (
-                  <span className="ml-1 text-primary">✓</span>
-                )}
-              </Link>
+              <ArtistCredits
+                source={track}
+                className="text-muted-foreground"
+                linkClassName="hover:text-foreground hover:underline"
+              />
               {track.album && (
                 <>
                   <span className="text-muted-foreground">•</span>
@@ -254,16 +254,14 @@ export default function TrackPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
-                <div className="text-sm text-muted-foreground">Artist</div>
-                <Link
-                  href={`/artists/${track.artist.id}`}
-                  className="font-medium hover:underline"
-                >
-                  {track.artist.name}
-                  {track.artist.verified && (
-                    <span className="ml-1 text-primary">✓</span>
-                  )}
-                </Link>
+                <div className="text-sm text-muted-foreground">
+                  {(track.credits?.length ?? 0) > 1 ? "Artists" : "Artist"}
+                </div>
+                <ArtistCredits
+                  source={track}
+                  className="font-medium"
+                  linkClassName="hover:underline"
+                />
               </div>
               {track.album && (
                 <div>

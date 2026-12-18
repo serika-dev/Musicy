@@ -9,6 +9,7 @@ import type { Track } from "@/types/track"
 import { AddToPlaylistButton } from "@/components/add-to-playlist-button"
 import { LikeButton } from "@/components/shared/like-button"
 import { useContextMenu } from "@/components/context-menu/context-menu-provider"
+import { ArtistCredits, creditsText } from "@/components/shared/artist-credits"
 import { MoreHorizontal, Users, Music } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useMusicPlayer } from "@/contexts/music-player-context"
@@ -77,7 +78,7 @@ export function TrackListItem({
       onContextMenu={(e) => openMenu(e, menuTarget)}
       tabIndex={0}
       role="button"
-      aria-label={`Play ${track.title} by ${track.artist.name}`}
+      aria-label={`Play ${track.title} by ${creditsText(track) || track.artist.name}`}
     >
       {index !== undefined && (
         <div className="hidden w-6 shrink-0 items-center justify-center text-[0.9375rem] tabular-nums text-muted-foreground sm:flex">
@@ -198,13 +199,8 @@ export function TrackListItem({
               </PopoverContent>
             </Popover>
           ) : (
-            <Link 
-              href={`/artists/${track.artist.id}`}
-              className="hover:text-foreground hover:underline"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {track.artist.name}
-            </Link>
+            // Every credited artist, each its own link ("A, B & C", "A feat. B").
+            <ArtistCredits source={track} className="truncate" />
           )}
           {showAlbum && track.album && track.album.id && (
             <>

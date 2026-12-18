@@ -110,6 +110,7 @@ export default function TracksPage() {
               href={`/tracks/${track.id}`}
               title={track.title}
               subtitle={track.artist.name}
+              artists={track}
               subtitleHref={`/artists/${track.artist.id}`}
               imageUrl={track.album?.coverImageUrl || track.coverImageUrl}
               badge={track.genre}

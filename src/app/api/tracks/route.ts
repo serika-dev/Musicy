@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/db"
+import { CREDITS_SELECT } from "@/lib/credits"
 import { validateApiKey } from "@/lib/api-utils"
 import { genreTagFilter } from "@/lib/genres"
 
@@ -57,6 +58,7 @@ export async function GET(request: NextRequest) {
         sampleRate: true,
         genre: true,
         playCount: true,
+        credits: CREDITS_SELECT,
         artist: {
           select: {
             id: true,

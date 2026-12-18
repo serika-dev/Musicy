@@ -10,8 +10,24 @@ import { z } from "zod";
 import { findDuplicateAlbums, mergeAlbums } from "@/lib/admin-merge/albums";
 import { findDuplicateArtists, mergeArtists } from "@/lib/admin-merge/artists";
 import { findDuplicateTracks, mergeTracks } from "@/lib/admin-merge/tracks";
+import {
+  CREDITS_SELECT,
+  ConflictError,
+  claimVersion,
+  dropArtistFromCredits,
+  getAlbumCredits,
+  getTrackCredits,
+  setAlbumCredits,
+  setTrackCredits,
+} from "@/lib/credits";
 import { prisma } from "@/lib/db";
 import { genreTagFilter, setAlbumTags, setTrackTags } from "@/lib/genres";
+import {
+  creditFields,
+  creditsOut,
+  nextCredits,
+  registerCreditTools,
+} from "@/lib/mcp/credit-tools";
 import {
   assertOwnStagingKey,
   deleteObject,
@@ -65,7 +81,10 @@ const TRACK_ROW = {
   renditionStatus: true,
   playCount: true,
   createdAt: true,
+  updatedAt: true,
   coverImageUrl: true,
+  artistDisplay: true,
+  credits: CREDITS_SELECT,
   artist: { select: { id: true, name: true } },
   featuredArtists: { select: { id: true, name: true } },
   album: { select: { id: true, title: true } },
@@ -79,10 +98,12 @@ type TrackRow = Prisma.TrackGetPayload<{ select: typeof TRACK_ROW }>;
 
 /** Flatten tags and split the disc-encoded track number for readability. */
 function trackOut(t: TrackRow) {
-  const { tags, ...rest } = t;
+  const { tags, credits: _credits, artistDisplay: _display, ...rest } = t;
   const n = t.trackNumber;
   return {
     ...rest,
+    // Every credited artist in order, and how they display ("A, B & C").
+    ...creditsOut(t),
     genres: tags.map((g) => g.genre.name),
     ...(n != null && n >= 100
       ? { disc: Math.floor(n / 100), position: n % 100 }
@@ -103,25 +124,6 @@ function parseReleaseDate(v: string): Date {
   if (!m)
     throw new Error(`releaseDate must look like 2024 or 2024-05-31 (got ${v})`);
   return new Date(Date.UTC(+m[1], m[2] ? +m[2] - 1 : 0, m[3] ? +m[3] : 1));
-}
-
-async function resolveArtistRef(ref: {
-  artistId?: string;
-  artistName?: string;
-}): Promise<{ id: string; name: string } | null> {
-  if (ref.artistId) {
-    const a = await prisma.artist.findUnique({
-      where: { id: ref.artistId },
-      select: { id: true, name: true },
-    });
-    if (!a) throw new Error(`Artist ${ref.artistId} not found`);
-    return a;
-  }
-  if (ref.artistName?.trim()) {
-    const { artist } = await findOrCreateArtist(ref.artistName);
-    return { id: artist.id, name: artist.name };
-  }
-  return null;
 }
 
 async function artistIdsFor(names: string[]): Promise<string[]> {
@@ -263,17 +265,23 @@ async function lookupLyrics(t: {
 
 const trackFields = {
   title: z.string().min(1).optional(),
-  artistId: z.string().optional().describe("Set the main artist by id"),
+  ...creditFields,
+  artistId: z
+    .string()
+    .optional()
+    .describe("Set the lead (first primary) artist by id; other credits stay"),
   artistName: z
     .string()
     .optional()
     .describe(
-      "Set the main artist by name (matched case-insensitively and via alternate names; created if new)",
+      "Set the lead artist by name (matched case-insensitively and via alternate names; created if new); other credits stay",
     ),
   featuredArtists: z
     .array(z.string())
     .optional()
-    .describe("Replace the featured artists (names; [] clears)"),
+    .describe(
+      "Replace the featured credits (names, in order; [] clears). For collabs use `artists` instead",
+    ),
   albumId: z
     .string()
     .nullable()
@@ -339,13 +347,22 @@ async function applyTrackPatch(
   if (!track) throw new Error("Track not found");
 
   const data: Prisma.TrackUncheckedUpdateInput = {};
-  const artist = await resolveArtistRef(p);
-  const artistId = artist?.id ?? track.artistId;
-  if (artist) data.artistId = artist.id;
+  // Credits: `artists` replaces them all (order kept exactly), add/remove
+  // edit them, and the legacy artistId/artistName/featuredArtists still work.
+  const credits = await nextCredits(await getTrackCredits(prisma, trackId), {
+    artists: p.artists,
+    addArtists: p.addArtists,
+    removeArtists: p.removeArtists,
+    leadArtistId: p.artistId,
+    leadArtistName: p.artistName,
+    featuredNames: p.featuredArtists,
+  });
+  const lead = credits ? (credits.find((c) => c.role === "primary") ?? credits[0]) : null;
+  const artistId = lead?.artistId ?? track.artistId;
   const title = p.title?.trim() || track.title;
   if (p.title) data.title = title;
 
-  if (p.title || artist) {
+  if (p.title || (lead && lead.artistId !== track.artistId)) {
     const clash = await prisma.track.findFirst({
       where: {
         id: { not: trackId },
@@ -373,26 +390,20 @@ async function applyTrackPatch(
     const albumArtist = p.albumArtistName?.trim()
       ? (await findOrCreateArtist(p.albumArtistName)).artist.id
       : artistId;
-    data.albumId = (
-      await findOrCreateAlbum({
-        title: p.albumTitle,
-        artistId: albumArtist,
-        isPublic: true,
-      })
-    ).album.id;
+    const found = await findOrCreateAlbum({
+      title: p.albumTitle,
+      artistId: albumArtist,
+      isPublic: true,
+    });
+    if (found.created)
+      await setAlbumCredits(prisma, found.album.id, [{ artistId: albumArtist }]);
+    data.albumId = found.album.id;
   }
 
   if (p.trackNumber !== undefined)
     data.trackNumber = storedTrackNumber(p.trackNumber, p.discNumber);
   if (p.year !== undefined) data.year = p.year;
   if (p.isPublic !== undefined) data.isPublic = p.isPublic;
-
-  if (p.featuredArtists) {
-    const ids = await artistIdsFor(p.featuredArtists);
-    data.featuredArtists = {
-      set: ids.filter((x) => x !== artistId).map((x) => ({ id: x })),
-    } as Prisma.TrackUncheckedUpdateInput["featuredArtists"];
-  }
 
   if (p.cover === null) {
     data.coverImageUrl = null;
@@ -420,10 +431,13 @@ async function applyTrackPatch(
   }
 
   const updated = await prisma.$transaction(async (tx) => {
+    // Refuse to overwrite a newer edit (e.g. a stale form on the site).
+    await claimVersion(tx, "track", trackId, p.expectedUpdatedAt);
     if (p.genre !== undefined) await setTrackTags(tx, trackId, p.genre);
-    return tx.track.update({
+    await tx.track.update({ where: { id: trackId }, data });
+    if (credits) await setTrackCredits(tx, trackId, credits);
+    return tx.track.findUniqueOrThrow({
       where: { id: trackId },
-      data,
       select: TRACK_ROW,
     });
   });
@@ -432,6 +446,8 @@ async function applyTrackPatch(
 }
 
 export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
+  registerCreditTools(server);
+
   // ── Reading ──
 
   server.registerTool(
@@ -520,7 +536,14 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
           .string()
           .optional()
           .describe("Matches title, artist name or album title"),
-        artistId: z.string().optional(),
+        artistId: z
+          .string()
+          .optional()
+          .describe("Tracks crediting this artist in any role (see `role`)"),
+        role: z
+          .enum(["primary", "featured", "remixer", "producer", "composer", "lyricist", "vocalist", "with"])
+          .optional()
+          .describe("With artistId: only credits in this role"),
         albumId: z
           .string()
           .optional()
@@ -567,17 +590,42 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
             { title: { contains: q, mode: "insensitive" } },
             { artist: { name: { contains: q, mode: "insensitive" } } },
             { artist: { altNames: { has: q } } },
+            {
+              credits: {
+                some: { artist: { name: { contains: q, mode: "insensitive" } } },
+              },
+            },
             { album: { title: { contains: q, mode: "insensitive" } } },
           ],
         });
       }
       if (a.artistId)
-        and.push({
-          OR: [
-            { artistId: a.artistId },
-            { featuredArtists: { some: { id: a.artistId } } },
-          ],
-        });
+        and.push(
+          a.role
+            ? {
+                OR: [
+                  { credits: { some: { artistId: a.artistId, role: a.role } } },
+                  // Rows without stored credits yet: the legacy fields.
+                  ...(a.role === "primary"
+                    ? [{ artistId: a.artistId, credits: { none: {} } }]
+                    : a.role === "featured"
+                      ? [
+                          {
+                            featuredArtists: { some: { id: a.artistId } },
+                            credits: { none: {} },
+                          },
+                        ]
+                      : []),
+                ],
+              }
+            : {
+                OR: [
+                  { artistId: a.artistId },
+                  { credits: { some: { artistId: a.artistId } } },
+                  { featuredArtists: { some: { id: a.artistId } } },
+                ],
+              },
+        );
       if (a.albumId)
         and.push({ albumId: a.albumId === "none" ? null : a.albumId });
       if (a.genre) and.push(genreTagFilter(a.genre));
@@ -723,6 +771,9 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
           isPublic: true,
           coverImageUrl: true,
           createdAt: true,
+          updatedAt: true,
+          artistDisplay: true,
+          credits: CREDITS_SELECT,
           artist: { select: { id: true, name: true } },
           featuredArtists: { select: { id: true, name: true } },
           tags: {
@@ -753,9 +804,10 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
           l.syncedLyrics ? "synced" : l.plainLyrics ? "plain" : null,
         ]),
       );
-      const { tags, tracks, ...rest } = album;
+      const { tags, tracks, credits: _c, artistDisplay: _d, ...rest } = album;
       return json({
         ...rest,
+        ...creditsOut(album),
         genres: tags.map((g) => g.genre.name),
         url: `/albums/${album.id}`,
         trackCount: tracks.length,
@@ -970,7 +1022,7 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
     {
       title: "Update tracks",
       description:
-        "Edit any track metadata: title, main/featured artists, album (move or remove), track/disc number, year, genres, visibility, artwork and lyrics. Give per-track changes in `tracks`, and/or changes for every listed track in `applyToAll` (per-track values win). Only the fields you pass change. Up to 200 tracks per call; each succeeds or fails on its own.",
+        "Edit any track metadata: title, artist credits, album (move or remove), track/disc number, year, genres, visibility, artwork and lyrics. Artists: `artists` sets every credited artist in order (collabs = several primary artists; order is kept exactly), `addArtists`/`removeArtists` edit the list. Pass `expectedUpdatedAt` (from get_track/list_tracks) to fail with a conflict instead of overwriting a newer edit. Give per-track changes in `tracks`, and/or changes for every listed track in `applyToAll` (per-track values win). Only the fields you pass change. Up to 200 tracks per call; each succeeds or fails on its own.",
       inputSchema: {
         tracks: z
           .array(z.object({ trackId: id, ...trackFields }))
@@ -992,12 +1044,20 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
           });
           return { trackId, status: "updated" as const, track: trackOut(t) };
         } catch (e) {
+          if (e instanceof ConflictError)
+            return {
+              trackId,
+              status: "conflict" as const,
+              error: e.message,
+              currentUpdatedAt: e.current.updatedAt,
+            };
           return { trackId, status: "failed" as const, error: errorMessage(e) };
         }
       });
       return json({
         updated: results.filter((r) => r.status === "updated").length,
         failed: results.filter((r) => r.status === "failed").length,
+        conflicts: results.filter((r) => r.status === "conflict").length,
         results,
       });
     },
@@ -1008,15 +1068,19 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
     {
       title: "Update album",
       description:
-        "Edit an album: title, album artist, description, release date/year, type, genres, featured artists, visibility, cover. `applyToTracks` copies the album's genre, year and/or visibility onto all its tracks.",
+        "Edit an album: title, artist credits, description, release date/year, type, genres, visibility, cover. Artists: `artists` sets every credited album artist in order (collabs = several primary artists; order kept exactly), `addArtists`/`removeArtists` edit the list; tracks keep their own credits. Pass `expectedUpdatedAt` to fail with a conflict instead of overwriting a newer edit. `applyToTracks` copies the album's genre, year and/or visibility onto all its tracks.",
       inputSchema: {
         albumId: id,
         title: z.string().min(1).optional(),
-        artistId: z.string().optional(),
+        ...creditFields,
+        artistId: z
+          .string()
+          .optional()
+          .describe("Set the lead album artist by id; other credits stay"),
         artistName: z
           .string()
           .optional()
-          .describe("New album artist (tracks keep their own artists)"),
+          .describe("Set the lead album artist by name (tracks keep their own artists)"),
         description: z.string().nullable().optional(),
         releaseDate: z
           .string()
@@ -1026,7 +1090,10 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
         year: z.number().int().min(1000).max(2100).optional(),
         albumType: z.enum(ALBUM_TYPES).optional(),
         genre: z.string().nullable().optional(),
-        featuredArtists: z.array(z.string()).optional(),
+        featuredArtists: z
+          .array(z.string())
+          .optional()
+          .describe("Replace the featured credits (names, in order)"),
         isPublic: z.boolean().optional(),
         cover: imageSource.nullable().optional(),
         applyToTracks: z
@@ -1042,15 +1109,22 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
         });
         if (!album) return fail(`Album ${a.albumId} not found`);
         const data: Prisma.AlbumUncheckedUpdateInput = {};
-        const artist = await resolveArtistRef(a);
+        const credits = await nextCredits(await getAlbumCredits(prisma, album.id), {
+          artists: a.artists,
+          addArtists: a.addArtists,
+          removeArtists: a.removeArtists,
+          leadArtistId: a.artistId,
+          leadArtistName: a.artistName,
+          featuredNames: a.featuredArtists,
+        });
+        const lead = credits ? (credits.find((c) => c.role === "primary") ?? credits[0]) : null;
         const title = a.title?.trim() || album.title;
         if (a.title) data.title = title;
-        if (artist) data.artistId = artist.id;
-        if (a.title || artist) {
+        if (a.title || (lead && lead.artistId !== album.artistId)) {
           const clash = await prisma.album.findFirst({
             where: {
               id: { not: album.id },
-              artistId: artist?.id ?? album.artistId,
+              artistId: lead?.artistId ?? album.artistId,
               title: { equals: title, mode: "insensitive" },
             },
             select: { id: true },
@@ -1069,12 +1143,6 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
         else if (a.year) data.releaseDate = new Date(Date.UTC(a.year, 0, 1));
         if (a.albumType) data.albumType = a.albumType;
         if (a.isPublic !== undefined) data.isPublic = a.isPublic;
-        if (a.featuredArtists)
-          data.featuredArtists = {
-            set: (await artistIdsFor(a.featuredArtists)).map((x) => ({
-              id: x,
-            })),
-          } as Prisma.AlbumUncheckedUpdateInput["featuredArtists"];
         if (a.cover === null) data.coverImageUrl = null;
         else if (a.cover)
           data.coverImageUrl = await storeImage(
@@ -1083,8 +1151,10 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
             `covers/albums/${album.id}`,
           );
         await prisma.$transaction(async (tx) => {
+          await claimVersion(tx, "album", album.id, a.expectedUpdatedAt);
           if (a.genre !== undefined) await setAlbumTags(tx, album.id, a.genre);
           await tx.album.update({ where: { id: album.id }, data });
+          if (credits) await setAlbumCredits(tx, album.id, credits);
         });
         if (a.cover !== undefined) await deleteFiles([album.coverImageUrl]);
 
@@ -1140,12 +1210,19 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
             genre: true,
             isPublic: true,
             coverImageUrl: true,
+            updatedAt: true,
+            artistDisplay: true,
+            credits: CREDITS_SELECT,
             artist: { select: { id: true, name: true } },
             featuredArtists: { select: { id: true, name: true } },
           },
         });
-        return json({ album: updated, ...applied });
+        if (!updated) return fail(`Album ${album.id} not found`);
+        const { credits: _c, artistDisplay: _d, ...albumRest } = updated;
+        return json({ album: { ...albumRest, ...creditsOut(updated) }, ...applied });
       } catch (e) {
+        if (e instanceof ConflictError)
+          return fail(`${e.message} (currentUpdatedAt: ${e.current.updatedAt})`);
         return fail(errorMessage(e));
       }
     },
@@ -1857,6 +1934,7 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
         ...artist.albums.map((a) => a.coverImageUrl),
       ];
       // Tracks on other artists' albums keep those albums; cascade does the rest.
+      await dropArtistFromCredits(prisma, artistId);
       await prisma.artist.delete({ where: { id: artistId } });
       const files = await deleteFiles(urls);
       return json({

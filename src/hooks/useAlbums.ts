@@ -22,6 +22,9 @@ export interface Album {
   _count?: {
     tracks: number
   }
+  /** Every credited album artist in order; `artist` is the lead. */
+  credits?: import("@/lib/artist-credits").ArtistCredit[]
+  artistDisplay?: string | null
 }
 
 export interface AlbumsResponse {

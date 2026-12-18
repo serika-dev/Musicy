@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
+import { CREDITS_SELECT } from "@/lib/credits"
 import { getAuthSession } from "@/lib/mobile-auth";
 import { getHiddenRecent, isHiddenHistory } from "@/lib/hidden-recent"
 
@@ -84,6 +85,7 @@ export async function GET(request: NextRequest) {
             releaseDate: true,
             albumType: true,
             genre: true,
+            credits: CREDITS_SELECT,
             artist: {
               select: {
                 id: true,
@@ -153,6 +155,7 @@ export async function GET(request: NextRequest) {
             : {}),
       },
       include: {
+        credits: CREDITS_SELECT,
         artist: {
           select: { id: true, name: true, verified: true, imageUrl: true },
         },
@@ -178,6 +181,7 @@ export async function GET(request: NextRequest) {
               },
             },
             include: {
+              credits: CREDITS_SELECT,
               artist: {
                 select: { id: true, name: true, verified: true, imageUrl: true },
               },
@@ -207,6 +211,7 @@ export async function GET(request: NextRequest) {
             releaseDate: true,
             albumType: true,
             genre: true,
+            credits: CREDITS_SELECT,
             artist: {
               select: {
                 id: true,
@@ -234,6 +239,7 @@ export async function GET(request: NextRequest) {
       include: {
         track: {
           include: {
+            credits: CREDITS_SELECT,
             artist: {
               select: { id: true, name: true, verified: true, imageUrl: true },
             },
@@ -284,12 +290,14 @@ export async function GET(request: NextRequest) {
           title: true,
           coverImageUrl: true,
           albumType: true,
+          credits: CREDITS_SELECT,
           artist: { select: { id: true, name: true, verified: true, imageUrl: true } },
         },
       }),
       prisma.track.findMany({
         where: { id: { in: recentSlots.map((s) => s.trackId) } },
         include: {
+          credits: CREDITS_SELECT,
           artist: {
             select: { id: true, name: true, verified: true, imageUrl: true },
           },
@@ -420,6 +428,7 @@ export async function GET(request: NextRequest) {
             },
           },
           include: {
+            credits: CREDITS_SELECT,
             artist: {
               select: { id: true, name: true, verified: true, imageUrl: true },
             },
@@ -446,6 +455,7 @@ export async function GET(request: NextRequest) {
             releaseDate: true,
             albumType: true,
             genre: true,
+            credits: CREDITS_SELECT,
             artist: {
               select: { id: true, name: true, verified: true, imageUrl: true },
             },

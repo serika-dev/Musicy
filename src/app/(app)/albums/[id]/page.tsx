@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { ArtistCredits } from "@/components/shared/artist-credits";
+import type { ArtistCredit } from "@/lib/artist-credits";
 import { useParams } from "next/navigation";
 import { SaveAlbumButton } from "@/components/save-album-button";
 import { ShareMenu } from "@/components/share-menu";
@@ -38,6 +40,8 @@ interface Album {
     name: string;
     verified: boolean;
   };
+  /** Every credited album artist in order; `artist` is the lead. */
+  credits?: ArtistCredit[];
   tracks: Array<{
     id: string;
     title: string;
@@ -212,7 +216,14 @@ export default function AlbumPage() {
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-sm text-foreground/70 sm:justify-start">
-              {isMultiPerformer ? (
+              {(album.credits?.length ?? 0) > 1 ? (
+                // A collab album: every credited artist, each linked.
+                <ArtistCredits
+                  source={album}
+                  className="font-semibold text-foreground"
+                  linkClassName="hover:underline"
+                />
+              ) : isMultiPerformer ? (
                 <span className="font-semibold text-foreground">
                   {heroArtistNames.join(", ")}
                   {performers.length > heroArtistNames.length &&

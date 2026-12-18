@@ -10,6 +10,20 @@
  */
 import { Prisma } from "@prisma/client";
 import * as musicMetadata from "music-metadata";
+import {
+  creditDisplay,
+  creditsFromTags,
+  type SplitCredit,
+  splitArtistString,
+  splitTitleFeaturing,
+  withJoinPhrases,
+} from "@/lib/artist-credits";
+import {
+  forgetKnownArtistNames,
+  knownArtistNames,
+  setAlbumCredits,
+  setTrackCredits,
+} from "@/lib/credits";
 import { prisma } from "@/lib/db";
 import { setAlbumTags, setTrackTags } from "@/lib/genres";
 import {
@@ -77,9 +91,16 @@ export function trackNumberFromFilename(filename: string): number | null {
 
 export interface ExtractedMetadata {
   title: string;
+  /** Lead artist and the rest, split without the library's known names. */
   artist: string;
   featuredArtists: string[];
   albumArtist: string;
+  /** Raw tags for credit splitting: multi-valued ARTIST/ARTISTS, display ARTIST. */
+  artistTags: string[];
+  artistString: string;
+  /** ALBUMARTIST / ALBUMARTISTS values (several when the file has several). */
+  albumArtistTags: string[];
+  compilation: boolean;
   album?: string;
   trackNumber?: number;
   discNumber?: number;
@@ -105,17 +126,32 @@ export async function extractAudioMetadata(
     path: filename,
   });
   const c = parsed.common;
-  const rawArtistStr = c.artist || "";
-  const rawArtists =
-    c.artists && c.artists.length > 0
-      ? c.artists
-      : rawArtistStr
-          .split(/, | & | feat\. | ft\. | featuring /i)
-          .map((a) => a.trim())
-          .filter(Boolean);
+  const artistTags = (c.artists ?? []).map((a) => a.trim()).filter(Boolean);
+  const artistString = c.artist?.trim() || "";
+  // music-metadata keeps one album artist; read every ALBUMARTIST(S) value.
+  const albumArtistTags: string[] = [];
+  for (const tags of Object.values(parsed.native)) {
+    for (const t of tags) {
+      const id = t.id.toUpperCase();
+      if (
+        (id === "ALBUMARTIST" || id === "ALBUMARTISTS" || id === "ALBUM ARTIST") &&
+        typeof t.value === "string" &&
+        t.value.trim() &&
+        !albumArtistTags.includes(t.value.trim())
+      )
+        albumArtistTags.push(t.value.trim());
+    }
+  }
+  if (albumArtistTags.length === 0 && c.albumartist?.trim())
+    albumArtistTags.push(c.albumartist.trim());
+  const split = creditsFromTags(
+    { artists: artistTags, artist: artistString },
+    { titleFeaturing: false },
+  );
+  const rawArtists = split.map((x) => x.name);
   const primary = rawArtists[0] || "Unknown Artist";
   const albumArtist =
-    c.albumartist || (c.compilation ? "Various Artists" : primary);
+    albumArtistTags[0] || (c.compilation ? "Various Artists" : primary);
   const pic = c.picture?.[0];
 
   return {
@@ -124,6 +160,10 @@ export async function extractAudioMetadata(
       artist: primary,
       featuredArtists: rawArtists.slice(1),
       albumArtist,
+      artistTags,
+      artistString,
+      albumArtistTags,
+      compilation: !!c.compilation,
       album: c.album?.trim() || undefined,
       trackNumber:
         c.track?.no ?? trackNumberFromFilename(filename) ?? undefined,
@@ -287,15 +327,35 @@ export async function ensureAlbumCover(
   return url;
 }
 
+/** One artist to credit, by id or by name (resolved, or created if new). */
+export interface CreditInput {
+  artistId?: string;
+  name?: string;
+  role?: string;
+  joinPhrase?: string | null;
+}
+
+export interface ResolvedCredit {
+  artistId: string;
+  name: string;
+  role: string;
+  joinPhrase: string;
+}
+
 export interface ImportTrackOptions {
   /** Audio bytes (used for tag parsing, and for storage unless `store` is given). */
   buffer: Buffer;
   filename: string;
   /** Overrides — album-level values apply to every track of an album upload. */
   title?: string;
+  /** A single artist string; split like a tag ("A feat. B"). */
   artistName?: string;
+  /** Ordered track credits; replaces whatever the tags say. */
+  artists?: CreditInput[];
   albumTitle?: string;
   albumArtistName?: string;
+  /** Ordered album credits for a new album; replaces the album artist tags. */
+  albumArtists?: CreditInput[];
   /** Put the track straight into this album (skips album lookup). */
   albumId?: string;
   trackNumber?: number;
@@ -306,9 +366,14 @@ export interface ImportTrackOptions {
   /** Cover to use when the album has none (falls back to embedded art). */
   cover?: { data: Buffer; mime: string } | null;
   /**
+   * "Song (feat. X)": X is always credited; with this on, the title is also
+   * saved as "Song". Off by default (the title is kept as tagged).
+   */
+  stripTitleFeaturing?: boolean;
+  /**
    * Artist Studio uploads: the track and its album belong to this artist
-   * whatever the tags say, the album must be theirs, and featured artists are
-   * only linked if they already exist (never created).
+   * whatever the tags say, the album must be theirs, and other credited
+   * artists are only linked if they already exist (never created).
    */
   lockArtistId?: string;
   /**
@@ -324,7 +389,11 @@ export type ImportTrackResult =
       trackId: string;
       title: string;
       artist: { id: string; name: string };
+      /** Every credited artist, in order, as resolved from tags/overrides. */
+      credits: ResolvedCredit[];
+      artistDisplay: string;
       album: { id: string; title: string; coverImageUrl: string | null } | null;
+      albumCredits?: ResolvedCredit[];
       trackNumber: number | null;
       duration: number;
       format: string;
@@ -334,7 +403,50 @@ export type ImportTrackResult =
       trackId: string;
       title: string;
       artist: { id: string; name: string };
+      credits: ResolvedCredit[];
     };
+
+/**
+ * Turn names/ids into artists. New names are created unless `create` is off
+ * (Artist Studio), in which case unknown names are dropped.
+ */
+export async function resolveCreditInputs(
+  inputs: CreditInput[],
+  opts: { create: boolean },
+): Promise<ResolvedCredit[]> {
+  return withJoinPhrases(await resolveCreditRefs(inputs, opts));
+}
+
+/** Like resolveCreditInputs, but join phrases that weren't given stay unset. */
+export async function resolveCreditRefs(
+  inputs: CreditInput[],
+  opts: { create: boolean },
+): Promise<(Omit<ResolvedCredit, "joinPhrase"> & { joinPhrase?: string | null })[]> {
+  const out: (Omit<ResolvedCredit, "joinPhrase"> & { joinPhrase?: string | null })[] = [];
+  for (const c of inputs) {
+    let artist: { id: string; name: string } | null = null;
+    if (c.artistId) {
+      artist = await prisma.artist.findUnique({
+        where: { id: c.artistId },
+        select: { id: true, name: true },
+      });
+      if (!artist) throw new Error(`Artist ${c.artistId} not found`);
+    } else if (c.name?.trim()) {
+      artist = opts.create
+        ? (await findOrCreateArtist(c.name)).artist
+        : await resolveArtist(c.name);
+      if (opts.create) forgetKnownArtistNames();
+    }
+    if (!artist) continue;
+    const role = c.role || "primary";
+    if (out.some((o) => o.artistId === artist.id && o.role === role)) continue;
+    out.push({ artistId: artist.id, name: artist.name, role, joinPhrase: c.joinPhrase });
+  }
+  return out;
+}
+
+const fromSplit = (list: SplitCredit[]): CreditInput[] =>
+  list.map((c) => ({ name: c.name, role: c.role, joinPhrase: c.joinPhrase }));
 
 export async function importTrack(
   opts: ImportTrackOptions,
@@ -352,12 +464,10 @@ export async function importTrack(
     mime,
   );
 
-  const title = opts.title?.trim() || metadata.title;
-  const artistName = opts.artistName?.trim() || metadata.artist;
-  const albumArtistName =
-    opts.albumArtistName?.trim() ||
-    (opts.artistName?.trim() ? opts.artistName.trim() : metadata.albumArtist) ||
-    artistName;
+  const known = await knownArtistNames();
+  const isKnown = (n: string) => known.has(n.toLowerCase());
+
+  const taggedTitle = opts.title?.trim() || metadata.title;
   const albumTitle = opts.albumTitle?.trim() || metadata.album;
   const year = opts.year ?? metadata.year;
   const genre = opts.genre?.trim() || metadata.genre;
@@ -371,12 +481,59 @@ export async function importTrack(
       ? (metadata.discNumber as number) * 100 + baseTrackNo
       : baseTrackNo;
 
-  const artist = opts.lockArtistId
-    ? await prisma.artist.findUniqueOrThrow({ where: { id: opts.lockArtistId } })
-    : (await findOrCreateArtist(artistName)).artist;
+  // ---- Track credits: explicit list > artist string > tags (+ title feat.)
+  const trackInputs: CreditInput[] = opts.artists?.length
+    ? opts.artists
+    : opts.artistName?.trim()
+      ? fromSplit(
+          creditsFromTags(
+            { artist: opts.artistName, title: taggedTitle },
+            { isKnown },
+          ),
+        )
+      : fromSplit(
+          creditsFromTags(
+            {
+              artists: metadata.artistTags,
+              artist: metadata.artistString,
+              title: taggedTitle,
+            },
+            { isKnown },
+          ),
+        );
+  if (trackInputs.length === 0) trackInputs.push({ name: "Unknown Artist" });
+
+  let credits: ResolvedCredit[];
+  if (opts.lockArtistId) {
+    const lock = await prisma.artist.findUniqueOrThrow({
+      where: { id: opts.lockArtistId },
+      select: { id: true, name: true },
+    });
+    const others = (
+      await resolveCreditInputs(
+        trackInputs.filter(
+          (c) => c.artistId !== lock.id && c.name?.toLowerCase() !== lock.name.toLowerCase(),
+        ),
+        { create: false },
+      )
+    ).filter((c) => c.artistId !== lock.id);
+    credits = await resolveCreditInputs(
+      [{ artistId: lock.id, role: "primary" }, ...others.map((o) => ({ ...o, joinPhrase: undefined }))],
+      { create: false },
+    );
+  } else {
+    credits = await resolveCreditInputs(trackInputs, { create: true });
+  }
+  if (credits.length === 0) throw new Error("No artist could be resolved for this track");
+  const lead = credits.find((c) => c.role === "primary") ?? credits[0];
+
+  const title =
+    opts.stripTitleFeaturing && !opts.title
+      ? splitTitleFeaturing(taggedTitle, { isKnown }).title
+      : taggedTitle;
 
   const duplicate = await prisma.track.findFirst({
-    where: { title, artistId: artist.id },
+    where: { title, artistId: lead.artistId },
     select: { id: true },
   });
   if (duplicate) {
@@ -384,24 +541,18 @@ export async function importTrack(
       status: "duplicate",
       trackId: duplicate.id,
       title,
-      artist: { id: artist.id, name: artist.name },
+      artist: { id: lead.artistId, name: lead.name },
+      credits,
     };
   }
 
-  const featured = [];
-  for (const name of metadata.featuredArtists) {
-    if (name.toLowerCase() === artist.name.toLowerCase()) continue;
-    const feat = opts.lockArtistId
-      ? await resolveArtist(name)
-      : (await findOrCreateArtist(name)).artist;
-    if (feat && feat.id !== artist.id) featured.push(feat);
-  }
-
+  // ---- Album
   let album: {
     id: string;
     title: string;
     coverImageUrl: string | null;
   } | null = null;
+  let albumCredits: ResolvedCredit[] | undefined;
   if (opts.albumId) {
     album = await prisma.album.findFirst({
       where: {
@@ -412,29 +563,45 @@ export async function importTrack(
     });
     if (!album) throw new Error(`Album ${opts.albumId} not found`);
   } else if (albumTitle) {
-    const albumArtist =
-      opts.lockArtistId ||
-      albumArtistName.toLowerCase() === artist.name.toLowerCase()
-        ? artist
-        : (await findOrCreateArtist(albumArtistName)).artist;
-    album = (
-      await findOrCreateAlbum({
-        title: albumTitle,
-        artistId: albumArtist.id,
-        year,
-        genre,
-        isPublic,
-        albumType: opts.albumType,
-      })
-    ).album;
-  }
-  if (album && featured.length > 0) {
-    await prisma.album.update({
-      where: { id: album.id },
-      data: {
-        featuredArtists: { connect: featured.map((f) => ({ id: f.id })) },
-      },
+    if (opts.lockArtistId) {
+      albumCredits = credits.filter((c) => c.artistId === opts.lockArtistId).slice(0, 1);
+    } else {
+      const albumInputs: CreditInput[] = opts.albumArtists?.length
+        ? opts.albumArtists
+        : opts.albumArtistName?.trim()
+          ? fromSplit(splitArtistString(opts.albumArtistName, { isKnown }))
+          : metadata.albumArtistTags.length > 0
+            ? fromSplit(
+                creditsFromTags(
+                  {
+                    artists: metadata.albumArtistTags,
+                    artist: metadata.albumArtistTags[0],
+                  },
+                  { isKnown, titleFeaturing: false },
+                ),
+              )
+            : metadata.compilation
+              ? [{ name: "Various Artists" }]
+              : // No album artist tag: the track's primary artists.
+                credits
+                  .filter((c) => c.role === "primary")
+                  .map((c) => ({ artistId: c.artistId, role: "primary" }));
+      albumCredits = await resolveCreditInputs(albumInputs, { create: true });
+    }
+    const albumLead =
+      albumCredits.find((c) => c.role === "primary") ?? albumCredits[0] ?? lead;
+    const found = await findOrCreateAlbum({
+      title: albumTitle,
+      artistId: albumLead.artistId,
+      year,
+      genre,
+      isPublic,
+      albumType: opts.albumType,
     });
+    album = found.album;
+    if (found.created && albumCredits.length > 0) {
+      await setAlbumCredits(prisma, found.album.id, albumCredits);
+    }
   }
   if (album) {
     try {
@@ -457,19 +624,16 @@ export async function importTrack(
       year: year ? Number.parseInt(String(year), 10) || null : null,
       genre: genre || null,
       isPublic,
-      artistId: artist.id,
+      artistId: lead.artistId,
       albumId: album?.id ?? null,
       renditionStatus: "pending",
-      featuredArtists:
-        featured.length > 0
-          ? { connect: featured.map((f) => ({ id: f.id })) }
-          : undefined,
     },
   });
 
   try {
+    await setTrackCredits(prisma, track.id, credits);
     const key = generateAudioFileKey(
-      artist.id,
+      lead.artistId,
       track.id,
       fileExtension(opts.filename) || "flac",
     );
@@ -490,8 +654,11 @@ export async function importTrack(
     status: "created",
     trackId: track.id,
     title,
-    artist: { id: artist.id, name: artist.name },
+    artist: { id: lead.artistId, name: lead.name },
+    credits,
+    artistDisplay: creditDisplay(credits),
     album,
+    albumCredits,
     trackNumber,
     duration: metadata.duration,
     format: metadata.format,

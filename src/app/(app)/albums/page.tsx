@@ -143,6 +143,7 @@ export default function AlbumsPage() {
                   href={`/albums/${album.id}`}
                   title={album.title}
                   subtitle={album.artist.name}
+                  artists={album}
                   subtitleHref={`/artists/${album.artist.id}`}
                   imageUrl={album.coverImageUrl}
                   badge={

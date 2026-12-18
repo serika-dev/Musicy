@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { CREDITS_SELECT } from "@/lib/credits"
 import { getAuthSession } from "@/lib/mobile-auth";
 
 export async function GET(request: NextRequest) {
@@ -32,6 +33,7 @@ export async function GET(request: NextRequest) {
             genre: true,
             playCount: true,
             createdAt: true,
+            credits: CREDITS_SELECT,
             artist: {
               select: {
                 id: true,

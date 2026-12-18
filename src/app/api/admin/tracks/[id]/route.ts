@@ -3,6 +3,14 @@ import { getServerSession } from 'next-auth/next'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { setTrackTags } from '@/lib/genres'
+import {
+  ConflictError,
+  CreditError,
+  claimVersion,
+  creditsFromAdminBody,
+  getTrackCredits,
+  setTrackCredits,
+} from '@/lib/credits'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -29,14 +37,21 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
   const { id } = await params
   const track = await prisma.track.findUnique({
     where: { id },
-    select: { id: true, title: true, renditionStatus: true },
+    select: { id: true, title: true, renditionStatus: true, updatedAt: true },
   })
 
   if (!track) {
     return NextResponse.json({ message: 'Track not found' }, { status: 404 })
   }
 
-  return NextResponse.json(track)
+  // The edit form loads credits and the version it edits from here.
+  const credits = (await getTrackCredits(prisma, id)).map((c) => ({
+    artistId: c.artist.id,
+    name: c.artist.name,
+    role: c.role,
+    joinPhrase: c.joinPhrase,
+  }))
+  return NextResponse.json({ ...track, credits })
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteContext) {
@@ -58,14 +73,20 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     }
 
     const { id } = await params
-    const { isPublic, title, genre, year, trackNumber, artistId, albumId, coverImageUrl } = await request.json()
+    const body = await request.json()
+    const { isPublic, title, genre, year, trackNumber, albumId, coverImageUrl, expectedUpdatedAt } = body
 
-    // If changing artist, check unique constraint [title, artistId]
-    if (artistId) {
+    // Credits: `artists` (ordered) replaces them; a legacy `artistId` sets the lead.
+    const credits = await creditsFromAdminBody(await getTrackCredits(prisma, id), body)
+    const lead = credits ? (credits.find((c) => (c.role ?? 'primary') === 'primary') ?? credits[0]) : null
+
+    // Check the unique constraint [title, artistId] against the (new) lead.
+    if (lead || title) {
+      const current = await prisma.track.findUnique({ where: { id }, select: { artistId: true, title: true } })
       const existing = await prisma.track.findFirst({
         where: {
-          title: { equals: title || '', mode: 'insensitive' },
-          artistId,
+          title: { equals: title || current?.title || '', mode: 'insensitive' },
+          artistId: lead?.artistId ?? current?.artistId,
           id: { not: id },
         },
       })
@@ -79,7 +100,6 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
       ...(title !== undefined && { title: title?.trim() || undefined }),
       ...(year !== undefined && { year: year ? parseInt(String(year)) : null }),
       ...(trackNumber !== undefined && { trackNumber: trackNumber ? parseInt(String(trackNumber)) : null }),
-      ...(artistId !== undefined && { artistId: artistId || undefined }),
       ...(coverImageUrl !== undefined && { coverImageUrl: coverImageUrl || null }),
     }
 
@@ -89,11 +109,15 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     }
 
     const updatedTrack = await prisma.$transaction(async (tx) => {
+      // A save based on an older version (a stale form after an MCP edit)
+      // is rejected instead of overwriting the newer data.
+      await claimVersion(tx, 'track', id, expectedUpdatedAt)
       // Tags first so the returned row already carries the new primary genre.
       if (genre !== undefined) await setTrackTags(tx, id, genre)
-      return tx.track.update({
+      await tx.track.update({ where: { id }, data: updateData })
+      if (credits) await setTrackCredits(tx, id, credits)
+      return tx.track.findUniqueOrThrow({
         where: { id },
-        data: updateData,
         select: {
           id: true,
           title: true,
@@ -102,14 +126,22 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
           year: true,
           trackNumber: true,
           artistId: true,
+          artistDisplay: true,
           albumId: true,
           coverImageUrl: true,
+          updatedAt: true,
         },
       })
     })
 
     return NextResponse.json(updatedTrack)
   } catch (error) {
+    if (error instanceof ConflictError) {
+      return NextResponse.json({ message: error.message, current: error.current }, { status: 409 })
+    }
+    if (error instanceof CreditError) {
+      return NextResponse.json({ message: error.message }, { status: error.status })
+    }
     console.error('Error updating track:', error)
     return NextResponse.json({ message: 'Internal server error' }, { status: 500 })
   }

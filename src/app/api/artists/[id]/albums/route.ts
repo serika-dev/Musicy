@@ -23,7 +23,14 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
     const [albums, total] = await Promise.all([
       prisma.album.findMany({
-        where: { artistId: id, isPublic: true },
+        // Albums crediting the artist as a primary (collab albums included).
+        where: {
+          isPublic: true,
+          OR: [
+            { artistId: id },
+            { credits: { some: { artistId: id, role: 'primary' } } },
+          ],
+        },
         select: {
           id: true,
           title: true,
@@ -40,7 +47,15 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
         take: limit,
         skip: offset,
       }),
-      prisma.album.count({ where: { artistId: id, isPublic: true } }),
+      prisma.album.count({
+        where: {
+          isPublic: true,
+          OR: [
+            { artistId: id },
+            { credits: { some: { artistId: id, role: 'primary' } } },
+          ],
+        },
+      }),
     ])
 
     return NextResponse.json({

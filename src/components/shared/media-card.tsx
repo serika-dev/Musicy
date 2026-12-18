@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Music2, Play } from "lucide-react"
 import type * as React from "react"
 
+import { ArtistCredits, type CreditSource } from "@/components/shared/artist-credits"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -14,6 +15,11 @@ interface MediaCardProps {
   subtitle?: string
   /** If provided, the subtitle becomes a link to this URL. */
   subtitleHref?: string
+  /**
+   * Credited artists: shown in place of `subtitle`, each its own link
+   * ("A, B & C"). Pass the album/track (credits, artist, featuredArtists).
+   */
+  artists?: CreditSource | null
   imageUrl?: string | null
   /** Render artwork as a circle (for artists). */
   rounded?: boolean
@@ -32,6 +38,7 @@ export function MediaCard({
   title,
   subtitle,
   subtitleHref,
+  artists,
   imageUrl,
   rounded = false,
   badge,
@@ -97,15 +104,17 @@ export function MediaCard({
           <h3 className="truncate text-sm font-medium leading-snug">
             {title}
           </h3>
-          {(subtitle || badge) && (
+          {(subtitle || badge || artists) && (
             <p className="mt-0.5 line-clamp-1 text-[0.8125rem] text-muted-foreground">
               {badge && (
                 <span>
                   {badge}
-                  {subtitle && " · "}
+                  {(subtitle || artists) && " · "}
                 </span>
               )}
-              {subtitle &&
+              {artists ? (
+                <ArtistCredits source={artists} nested />
+              ) : subtitle &&
                 (subtitleHref ? (
                   <span
                     role="link"

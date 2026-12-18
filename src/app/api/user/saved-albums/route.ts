@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { CREDITS_SELECT } from "@/lib/credits"
 import { getAuthSession } from "@/lib/mobile-auth";
 
 // GET /api/user/saved-albums?limit=&offset= — albums in Your Library, newest first
@@ -28,6 +29,7 @@ export async function GET(request: NextRequest) {
             coverImageUrl: true,
             albumType: true,
             releaseDate: true,
+            credits: CREDITS_SELECT,
             artist: { select: { id: true, name: true, verified: true } },
             _count: { select: { tracks: { where: { isPublic: true } } } },
           },

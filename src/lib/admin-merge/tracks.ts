@@ -2,6 +2,7 @@
 // check the caller is an admin first.
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { mergeCreditsInto } from '@/lib/credits'
 import { setTrackTags } from '@/lib/genres'
 
 // POST: Merge duplicate tracks into one
@@ -57,6 +58,10 @@ export async function mergeTracks(body: any): Promise<NextResponse> {
     }
 
     // Merge featured artists (skip any already connected to target)
+    // Credits first (before the source row goes), then the legacy list.
+    await mergeCreditsInto(prisma, 'track', targetTrackId, sourceTrackId).catch((e) =>
+      console.error('[merge] track credits:', e),
+    )
     const [sourceFeatured, targetFeatured] = await Promise.all([
       prisma.track.findUnique({
         where: { id: sourceTrackId },

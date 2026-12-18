@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { CREDITS_SELECT } from "@/lib/credits"
 
 export async function GET(request: NextRequest) {
   try {
@@ -43,6 +44,7 @@ export async function GET(request: NextRequest) {
           }
         },
         {
+          credits: CREDITS_SELECT,
           artist: {
             name: {
               contains: search,
@@ -73,6 +75,7 @@ export async function GET(request: NextRequest) {
           isPublic: true,
           createdAt: true,
           updatedAt: true,
+          credits: CREDITS_SELECT,
           artist: {
             select: {
               id: true,

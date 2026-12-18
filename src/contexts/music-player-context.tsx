@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 import { AutoplayWarning } from "@/components/autoplay-warning";
 import { WebScrobblerMetadata } from "@/components/web-scrobbler-metadata";
+import { type AdBreakState, useAdBreaks } from "@/hooks/useAdBreaks";
 import { type RemoteDevice, useDeviceSync } from "@/hooks/useDeviceSync";
 import { useMediaSession } from "@/hooks/useMediaSession";
 import { useNativePlayback } from "@/hooks/useNativePlayback";
@@ -91,6 +92,11 @@ interface MusicPlayerContextType {
   shouldPlayAudio: boolean;
   /** Whether the live sync stream to the server is currently open. */
   syncConnected: boolean;
+
+  /** A free-tier audio ad playing between songs (Serika Ads), or null. */
+  adBreak: AdBreakState | null;
+  /** Open the playing ad's link (counts the click). */
+  openAd: () => void;
 
   // Autoplay protection
   isAutoplayBlocked: boolean;
@@ -224,6 +230,18 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
   // User settings (apply default volume once on hydration)
   const { settings } = useSettings();
+
+  // Free-tier ad breaks: checked just before each new song loads.
+  const pauseForAd = useCallback(() => audioRef.current?.pause(), []);
+  const { adBreak, gate: adGate, openAd } = useAdBreaks({
+    signedIn: !!session?.user,
+    isPlaying,
+    volume,
+    isMuted,
+    onAdStart: pauseForAd,
+  });
+  const adGateRef = useRef(adGate);
+  adGateRef.current = adGate;
   const appliedDefaultVolumeRef = useRef<boolean>(false);
   useEffect(() => {
     if (appliedDefaultVolumeRef.current) return;
@@ -508,6 +526,11 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
         audio.load();
         return;
       }
+
+      // Free tier: an ad break may be due before this song (it plays on its
+      // own element; this waits until it's over, or returns straight away).
+      await adGateRef.current(currentTrack);
+      if (cancelled) return;
 
       // Check for native/offline versions before falling back to the network.
       const nativeAudioSrc = await getNativeTrackFileSrc(currentTrack.id);
@@ -1644,6 +1667,8 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     isAutoplayBlocked,
     remoteBlockedDevices,
     clearAutoplayBlock,
+    adBreak,
+    openAd,
   };
 
   return (

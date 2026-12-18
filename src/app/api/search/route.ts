@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
+import { CREDITS_SELECT } from "@/lib/credits"
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -22,12 +23,15 @@ export async function GET(req: NextRequest) {
         { artist: { name: { contains: query, mode: "insensitive" as const } } },
         { album: { title: { contains: query, mode: "insensitive" as const } } },
         { featuredArtists: { some: { name: { contains: query, mode: "insensitive" as const } } } },
+        // Any credited artist (collabs), by name or alias.
+        { credits: { some: { artist: { name: { contains: query, mode: "insensitive" as const } } } } },
+        { credits: { some: { artist: { altNames: { has: query } } } } },
       ]
     }
     results.tracks = {
       items: (await prisma.track.findMany({
         where: trackWhere,
-        include: { artist: true, album: true },
+        include: { artist: true, album: true, credits: CREDITS_SELECT },
         take: limit,
         skip: offset,
       })).map(track => ({ ...track, fileSize: track.fileSize.toString() })),
@@ -65,13 +69,14 @@ export async function GET(req: NextRequest) {
       OR: [
         { title: { contains: query, mode: "insensitive" as const } },
         { artist: { name: { contains: query, mode: "insensitive" as const } } },
+        { credits: { some: { artist: { name: { contains: query, mode: "insensitive" as const } } } } },
         { genre: { contains: query, mode: "insensitive" as const } },
       ]
     }
     results.albums = {
       items: await prisma.album.findMany({
         where: albumWhere,
-        include: { artist: true },
+        include: { artist: true, credits: CREDITS_SELECT },
         take: limit,
         skip: offset,
       }),

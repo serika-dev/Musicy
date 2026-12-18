@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import { getServerSession } from 'next-auth/next'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { rebuildCreditsFromLegacy } from '@/lib/credits'
 import { uploadFileToR2, uploadFileToR2Direct, uploadLargeFileToR2, generateAudioFileKey } from '@/lib/r2-client'
 import { ensureRenditions } from '@/lib/rendition-service'
 import { setAlbumTags, setTrackTags } from '@/lib/genres'
@@ -379,6 +380,9 @@ export async function POST(request: NextRequest) {
         }
       }
     })
+    // This older uploader writes artist + featuredArtists; give it credits.
+    await rebuildCreditsFromLegacy(prisma, 'track', [track.id])
+    if (track.albumId) await rebuildCreditsFromLegacy(prisma, 'album', [track.albumId])
 
     // Now upload audio file using the actual track ID
     await setTrackTags(prisma, track.id, finalData.genre)

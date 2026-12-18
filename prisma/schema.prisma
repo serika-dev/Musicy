@@ -143,6 +143,8 @@ model Artist {
   // Relations
   tracks      Track[]
   albums      Album[]
+  trackCredits TrackCredit[] @relation("TrackCredits")
+  albumCredits AlbumCredit[] @relation("AlbumCredits")
   followers   ArtistFollow[]
   featuredInTracks Track[] @relation("TrackFeatures")
   featuredInAlbums Album[] @relation("AlbumFeatures")
@@ -153,6 +155,41 @@ model Artist {
 
   @@index([ownerId])
   @@map("artists")
+}
+
+/// One credited artist on a track, in display order. role is "primary",
+/// "featured", "remixer", ... (src/lib/artist-credits.ts); joinPhrase is the
+/// text after this artist (", ", " & ", " feat. ", "").
+model TrackCredit {
+  id         String @id @default(cuid())
+  trackId    String
+  track      Track  @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  artistId   String
+  artist     Artist @relation("TrackCredits", fields: [artistId], references: [id], onDelete: Cascade)
+  position   Int
+  role       String @default("primary")
+  joinPhrase String @default("")
+
+  @@unique([trackId, position])
+  @@unique([trackId, artistId, role])
+  @@index([artistId, role])
+  @@map("track_credits")
+}
+
+model AlbumCredit {
+  id         String @id @default(cuid())
+  albumId    String
+  album      Album  @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  artistId   String
+  artist     Artist @relation("AlbumCredits", fields: [artistId], references: [id], onDelete: Cascade)
+  position   Int
+  role       String @default("primary")
+  joinPhrase String @default("")
+
+  @@unique([albumId, position])
+  @@unique([albumId, artistId, role])
+  @@index([artistId, role])
+  @@map("album_credits")
 }
 
 /// A listener asking to run an artist on Musicy: a new artist, or a claim on
@@ -215,6 +252,8 @@ model Album {
   artistId     String
   artist       Artist      @relation(fields: [artistId], references: [id], onDelete: Cascade)
   featuredArtists Artist[] @relation("AlbumFeatures")
+  credits      AlbumCredit[]
+  artistDisplay String?
   tracks       Track[]
   tags         AlbumTag[]
   savedBy      SavedAlbum[]
@@ -259,9 +298,15 @@ model Track {
   romanizedLanguage String?  // "ja" | "ko" | "hi"
 
   // Relations
+  // artistId is the lead (first primary) credit and featuredArtists every
+  // other credited artist; both are kept in sync from `credits`, which is
+  // the source of truth (src/lib/credits.ts).
   artistId      String
   artist        Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
   featuredArtists Artist[] @relation("TrackFeatures")
+  credits       TrackCredit[]
+  /// "A, B & C" / "A feat. B", rendered from credits on every write.
+  artistDisplay String?
   albumId       String?
   album         Album?   @relation(fields: [albumId], references: [id])
 

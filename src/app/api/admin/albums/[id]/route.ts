@@ -3,9 +3,48 @@ import { getServerSession } from 'next-auth/next'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { setAlbumTags } from '@/lib/genres'
+import {
+  ConflictError,
+  CreditError,
+  claimVersion,
+  creditsFromAdminBody,
+  getAlbumCredits,
+  setAlbumCredits,
+} from '@/lib/credits'
 
 interface RouteContext {
   params: Promise<{ id: string }>
+}
+
+async function requireAdmin() {
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.id) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  const adminUser = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { role: true },
+  })
+  if (adminUser?.role !== 'ADMIN')
+    return NextResponse.json({ message: 'Forbidden - Admin access required' }, { status: 403 })
+  return null
+}
+
+// The edit form loads the album's credits and the version it edits from here.
+export async function GET(_request: NextRequest, { params }: RouteContext) {
+  const denied = await requireAdmin()
+  if (denied) return denied
+  const { id } = await params
+  const album = await prisma.album.findUnique({
+    where: { id },
+    select: { id: true, title: true, updatedAt: true },
+  })
+  if (!album) return NextResponse.json({ message: 'Album not found' }, { status: 404 })
+  const credits = (await getAlbumCredits(prisma, id)).map((c) => ({
+    artistId: c.artist.id,
+    name: c.artist.name,
+    role: c.role,
+    joinPhrase: c.joinPhrase,
+  }))
+  return NextResponse.json({ ...album, credits })
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteContext) {
@@ -26,14 +65,20 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     }
 
     const { id } = await params
-    const { title, description, coverImageUrl, genre, isPublic, albumType, releaseDate, artistId } = await request.json()
+    const body = await request.json()
+    const { title, description, coverImageUrl, genre, isPublic, albumType, releaseDate, expectedUpdatedAt } = body
 
-    // If changing artist, check unique constraint [title, artistId]
-    if (artistId) {
+    // Credits: `artists` (ordered) replaces them; a legacy `artistId` sets the lead.
+    const credits = await creditsFromAdminBody(await getAlbumCredits(prisma, id), body)
+    const lead = credits ? (credits.find((c) => (c.role ?? 'primary') === 'primary') ?? credits[0]) : null
+
+    // Check the unique constraint [title, artistId] against the (new) lead.
+    if (lead || title) {
+      const current = await prisma.album.findUnique({ where: { id }, select: { artistId: true, title: true } })
       const existing = await prisma.album.findFirst({
         where: {
-          title: { equals: title || '', mode: 'insensitive' },
-          artistId,
+          title: { equals: title || current?.title || '', mode: 'insensitive' },
+          artistId: lead?.artistId ?? current?.artistId,
           id: { not: id },
         },
       })
@@ -48,7 +93,6 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
       ...(coverImageUrl !== undefined && { coverImageUrl: coverImageUrl || null }),
       ...(typeof isPublic === 'boolean' && { isPublic }),
       ...(albumType && { albumType }),
-      ...(artistId !== undefined && { artistId: artistId || undefined }),
     }
 
     // Handle releaseDate - allow null to unset
@@ -57,16 +101,23 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     }
 
     const updatedAlbum = await prisma.$transaction(async (tx) => {
+      // Reject a save based on an older version instead of overwriting.
+      await claimVersion(tx, 'album', id, expectedUpdatedAt)
       // Tags first so the returned row already carries the new primary genre.
       if (genre !== undefined) await setAlbumTags(tx, id, genre)
-      return tx.album.update({
-        where: { id },
-        data: updateData,
-      })
+      await tx.album.update({ where: { id }, data: updateData })
+      if (credits) await setAlbumCredits(tx, id, credits)
+      return tx.album.findUniqueOrThrow({ where: { id } })
     })
 
     return NextResponse.json(updatedAlbum)
   } catch (error) {
+    if (error instanceof ConflictError) {
+      return NextResponse.json({ message: error.message, current: error.current }, { status: 409 })
+    }
+    if (error instanceof CreditError) {
+      return NextResponse.json({ message: error.message }, { status: error.status })
+    }
     console.error('Error updating album:', error)
     return NextResponse.json({ message: 'Internal server error' }, { status: 500 })
   }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth/next'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { dropArtistFromCredits } from '@/lib/credits'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -119,6 +120,9 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ message: 'Artist not found' }, { status: 404 })
     }
 
+    // Take it out of other artists' credit lists first, so their names and
+    // order stay right; cascade handles its own tracks and albums.
+    await dropArtistFromCredits(prisma, id)
     // Delete artist (cascade will handle related tracks, albums, etc.)
     await prisma.artist.delete({
       where: { id },

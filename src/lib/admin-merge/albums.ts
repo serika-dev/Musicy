@@ -2,6 +2,7 @@
 // check the caller is an admin first.
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { mergeCreditsInto } from '@/lib/credits'
 
 // POST: Merge duplicate albums (same title) into one
 // Body: { albumTitle: string } or { sourceAlbumId: string, targetAlbumId: string }
@@ -72,7 +73,10 @@ export async function mergeAlbums(body: any): Promise<NextResponse> {
         targetAlbum.coverImageUrl = source.coverImageUrl
       }
 
-      // Merge featured artists
+      // Merge credits, then the legacy featured list.
+      await mergeCreditsInto(prisma, 'album', targetAlbum.id, source.id).catch((e) =>
+        console.error('[merge] album credits:', e),
+      )
       const sourceFeatured = await prisma.album.findUnique({
         where: { id: source.id },
         select: { featuredArtists: { select: { id: true } } },

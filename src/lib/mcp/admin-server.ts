@@ -14,7 +14,9 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { after } from "next/server";
 import { z } from "zod";
+import { CREDITS_SELECT } from "@/lib/credits";
 import { prisma } from "@/lib/db";
+import { creditInputSchema, creditsOut } from "@/lib/mcp/credit-tools";
 import { registerLibraryTools } from "@/lib/mcp/library-tools";
 import { registerPodcastTools } from "@/lib/mcp/podcast-tools";
 import {
@@ -93,6 +95,8 @@ Finding things: search_library (quick name search), list_tracks / list_albums (f
 
 Editing: update_tracks edits any track field (title, artists, album, numbers, year, genres, visibility, artwork, lyrics) for up to 200 tracks at once — use applyToAll for bulk changes. update_album (optionally pushing genre/year/visibility to its tracks), reorder_album, create_album (also to group loose tracks), update_artist (alternate names, bio, images, collab members), rename_genre.
 
+Artists are ordered credits: every track and album lists all its artists in order, each with a role (primary, featured, remixer, ...) and a join phrase (", ", " & ", " feat. "). Collabs are several primary artists — never create a combined "A & B" artist. Set them with update_tracks/update_album \`artists\` (order is kept exactly) or addArtists/removeArtists, and pass expectedUpdatedAt from a fresh read so a newer edit isn't overwritten. find_combined_artists lists existing "A & B" artists and aliases; split_artist turns one into its individual artists (dryRun first, apply only after the owner agrees).
+
 Cleanup: merge (duplicate artists/albums/tracks; keeps plays, likes and playlist entries), replace_track_audio (better file, same track), regenerate_renditions, delete_tracks / delete_album / delete_artist (permanent; need confirm: true — check with the user first).
 
 Podcasts: search_podcast_directory finds a show's RSS feed, add_podcast imports it (episodes stream from the publisher), then list_podcasts, refresh_podcast, update_podcast (hide/show, new feed URL) and delete_podcast (permanent; confirm: true).
@@ -101,7 +105,7 @@ Images (covers, artist photos) can come from an uploaded stagingKey or an https 
 
 export function createAdminMcpServer(admin: McpAdmin): McpServer {
   const server = new McpServer(
-    { name: "musicy-admin", title: "Musicy Admin", version: "2.1.0" },
+    { name: "musicy-admin", title: "Musicy Admin", version: "2.2.0" },
     { instructions: INSTRUCTIONS },
   );
 
@@ -161,7 +165,12 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
           },
         }),
         prisma.album.findMany({
-          where: { title: { contains: q, mode: "insensitive" } },
+          where: {
+            OR: [
+              { title: { contains: q, mode: "insensitive" } },
+              { artistDisplay: { contains: q, mode: "insensitive" } },
+            ],
+          },
           take: limit,
           select: {
             id: true,
@@ -169,22 +178,50 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
             albumType: true,
             releaseDate: true,
             coverImageUrl: true,
+            artistDisplay: true,
+            credits: CREDITS_SELECT,
             artist: { select: { id: true, name: true } },
+            featuredArtists: { select: { id: true, name: true } },
             _count: { select: { tracks: true } },
           },
         }),
         prisma.track.findMany({
-          where: { title: { contains: q, mode: "insensitive" } },
+          where: {
+            OR: [
+              { title: { contains: q, mode: "insensitive" } },
+              { artistDisplay: { contains: q, mode: "insensitive" } },
+            ],
+          },
           take: limit,
           select: {
             id: true,
             title: true,
+            artistDisplay: true,
+            credits: CREDITS_SELECT,
             artist: { select: { id: true, name: true } },
+            featuredArtists: { select: { id: true, name: true } },
             album: { select: { id: true, title: true } },
           },
         }),
       ]);
-      return json({ artists, albums, tracks });
+      // Every credited artist in order, plus the display string.
+      const withCredits = <
+        T extends Parameters<typeof creditsOut>[0] & {
+          credits: unknown;
+          artistDisplay: unknown;
+          featuredArtists: unknown;
+        },
+      >(
+        r: T,
+      ) => {
+        const { credits: _c, artistDisplay: _d, featuredArtists: _f, ...rest } = r;
+        return { ...rest, ...creditsOut(r) };
+      };
+      return json({
+        artists,
+        albums: albums.map(withCredits),
+        tracks: tracks.map(withCredits),
+      });
     },
   );
 
@@ -252,7 +289,7 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
     {
       title: "Import uploaded tracks",
       description:
-        "Turn uploaded files (from create_upload_urls) into library tracks. Tags are read from each file; the album fields here override the tags for every track. Artists are matched automatically; existing tracks are skipped as duplicates. Staging files are removed once imported. Send at most ~10 tracks per call.",
+        "Turn uploaded files (from create_upload_urls) into library tracks. Tags are read from each file; the album fields here override the tags for every track. Artist tags become ordered credits: several ARTIST/ARTISTS fields, and strings split on ; / feat. ft. x & and commas (existing artist names like \"Earth, Wind & Fire\" stay whole), plus feat. in titles. `artists` per track or on the album overrides that exactly. Each result lists the resolved `credits` so you can check the split. Existing tracks are skipped as duplicates. Staging files are removed once imported. Send at most ~10 tracks per call.",
       inputSchema: {
         tracks: z
           .array(
@@ -265,7 +302,17 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
               artistName: z
                 .string()
                 .optional()
-                .describe("Override the tagged track artist"),
+                .describe(
+                  'Override the tagged track artist with one string, split like a tag ("A feat. B", "A, B & C")',
+                ),
+              artists: z
+                .array(creditInputSchema)
+                .min(1)
+                .max(50)
+                .optional()
+                .describe(
+                  "Override the tagged artists with exact ordered credits (collabs: several primary artists)",
+                ),
               trackNumber: z.number().int().min(0).optional(),
               genre: z
                 .string()
@@ -285,7 +332,22 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
                 "Add to this existing album instead of matching by title",
               ),
             title: z.string().optional(),
-            artistName: z.string().optional().describe("Album artist"),
+            artistName: z
+              .string()
+              .optional()
+              .describe('Album artist, split like a tag ("A & B")'),
+            artists: z
+              .array(creditInputSchema)
+              .min(1)
+              .max(50)
+              .optional()
+              .describe("Exact ordered album artist credits (for a new album)"),
+            stripTitleFeaturing: z
+              .boolean()
+              .optional()
+              .describe(
+                '"Song (feat. X)": also save the title as "Song" (X is credited either way). Default false',
+              ),
             year: z.number().int().min(1900).max(2100).optional(),
             genre: z
               .string()
@@ -340,10 +402,13 @@ export function createAdminMcpServer(admin: McpAdmin): McpServer {
             filename,
             title: t.title,
             artistName: t.artistName,
+            artists: t.artists,
             trackNumber: t.trackNumber,
             albumId: album.albumId,
             albumTitle: album.title,
             albumArtistName: album.artistName,
+            albumArtists: album.artists,
+            stripTitleFeaturing: album.stripTitleFeaturing,
             year: t.year ?? album.year,
             genre: t.genre ?? album.genre,
             albumType: album.albumType,

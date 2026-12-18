@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/db"
+import { CREDITS_SELECT } from "@/lib/credits"
 import { validateApiKey } from "@/lib/api-utils"
 
 interface RouteContext {
@@ -28,16 +29,20 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ message: "Artist not found" }, { status: 404 })
     }
 
+    // Every track crediting the artist as a primary artist; with
+    // includeFeatured, every credit (and legacy featured rows).
     const where = {
       isPublic: true,
-      ...(includeFeatured
-        ? {
-            OR: [
-              { artistId: id },
-              { featuredArtists: { some: { id } } },
-            ],
-          }
-        : { artistId: id }),
+      OR: includeFeatured
+        ? [
+            { artistId: id },
+            { credits: { some: { artistId: id } } },
+            { featuredArtists: { some: { id } } },
+          ]
+        : [
+            { artistId: id },
+            { credits: { some: { artistId: id, role: 'primary' } } },
+          ],
     }
 
     const [tracks, total] = await Promise.all([
@@ -56,6 +61,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
           playCount: true,
           year: true,
           trackNumber: true,
+          credits: CREDITS_SELECT,
           artist: {
             select: { id: true, name: true, verified: true },
           },

@@ -35,7 +35,14 @@ export async function GET(request: NextRequest) {
 
   const since28 = new Date(Date.now() - 28 * DAY);
   const since56 = new Date(Date.now() - 56 * DAY);
-  const trackWhere = { track: { artistId: selectedId } };
+  // Plays and listeners count for every credited artist, not only the lead.
+  const credited = {
+    OR: [
+      { artistId: selectedId },
+      { credits: { some: { artistId: selectedId } } },
+    ],
+  };
+  const trackWhere = { track: credited };
 
   const [
     artist,
@@ -62,7 +69,7 @@ export async function GET(request: NextRequest) {
     }),
     prisma.artistFollow.count({ where: { artistId: selectedId } }),
     prisma.track.aggregate({
-      where: { artistId: selectedId },
+      where: credited,
       _sum: { playCount: true },
       _count: true,
     }),
@@ -77,7 +84,7 @@ export async function GET(request: NextRequest) {
       where: { ...trackWhere, playedAt: { gte: since28 } },
     }),
     prisma.track.findMany({
-      where: { artistId: selectedId },
+      where: credited,
       orderBy: { playCount: "desc" },
       take: 10,
       select: {

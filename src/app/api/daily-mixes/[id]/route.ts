@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { getAuthSession } from '@/lib/mobile-auth'
 import { prisma } from '@/lib/db'
+import { CREDITS_SELECT } from "@/lib/credits"
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -38,6 +39,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
             include: {
               track: {
                 include: {
+                  credits: CREDITS_SELECT,
                   artist: { select: { id: true, name: true, verified: true } },
                   album: { select: { id: true, title: true, coverImageUrl: true } }
                 }
@@ -159,6 +161,7 @@ async function generateLikedMix(userId: string) {
     include: {
       track: {
         include: {
+          credits: CREDITS_SELECT,
           artist: { select: { id: true, name: true, verified: true } },
           album: { select: { id: true, title: true, coverImageUrl: true } }
         }
@@ -193,6 +196,7 @@ async function generateDiscoveryMix() {
   const tracks = await prisma.track.findMany({
     where: { isPublic: true },
     include: {
+      credits: CREDITS_SELECT,
       artist: { select: { id: true, name: true, verified: true } },
       album: { select: { id: true, title: true, coverImageUrl: true } }
     },
@@ -225,6 +229,7 @@ async function generateNewReleasesMix() {
   const tracks = await prisma.track.findMany({
     where: { isPublic: true },
     include: {
+      credits: CREDITS_SELECT,
       artist: { select: { id: true, name: true, verified: true } },
       album: { select: { id: true, title: true, coverImageUrl: true } }
     },
@@ -254,6 +259,7 @@ async function generatePopularMix() {
   const tracks = await prisma.track.findMany({
     where: { isPublic: true },
     include: {
+      credits: CREDITS_SELECT,
       artist: { select: { id: true, name: true, verified: true } },
       album: { select: { id: true, title: true, coverImageUrl: true } }
     },

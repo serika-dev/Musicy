@@ -1,5 +1,6 @@
 "use client";
 
+import { ArtistCredits, creditsText } from "@/components/shared/artist-credits";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import { BadgeCheck, ChevronDown, ListMusic, Mic2, Music2 } from "lucide-react";
 import Image from "next/image";
@@ -125,14 +126,23 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
           {currentTrack.title}
         </Link>
         <div className="mt-0.5 flex min-w-0 items-center gap-2">
-          <Link
-            href={currentTrack.podcast ? `/podcasts/${currentTrack.podcast.id}` : `/artists/${currentTrack.artist.id}`}
-            onClick={onClose}
-            className="inline-flex min-w-0 items-center gap-1 truncate text-base text-white/70 hover:text-white hover:underline"
-          >
-            <span className="truncate">{currentTrack.artist.name}</span>
-            {currentTrack.artist.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-sky-300" />}
-          </Link>
+          {currentTrack.podcast ? (
+            <Link
+              href={`/podcasts/${currentTrack.podcast.id}`}
+              onClick={onClose}
+              className="inline-flex min-w-0 items-center gap-1 truncate text-base text-white/70 hover:text-white hover:underline"
+            >
+              <span className="truncate">{currentTrack.artist.name}</span>
+            </Link>
+          ) : (
+            // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: closes the sheet when an artist link inside is followed
+            <span className="min-w-0 truncate text-base text-white/70" onClick={onClose}>
+              <ArtistCredits source={currentTrack} linkClassName="hover:text-white hover:underline" />
+              {currentTrack.artist.verified && (currentTrack.credits?.length ?? 0) <= 1 && (
+                <BadgeCheck className="ml-1 inline h-4 w-4 shrink-0 text-sky-300" />
+              )}
+            </span>
+          )}
           <QualityBadge variant="immersive" className="shrink-0" />
         </div>
       </div>
@@ -165,7 +175,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[0.9375rem] text-white">{t.title}</span>
-              <span className="block truncate text-[0.8125rem] text-white/60">{t.artist.name}</span>
+              <span className="block truncate text-[0.8125rem] text-white/60">{creditsText(t) || t.artist.name}</span>
             </span>
           </button>
         );
@@ -181,7 +191,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
       >
         <DialogTitle asChild>
           <VisuallyHidden.Root>
-            {currentTrack.title} - {currentTrack.artist.name}
+            {currentTrack.title} - {creditsText(currentTrack) || currentTrack.artist.name}
           </VisuallyHidden.Root>
         </DialogTitle>
         <DialogDescription asChild>
@@ -204,7 +214,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-bold">{currentTrack.title}</p>
-                    <p className="truncate text-sm text-white/70">{currentTrack.artist.name}</p>
+                    <p className="truncate text-sm text-white/70">{creditsText(currentTrack) || currentTrack.artist.name}</p>
                   </div>
                   {!currentTrack.podcast && <LikeButton trackId={currentTrack.id} tone="onDark" />}
                 </div>

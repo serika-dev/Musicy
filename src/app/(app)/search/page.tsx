@@ -268,6 +268,7 @@ function SearchPageContent() {
                           href={`/albums/${album.id}`}
                           title={album.title}
                           subtitle={album.artist?.name || "Album"}
+                          artists={album.artist ? album : undefined}
                           subtitleHref={album.artist ? `/artists/${album.artist.id}` : undefined}
                           imageUrl={album.coverImageUrl}
                           badge="Album"
@@ -340,6 +341,7 @@ function SearchPageContent() {
                       href={`/albums/${album.id}`}
                       title={album.title}
                       subtitle={album.artist?.name || "Album"}
+                          artists={album.artist ? album : undefined}
                       subtitleHref={album.artist ? `/artists/${album.artist.id}` : undefined}
                       imageUrl={album.coverImageUrl}
                       badge="Album"

@@ -72,6 +72,11 @@ import { AlbumUploader } from "@/components/admin/album-uploader";
 import { McpAccess } from "@/components/admin/mcp-access";
 import { PodcastManager } from "@/components/admin/podcast-manager";
 import { ArtistApplications } from "@/components/admin/artist-applications";
+import {
+  CreditEditor,
+  type CreditRow,
+  creditRowsToPayload,
+} from "@/components/admin/credit-editor";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useAdminAlbums,
@@ -504,6 +509,14 @@ export default function AdminPage() {
     isPublic: true,
   });
   const [isUpdatingTrack, setIsUpdatingTrack] = useState(false);
+  // Ordered artist credits and the version the dialog is editing (a save
+  // against an older version gets a 409 instead of overwriting newer data).
+  const [trackCredits, setTrackCredits] = useState<CreditRow[]>([]);
+  const [trackCreditsLoaded, setTrackCreditsLoaded] = useState("");
+  const [trackVersion, setTrackVersion] = useState<string | null>(null);
+  const [albumCredits, setAlbumCredits] = useState<CreditRow[]>([]);
+  const [albumCreditsLoaded, setAlbumCreditsLoaded] = useState("");
+  const [albumVersion, setAlbumVersion] = useState<string | null>(null);
 
   // Album editing state
   const [editingAlbum, setEditingAlbum] = useState<any>(null);
@@ -1065,6 +1078,24 @@ export default function AdminPage() {
       coverImageUrl: track.coverImageUrl || "",
       isPublic: track.isPublic ?? true,
     });
+    // Fresh credits + version straight from the server, not the list row.
+    setTrackCredits(track.artist?.id ? [{ artistId: track.artist.id, role: "primary", joinPhrase: null }] : []);
+    setTrackCreditsLoaded("");
+    setTrackVersion(null);
+    fetch(`/api/admin/tracks/${track.id}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        const rows: CreditRow[] = (d.credits ?? []).map((c: any) => ({
+          artistId: c.artistId,
+          role: c.role,
+          joinPhrase: c.joinPhrase,
+        }));
+        setTrackCredits(rows);
+        setTrackCreditsLoaded(JSON.stringify(creditRowsToPayload(rows)));
+        setTrackVersion(d.updatedAt ?? null);
+      })
+      .catch(() => {});
     // Load artists and albums for dropdowns if not already loaded
     if (availableArtists.length === 0) {
       try {
@@ -1103,16 +1134,30 @@ export default function AdminPage() {
           genre: editTrackForm.genre || null,
           year: editTrackForm.year ? parseInt(editTrackForm.year) : null,
           trackNumber: editTrackForm.trackNumber ? parseInt(editTrackForm.trackNumber) : null,
-          artistId: editTrackForm.artistId || undefined,
+          // Only send credits when they were changed here.
+          // Not until the fresh credits have loaded: the list row only knows the lead.
+          ...(trackCreditsLoaded && JSON.stringify(creditRowsToPayload(trackCredits)) !== trackCreditsLoaded
+            ? { artists: creditRowsToPayload(trackCredits) }
+            : {}),
           albumId: editTrackForm.albumId || null,
           coverImageUrl: editTrackForm.coverImageUrl || null,
           isPublic: editTrackForm.isPublic,
+          expectedUpdatedAt: trackVersion ?? undefined,
         }),
       });
 
       if (response.ok) {
         toast.success(`Track "${editTrackForm.title}" updated successfully!`);
         setEditingTrack(null);
+        refetchTracks();
+      } else if (response.status === 409) {
+        const error = await response.json().catch(() => ({}));
+        toast.error(
+          error.current
+            ? "This track was changed elsewhere since you opened it. Nothing was saved: close and reopen it to edit the latest version."
+            : `Failed to update track: ${error.message}`,
+          { duration: 8000 },
+        );
         refetchTracks();
       } else {
         const error = await response.json();
@@ -1139,6 +1184,23 @@ export default function AdminPage() {
       releaseDate: album.releaseDate ? new Date(album.releaseDate).toISOString().split('T')[0] : "",
       artistId: album.artist?.id || "",
     });
+    setAlbumCredits(album.artist?.id ? [{ artistId: album.artist.id, role: "primary", joinPhrase: null }] : []);
+    setAlbumCreditsLoaded("");
+    setAlbumVersion(null);
+    fetch(`/api/admin/albums/${album.id}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        const rows: CreditRow[] = (d.credits ?? []).map((c: any) => ({
+          artistId: c.artistId,
+          role: c.role,
+          joinPhrase: c.joinPhrase,
+        }));
+        setAlbumCredits(rows);
+        setAlbumCreditsLoaded(JSON.stringify(creditRowsToPayload(rows)));
+        setAlbumVersion(d.updatedAt ?? null);
+      })
+      .catch(() => {});
     // Load artists for dropdown if not already loaded
     if (availableArtists.length === 0) {
       try {
@@ -1164,13 +1226,27 @@ export default function AdminPage() {
         body: JSON.stringify({
           ...editAlbumForm,
           releaseDate: editAlbumForm.releaseDate || null,
-          artistId: editAlbumForm.artistId || undefined,
+          artistId: undefined,
+          // Not until the fresh credits have loaded: the list row only knows the lead.
+          ...(albumCreditsLoaded && JSON.stringify(creditRowsToPayload(albumCredits)) !== albumCreditsLoaded
+            ? { artists: creditRowsToPayload(albumCredits) }
+            : {}),
+          expectedUpdatedAt: albumVersion ?? undefined,
         }),
       });
 
       if (response.ok) {
         toast.success(`Album "${editAlbumForm.title}" updated successfully!`);
         setEditingAlbum(null);
+        refetchAlbums();
+      } else if (response.status === 409) {
+        const error = await response.json().catch(() => ({}));
+        toast.error(
+          error.current
+            ? "This album was changed elsewhere since you opened it. Nothing was saved: close and reopen it to edit the latest version."
+            : `Failed to update album: ${error.message}`,
+          { duration: 8000 },
+        );
         refetchAlbums();
       } else {
         const error = await response.json();
@@ -3108,17 +3184,13 @@ export default function AdminPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-foreground/90">Artist *</Label>
-              <select
-                value={editTrackForm.artistId}
-                onChange={(e) => setEditTrackForm({ ...editTrackForm, artistId: e.target.value })}
-                className="w-full h-9 bg-background/60 border border-border rounded-md px-3 text-xs text-white font-bold"
-              >
-                <option value="">Select artist...</option>
-                {availableArtists.map((artist: any) => (
-                  <option key={artist.id} value={artist.id}>{artist.name}</option>
-                ))}
-              </select>
+              <Label className="text-xs font-bold text-foreground/90">Artists * <span className="font-normal text-muted-foreground">(in order; collabs = several primary)</span></Label>
+              <CreditEditor
+                value={trackCredits}
+                onChange={setTrackCredits}
+                artists={availableArtists}
+                disabled={isUpdatingTrack}
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -3217,17 +3289,13 @@ export default function AdminPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-foreground/90">Artist *</Label>
-              <select
-                value={editAlbumForm.artistId}
-                onChange={(e) => setEditAlbumForm({ ...editAlbumForm, artistId: e.target.value })}
-                className="w-full h-9 bg-background/60 border border-border rounded-md px-3 text-xs text-white font-bold"
-              >
-                <option value="">Select artist...</option>
-                {availableArtists.map((artist: any) => (
-                  <option key={artist.id} value={artist.id}>{artist.name}</option>
-                ))}
-              </select>
+              <Label className="text-xs font-bold text-foreground/90">Album artists * <span className="font-normal text-muted-foreground">(in order)</span></Label>
+              <CreditEditor
+                value={albumCredits}
+                onChange={setAlbumCredits}
+                artists={availableArtists}
+                disabled={isUpdatingAlbum}
+              />
             </div>
 
             <div className="space-y-1.5">

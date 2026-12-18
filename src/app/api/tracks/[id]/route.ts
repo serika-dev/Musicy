@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth/next";
 import { validateApiKey } from "@/lib/api-utils";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { CREDITS_SELECT } from "@/lib/credits"
 
 export async function GET(
   req: NextRequest,
@@ -18,7 +19,8 @@ export async function GET(
     where: { id },
     include: {
       artist: true,
-      album: { include: { featuredArtists: true } },
+      credits: CREDITS_SELECT,
+      album: { include: { featuredArtists: true, credits: CREDITS_SELECT } },
       featuredArtists: true,
       renditions: {
         select: {

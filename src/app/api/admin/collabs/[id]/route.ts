@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth/next'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { rebuildCreditsFromLegacy } from '@/lib/credits'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -216,6 +217,12 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
           )
         )
       }
+    }
+
+    if (syncFeatured && memberIds && Array.isArray(memberIds)) {
+      // Credits follow the legacy featured lists written above.
+      await rebuildCreditsFromLegacy(prisma, 'track', collab.tracks.map(t => t.id), { force: true })
+      await rebuildCreditsFromLegacy(prisma, 'album', collab.albums.map(a => a.id), { force: true })
     }
 
     // Fetch updated members from the explicit relation

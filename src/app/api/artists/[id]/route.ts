@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth/next"
 import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/db"
+import { CREDITS_SELECT } from "@/lib/credits"
 import { validateApiKey } from "@/lib/api-utils"
 import { getAuthSession } from "@/lib/mobile-auth"
 
@@ -31,125 +32,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
         verified: true,
         isCollab: true,
         createdAt: true,
-        _count: {
-          select: {
-            tracks: { where: { isPublic: true } },
-            albums: { where: { isPublic: true } },
-            followers: true,
-          },
-        },
-        tracks: {
-          where: { isPublic: true },
-          select: {
-            id: true,
-            title: true,
-            duration: true,
-            coverImageUrl: true,
-            genre: true,
-            format: true,
-            filePath: true,
-            bitRate: true,
-            sampleRate: true,
-            playCount: true,
-            artist: {
-              select: {
-                id: true,
-                name: true,
-                verified: true,
-              },
-            },
-            album: {
-              select: {
-                id: true,
-                title: true,
-                coverImageUrl: true,
-              },
-            },
-          },
-          orderBy: [
-            { playCount: 'desc' },
-            { createdAt: 'desc' },
-          ],
-          take: 5, // Top 5 tracks for profile preview
-        },
-        albums: {
-          where: { isPublic: true },
-          select: {
-            id: true,
-            title: true,
-            coverImageUrl: true,
-            releaseDate: true,
-            albumType: true,
-            _count: {
-              select: {
-                tracks: { where: { isPublic: true } },
-              },
-            },
-          },
-          orderBy: {
-            releaseDate: 'desc',
-          },
-        },
-        // Tracks where this artist is featured (e.g. collaborative tracks)
-        featuredInTracks: {
-          where: { isPublic: true },
-          select: {
-            id: true,
-            title: true,
-            duration: true,
-            coverImageUrl: true,
-            genre: true,
-            format: true,
-            filePath: true,
-            bitRate: true,
-            sampleRate: true,
-            playCount: true,
-            artist: {
-              select: {
-                id: true,
-                name: true,
-                verified: true,
-              },
-            },
-            album: {
-              select: {
-                id: true,
-                title: true,
-                coverImageUrl: true,
-              },
-            },
-          },
-          orderBy: [
-            { playCount: 'desc' },
-            { createdAt: 'desc' },
-          ],
-          take: 5, // Top 5 featured tracks for profile preview
-        },
-        // Albums where this artist is featured
-        featuredInAlbums: {
-          where: { isPublic: true },
-          select: {
-            id: true,
-            title: true,
-            coverImageUrl: true,
-            releaseDate: true,
-            albumType: true,
-            artist: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-            _count: {
-              select: {
-                tracks: { where: { isPublic: true } },
-              },
-            },
-          },
-          orderBy: {
-            releaseDate: 'desc',
-          },
-        },
+        _count: { select: { followers: true } },
       },
     })
 
@@ -159,6 +42,89 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
         { status: 404 }
       )
     }
+
+    // Tracks and albums count for every credited artist, not just the lead:
+    // a collab with four primary artists is on all four pages. Rows without
+    // stored credits yet fall back to the old artist/featured fields.
+    const TRACK_SELECT = {
+      id: true,
+      title: true,
+      duration: true,
+      coverImageUrl: true,
+      genre: true,
+      format: true,
+      filePath: true,
+      bitRate: true,
+      sampleRate: true,
+      playCount: true,
+      artistDisplay: true,
+      credits: CREDITS_SELECT,
+      artist: { select: { id: true, name: true, verified: true } },
+      featuredArtists: { select: { id: true, name: true } },
+      album: { select: { id: true, title: true, coverImageUrl: true } },
+    } as const
+    const ALBUM_SELECT = {
+      id: true,
+      title: true,
+      coverImageUrl: true,
+      releaseDate: true,
+      albumType: true,
+      artistDisplay: true,
+      credits: CREDITS_SELECT,
+      artist: { select: { id: true, name: true } },
+      _count: { select: { tracks: { where: { isPublic: true } } } },
+    } as const
+    const primaryTrack = {
+      isPublic: true,
+      OR: [
+        { artistId: id },
+        { credits: { some: { artistId: id, role: 'primary' } } },
+      ],
+    }
+    const otherTrack = {
+      isPublic: true,
+      NOT: primaryTrack.OR,
+      OR: [
+        { credits: { some: { artistId: id } } },
+        { featuredArtists: { some: { id } }, credits: { none: {} } },
+      ],
+    }
+    const primaryAlbum = {
+      isPublic: true,
+      OR: [
+        { artistId: id },
+        { credits: { some: { artistId: id, role: 'primary' } } },
+      ],
+    }
+    const order = [{ playCount: 'desc' as const }, { createdAt: 'desc' as const }]
+    const [tracks, featuredInTracks, albums, featuredInAlbums, trackCount, albumCount] =
+      await Promise.all([
+        prisma.track.findMany({ where: primaryTrack, select: TRACK_SELECT, orderBy: order, take: 5 }),
+        prisma.track.findMany({ where: otherTrack, select: TRACK_SELECT, orderBy: order, take: 5 }),
+        prisma.album.findMany({
+          where: primaryAlbum,
+          select: ALBUM_SELECT,
+          orderBy: { releaseDate: 'desc' },
+        }),
+        // "Appears on": albums by others that credit this artist, on the
+        // album or on one of its tracks.
+        prisma.album.findMany({
+          where: {
+            isPublic: true,
+            NOT: primaryAlbum.OR,
+            OR: [
+              { credits: { some: { artistId: id } } },
+              { featuredArtists: { some: { id } } },
+              { tracks: { some: { isPublic: true, credits: { some: { artistId: id } } } } },
+            ],
+          },
+          select: ALBUM_SELECT,
+          orderBy: { releaseDate: 'desc' },
+          take: 20,
+        }),
+        prisma.track.count({ where: primaryTrack }),
+        prisma.album.count({ where: primaryAlbum }),
+      ])
 
     const isCollab = artist.isCollab === true || (artist.isCollab === null && artist.name.includes(' & '))
 
@@ -256,13 +222,15 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
       }))
 
     // Limit albums to top 5 for profile preview
-    const limitedAlbums = (artist as any).albums?.slice(0, 5) || []
+    const limitedAlbums = albums.slice(0, 5)
 
     const returnedArtist = {
       ...artist,
-      tracks: maskTracks((artist as any).tracks),
+      _count: { ...artist._count, tracks: trackCount, albums: albumCount },
+      tracks: maskTracks(tracks),
       albums: limitedAlbums,
-      featuredInTracks: maskTracks((artist as any).featuredInTracks || []),
+      featuredInTracks: maskTracks(featuredInTracks),
+      featuredInAlbums,
       collaborationArtists,
       collaborations,
       isCollab,

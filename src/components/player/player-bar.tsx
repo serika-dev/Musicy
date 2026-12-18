@@ -1,5 +1,6 @@
 "use client";
 
+import { ArtistCredits, creditsText } from "@/components/shared/artist-credits";
 import { Maximize2, Music2, Pause, Play } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { useArtworkColor } from "@/hooks/useArtworkColor";
+import { AdPlayerBar } from "./ad-player-bar";
 import { DeviceSwitcher } from "./device-switcher";
 import { NowPlaying } from "./now-playing";
 import { PlayerControls } from "./player-controls";
@@ -30,11 +32,19 @@ export function PlayerBar() {
     togglePlayPause,
     currentTime,
     duration,
+    adBreak,
+    openAd,
   } = useMusicPlayer();
   const [fullscreen, setFullscreen] = useState(false);
   const { openMenu } = useContextMenu();
   const artwork = getTrackArtwork(currentTrack);
   const tint = useArtworkColor(artwork);
+
+  // A free-tier ad between songs takes over the player until it ends.
+  if (adBreak)
+    return (
+      <AdPlayerBar ad={adBreak} isPlaying={isPlaying} onToggle={togglePlayPause} onOpen={openAd} />
+    );
 
   if (!currentTrack) return null;
 
@@ -80,7 +90,7 @@ export function PlayerBar() {
                   {currentTrack.title}
                 </span>
                 <span className="mt-0.5 block truncate text-[0.75rem] leading-tight text-white/70">
-                  {currentTrack.artist.name}
+                  {creditsText(currentTrack) || currentTrack.artist.name}
                 </span>
               </span>
             </button>
@@ -144,12 +154,19 @@ export function PlayerBar() {
             >
               {currentTrack.title}
             </Link>
-            <Link
-              href={currentTrack.podcast ? `/podcasts/${currentTrack.podcast.id}` : `/artists/${currentTrack.artist.id}`}
-              className="block truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
-            >
-              {currentTrack.artist.name}
-            </Link>
+            {currentTrack.podcast ? (
+              <Link
+                href={`/podcasts/${currentTrack.podcast.id}`}
+                className="block truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                {currentTrack.artist.name}
+              </Link>
+            ) : (
+              <ArtistCredits
+                source={currentTrack}
+                className="block truncate text-xs text-muted-foreground"
+              />
+            )}
           </div>
           {!currentTrack.podcast && <LikeButton trackId={currentTrack.id} className="shrink-0" />}
         </section>

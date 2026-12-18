@@ -2,6 +2,7 @@
 // check the caller is an admin first.
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { remapArtistCredits } from '@/lib/credits'
 
 // POST: Merge duplicate artists into one
 // Body: { sourceArtistId: string, targetArtistId: string }
@@ -250,6 +251,10 @@ export async function mergeArtists(body: any): Promise<NextResponse> {
       }
     }
     await prisma.collabMember.deleteMany({ where: { memberId: sourceArtistId } })
+
+    // Credits still naming the source (its own tracks were moved above, so
+    // the lead artist is already the target) now name the target.
+    await remapArtistCredits(prisma, sourceArtistId, targetArtistId)
 
     // Finally delete the source artist
     await prisma.artist.delete({ where: { id: sourceArtistId } })

@@ -144,6 +144,7 @@ export default function Home() {
           title: album.title,
           badge: ALBUM_TYPE_LABEL[album.albumType] ?? "Album",
           subtitle: album.artist.name,
+          artists: album,
           subtitleHref: `/artists/${album.artist.id}`,
           imageUrl: album.coverImageUrl ?? undefined,
           play: (e: React.MouseEvent) => {
@@ -161,6 +162,7 @@ export default function Home() {
         title: track.title,
         badge: undefined,
         subtitle: track.artist?.name,
+        artists: track,
         subtitleHref: track.artist ? `/artists/${track.artist.id}` : undefined,
         imageUrl: track.album?.coverImageUrl || track.coverImageUrl,
         play: (e: React.MouseEvent) => {
@@ -252,6 +254,7 @@ export default function Home() {
                       badge={item.badge}
                       subtitle={item.subtitle}
                       subtitleHref={item.subtitleHref}
+                      artists={item.artists}
                       imageUrl={item.imageUrl}
                       onPlay={item.play}
                       onContextMenu={item.menu}
@@ -280,6 +283,7 @@ export default function Home() {
                     href={`/albums/${album.id}`}
                     title={album.title}
                     subtitle={album.artist.name}
+                    artists={album}
                     subtitleHref={`/artists/${album.artist.id}`}
                     imageUrl={album.coverImageUrl}
                     badge={
@@ -367,6 +371,7 @@ export default function Home() {
                     href={`/albums/${album.id}`}
                     title={album.title}
                     subtitle={album.artist.name}
+                    artists={album}
                     subtitleHref={`/artists/${album.artist.id}`}
                     imageUrl={album.coverImageUrl}
                     badge="Album"

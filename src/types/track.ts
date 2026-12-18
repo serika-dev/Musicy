@@ -1,4 +1,5 @@
 // Shared Track interface for consistent typing across the app
+import type { ArtistCredit } from "@/lib/artist-credits"
 
 export interface Track {
   id: string
@@ -21,6 +22,10 @@ export interface Track {
     name: string
     imageUrl?: string
   }[]
+  /** Every credited artist in order (collabs, features). `artist` is the lead. */
+  credits?: ArtistCredit[]
+  /** "A, B & C" / "A feat. B" */
+  artistDisplay?: string | null
   album?: {
     id: string
     title: string
