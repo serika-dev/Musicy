@@ -20,8 +20,8 @@ export async function generateMetadata({
 
   if (!album) return {};
 
-  const title = `${album.title} by ${album.artist.name} — Album on Serika Music`;
-  const description = `Stream ${album.title} by ${album.artist.name} in lossless quality on Serika Music.${
+  const title = `${album.title} by ${(album.artistDisplay || album.artist.name)} — Album on Serika Music`;
+  const description = `Stream ${album.title} by ${(album.artistDisplay || album.artist.name)} in lossless quality on Serika Music.${
     album._count.tracks ? ` ${album._count.tracks} tracks.` : ""
   } High-fidelity FLAC streaming.`;
 
@@ -30,7 +30,7 @@ export async function generateMetadata({
     title,
     description,
     imageUrl: album.coverImageUrl,
-    imageAlt: `${album.title} by ${album.artist.name}`,
+    imageAlt: `${album.title} by ${(album.artistDisplay || album.artist.name)}`,
     ogType: "music.album",
     twitterPlayer: true,
     embedType: "albums",
@@ -63,13 +63,13 @@ export default async function AlbumLayout({
           url,
           image: album.coverImageUrl,
           description: album.description || undefined,
-          byArtist: album.artist.name,
+          byArtist: (album.artistDisplay || album.artist.name),
           datePublished: album.releaseDate,
           numTracks: album._count.tracks,
         })}
       />
       <h1 className="sr-only">
-        {album.title} by {album.artist.name}
+        {album.title} by {(album.artistDisplay || album.artist.name)}
       </h1>
       {children}
     </>

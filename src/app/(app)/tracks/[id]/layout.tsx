@@ -20,8 +20,8 @@ export async function generateMetadata({
 
   if (!track) return {};
 
-  const title = `${track.title} by ${track.artist.name} — Listen on Serika Music`;
-  const description = `Listen to ${track.title} by ${track.artist.name}${
+  const title = `${track.title} by ${(track.artistDisplay || track.artist.name)} — Listen on Serika Music`;
+  const description = `Listen to ${track.title} by ${(track.artistDisplay || track.artist.name)}${
     track.album?.title ? ` from ${track.album.title}` : ""
   } on Serika Music. High-fidelity lossless streaming.`;
 
@@ -30,7 +30,7 @@ export async function generateMetadata({
     title,
     description,
     imageUrl: track.coverImageUrl || track.album?.coverImageUrl,
-    imageAlt: `${track.title} by ${track.artist.name}`,
+    imageAlt: `${track.title} by ${(track.artistDisplay || track.artist.name)}`,
     ogType: "music.song",
     twitterPlayer: true,
     embedType: "tracks",
@@ -62,13 +62,13 @@ export default async function TrackLayout({
           name: track.title,
           url,
           image: track.coverImageUrl || track.album?.coverImageUrl,
-          byArtist: track.artist.name,
+          byArtist: (track.artistDisplay || track.artist.name),
           durationSeconds: track.duration,
           inAlbum: track.album?.title,
         })}
       />
       <h1 className="sr-only">
-        {track.title} by {track.artist.name}
+        {track.title} by {(track.artistDisplay || track.artist.name)}
       </h1>
       {children}
     </>
