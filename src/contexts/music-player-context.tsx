@@ -73,6 +73,8 @@ interface MusicPlayerContextType {
 
   // Audio element ref for components that need direct access
   audioRef: React.RefObject<HTMLAudioElement | null>;
+  /** The track the audio element has loaded; lags behind `currentTrack`. */
+  loadedTrackIdRef: React.RefObject<string | null>;
 
   // Utility functions
   isCurrentTrack: (trackId: string) => boolean;
@@ -1665,6 +1667,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     setQueue,
     enqueue,
     audioRef,
+    loadedTrackIdRef,
     isCurrentTrack,
     isAutoplayBlocked,
     remoteBlockedDevices,

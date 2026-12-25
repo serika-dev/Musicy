@@ -12,7 +12,10 @@ chmod 600 "$env_file"
 
 mkdir -p "$home" "$(dirname "$unit")"
 [ -d "$home/venv" ] || "${PYTHON:-python3.12}" -m venv "$home/venv"
-"$home/venv/bin/pip" install -q -r "$here/requirements.txt"
+# /tmp is often memory, and too small to unpack PyTorch in.
+mkdir -p "$home/tmp"
+TMPDIR="$home/tmp" "$home/venv/bin/pip" install -q -r "$here/requirements.txt"
+rm -rf "$home/tmp"
 # A copy, so the service doesn't depend on where the repo lives.
 cp "$here/worker.py" "$home/worker.py"
 

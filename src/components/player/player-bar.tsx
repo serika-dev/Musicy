@@ -23,6 +23,7 @@ import { PlayerControls } from "./player-controls";
 import { QualityBadge } from "./quality-badge";
 import { getTrackArtwork } from "./player-utils";
 import { SeekBar } from "./seek-bar";
+import { SingButton } from "./sing-control";
 import { VolumeControl } from "./volume-control";
 
 export function PlayerBar() {
@@ -180,6 +181,7 @@ export function PlayerBar() {
         {/* Extras */}
         <div className="flex w-[30%] min-w-[11rem] items-center justify-end gap-1">
           <QualityBadge className="mr-1 hidden xl:flex" />
+          <SingButton />
           <DeviceSwitcher />
           <DownloadButton
             track={currentTrack}

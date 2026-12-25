@@ -55,6 +55,24 @@ function resolveRendition(
   return { url: originalFilePath, isOriginal: true };
 }
 
+async function instrumentalUrl(trackId: string, quality: Quality) {
+  const files = {
+    filePath: true,
+    renditions: { select: { quality: true, filePath: true } },
+  } as const;
+  const row = await prisma.trackInstrumental.findFirst({
+    where: {
+      trackId,
+      status: "ready",
+      track: { singDisabled: false, vocalType: { not: "instrumental" } },
+    },
+    select: { ...files, linkedTrack: { select: files } },
+  });
+  const from = row?.linkedTrack ?? row;
+  if (!from?.filePath) return null;
+  return resolveRendition(quality, from.renditions, from.filePath).url;
+}
+
 /**
  * Transcode on-the-fly from the source URL to MP3 at the given bitrate.
  * Streams ffmpeg stdout directly to the HTTP response (progressive playback).
@@ -133,6 +151,24 @@ export async function GET(
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
     }
+  }
+
+  // Sing mode: the same track without its vocals. Never falls back to the
+  // song itself; whoever asked wants no vocals.
+  if (new URL(req.url).searchParams.get("version") === "instrumental") {
+    const url = await instrumentalUrl(id, requested);
+    if (!url)
+      return NextResponse.json(
+        { error: "No instrumental for this track" },
+        { status: 404 },
+      );
+    return NextResponse.redirect(url, {
+      status: 302,
+      headers: {
+        "Cache-Control": "private, max-age=0, must-revalidate",
+        "Access-Control-Allow-Origin": "*",
+      },
+    });
   }
 
   const { url: targetUrl, isOriginal } = resolveRendition(

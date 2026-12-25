@@ -2,7 +2,7 @@
 
 import { ArtistCredits, creditsText } from "@/components/shared/artist-credits";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
-import { BadgeCheck, ChevronDown, ListMusic, Mic2, Music2 } from "lucide-react";
+import { BadgeCheck, ChevronDown, ListMusic, MessageSquareQuote, Music2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -19,6 +19,7 @@ import { PlayerControls } from "./player-controls";
 import { QualityBadge } from "./quality-badge";
 import { getTrackArtwork } from "./player-utils";
 import { SeekBar } from "./seek-bar";
+import { SingButton, SingCapsule } from "./sing-control";
 import { VolumeControl } from "./volume-control";
 
 interface NowPlayingProps {
@@ -218,7 +219,10 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
                   </div>
                   {!currentTrack.podcast && <LikeButton trackId={currentTrack.id} tone="onDark" />}
                 </div>
-                <LyricsView variant="mobile" align="left" className="min-h-0 flex-1" />
+                <div className="relative flex min-h-0 flex-1 flex-col">
+                  <LyricsView variant="mobile" align="left" className="min-h-0 flex-1 pr-14" />
+                  <SingCapsule className="absolute bottom-3 right-0" />
+                </div>
                 <div className="shrink-0 pt-3">
                   <SeekBar variant="immersive" showTimes remaining />
                   <PlayerControls variant="immersive" size="md" showToggles className="mt-3 justify-between" />
@@ -231,7 +235,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
                       aria-pressed
                       className="rounded-full bg-white/15 text-white hover:bg-white/25"
                     >
-                      <Mic2 className="h-5 w-5" />
+                      <MessageSquareQuote className="h-5 w-5" />
                     </Button>
                   </div>
                 </div>
@@ -251,6 +255,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
                     <DeviceSwitcher variant="immersive" />
                     <div className="flex items-center gap-1">
                       <DownloadButton track={currentTrack} />
+                      <SingButton variant="immersive" />
                       <Button
                         variant="ghost"
                         size="icon"
@@ -259,7 +264,7 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
                         aria-label="Show lyrics"
                         className="rounded-full text-white hover:bg-white/10 disabled:opacity-30"
                       >
-                        <Mic2 className="h-5 w-5" />
+                        <MessageSquareQuote className="h-5 w-5" />
                       </Button>
                     </div>
                   </div>
@@ -282,17 +287,18 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
                   <div className="flex items-center gap-1">
                     <DeviceSwitcher variant="immersive" />
                     <DownloadButton track={currentTrack} />
+                    {sidePanel !== "lyrics" && <SingButton variant="immersive" />}
                   </div>
                   <VolumeControl variant="immersive" />
                 </div>
               </div>
 
               {/* Side panel: lyrics or up next */}
-              <div className="flex min-h-0 flex-col">
+              <div className="relative flex min-h-0 flex-col">
                 <div className="flex shrink-0 gap-2" role="tablist" aria-label="Side panel">
                   {(
                     [
-                      { id: "lyrics", label: "Lyrics", icon: Mic2, disabled: !hasLyrics },
+                      { id: "lyrics", label: "Lyrics", icon: MessageSquareQuote, disabled: !hasLyrics },
                       { id: "queue", label: "Up next", icon: ListMusic, disabled: false },
                     ] as const
                   ).map((tab) => (
@@ -320,11 +326,12 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
                   }}
                 >
                   {sidePanel === "lyrics" ? (
-                    <LyricsView variant="desktop" align="left" className="h-full" />
+                    <LyricsView variant="desktop" align="left" className="h-full pr-16" />
                   ) : (
                     <div className="pt-3">{queueList}</div>
                   )}
                 </div>
+                {sidePanel === "lyrics" && <SingCapsule className="absolute bottom-0 right-0" />}
               </div>
             </div>
           </div>

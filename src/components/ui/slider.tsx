@@ -13,6 +13,8 @@ interface SliderProps
   rangeClassName?: string
   /** Override classes for the draggable thumb. */
   thumbClassName?: string
+  /** Id of the text that names it; the thumb is what gets announced. */
+  thumbLabelledBy?: string
 }
 
 const Slider = React.forwardRef<
@@ -20,7 +22,14 @@ const Slider = React.forwardRef<
   SliderProps
 >(
   (
-    { className, trackClassName, rangeClassName, thumbClassName, ...props },
+    {
+      className,
+      trackClassName,
+      rangeClassName,
+      thumbClassName,
+      thumbLabelledBy,
+      ...props
+    },
     ref
   ) => (
     <SliderPrimitive.Root
@@ -45,6 +54,7 @@ const Slider = React.forwardRef<
         />
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
+        aria-labelledby={thumbLabelledBy}
         className={cn(
           "block h-3 w-3 rounded-full bg-foreground opacity-0 shadow-md ring-ring/40 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-4 group-hover:opacity-100 disabled:pointer-events-none disabled:opacity-50",
           thumbClassName
