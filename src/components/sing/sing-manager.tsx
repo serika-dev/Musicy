@@ -33,6 +33,7 @@ const FILTERS = [
   ["chosen", "Chosen by hand"],
   ["matched", "Matched"],
   ["separated", "Vocals removed"],
+  ["queue", "In the queue"],
   ["none", "None yet"],
   ["instrumental", "Instrumentals"],
   ["off", "Sing off"],
@@ -48,7 +49,11 @@ function status(t: Row): { text: string; attention?: boolean } {
   const i = t.instrumental;
   if (!i) return { text: "None yet" };
   if (i.status === "failed") return { text: "Failed", attention: true };
-  if (i.status !== "ready") return { text: "Preparing" };
+  if (i.status === "pending") return { text: "Waiting" };
+  if (i.status !== "ready")
+    return {
+      text: i.source === "separated" ? "Removing vocals" : "Preparing",
+    };
   if (i.linkedTrack) return { text: i.linkedTrack.title };
   return { text: i.source === "uploaded" ? "Uploaded file" : "Vocals removed" };
 }

@@ -3,16 +3,17 @@ import { canManageArtist } from "@/lib/artist-studio";
 import { prisma } from "@/lib/db";
 import { instrumentalFailure, trackManager } from "@/lib/instrumental-access";
 import {
+  autoInstrumental,
   clearInstrumental,
   describeInstrumental,
   ensureInstrumentalRenditions,
   InstrumentalError,
   linkInstrumental,
-  matchTrack,
   resolveSuggestion,
   setVocalType,
   uploadInstrumental,
 } from "@/lib/instrumentals";
+import { PRIORITY, queueSeparation, separationEnabled } from "@/lib/separation";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,6 +42,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
  *   linkedTrackId: string        use another library track
  *   offsetMs: number             nudge the current instrumental
  *   suggestionId + accept        answer a suggested pair
+ *   removeVocals: true           queue it for vocal removal (or try again)
  */
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   try {
@@ -76,6 +78,15 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
       });
     if (typeof body.suggestionId === "string")
       await resolveSuggestion(id, body.suggestionId, body.accept === true);
+    if (body.removeVocals === true) {
+      if (!separationEnabled())
+        throw new InstrumentalError("Vocal removal isn't set up yet", 409);
+      if (!(await queueSeparation([id], PRIORITY.asked)))
+        throw new InstrumentalError(
+          "This track can't be queued: it already has an instrumental, Sing mode is off, or it's over 30 minutes long",
+          409,
+        );
+    }
     if (typeof body.linkedTrackId === "string") {
       const linked = await prisma.track.findUnique({
         where: { id: body.linkedTrackId },
@@ -136,7 +147,7 @@ export async function DELETE(request: NextRequest, { params }: Ctx) {
     const { id } = await params;
     await trackManager(request, id);
     await clearInstrumental(id);
-    await matchTrack(id);
+    await autoInstrumental(id);
     return NextResponse.json(await describeInstrumental(id));
   } catch (e) {
     return instrumentalFailure(e);

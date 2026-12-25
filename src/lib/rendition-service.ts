@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { PRIORITY } from "@/lib/separation";
 import {
   generateRenditionKey,
   uploadFileToR2,
@@ -14,6 +15,8 @@ import {
   transcode,
   writeTempFile,
 } from "@/lib/transcode";
+
+const NEW_UPLOAD_MS = 24 * 3600 * 1000;
 
 const CONTENT_TYPES: Record<string, string> = {
   FLAC: "audio/flac",
@@ -119,7 +122,13 @@ export async function buildTiers(
 export async function ensureRenditions(trackId: string): Promise<void> {
   const track = await prisma.track.findUnique({
     where: { id: trackId },
-    select: { id: true, artistId: true, filePath: true, format: true },
+    select: {
+      id: true,
+      artistId: true,
+      filePath: true,
+      format: true,
+      createdAt: true,
+    },
   });
 
   if (!track || !track.filePath || track.filePath === "temp-uploading") {
@@ -166,8 +175,13 @@ export async function ensureRenditions(trackId: string): Promise<void> {
   // Every upload ends up here, so this is where a new track meets its
   // instrumental (or its song). Imported late: instrumentals uses this module.
   try {
-    const { matchTrack } = await import("@/lib/instrumentals");
-    await matchTrack(trackId);
+    const { autoInstrumental, matchTrack } = await import(
+      "@/lib/instrumentals"
+    );
+    // Rebuilding old tracks' tiers shouldn't fill the vocal-removal queue.
+    if (Date.now() - track.createdAt.getTime() < NEW_UPLOAD_MS)
+      await autoInstrumental(trackId, PRIORITY.upload);
+    else await matchTrack(trackId);
   } catch (err) {
     console.error(`[instrumentals] matching failed for ${trackId}:`, err);
   }

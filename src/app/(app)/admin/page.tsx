@@ -71,6 +71,7 @@ import { AdminOverview } from "@/components/admin/admin-overview";
 import { AdminSettings } from "@/components/admin/admin-settings";
 import { AlbumUploader } from "@/components/admin/album-uploader";
 import { McpAccess } from "@/components/admin/mcp-access";
+import { SeparationPanel } from "@/components/sing/separation-panel";
 import { SingManager } from "@/components/sing/sing-manager";
 import { PodcastManager } from "@/components/admin/podcast-manager";
 import { ArtistApplications } from "@/components/admin/artist-applications";
@@ -2384,7 +2385,8 @@ export default function AdminPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="sing" className="mt-0">
+        <TabsContent value="sing" className="mt-0 space-y-6">
+          <SeparationPanel />
           <SingManager endpoint="/api/admin/instrumentals" />
         </TabsContent>
 

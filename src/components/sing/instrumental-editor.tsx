@@ -5,6 +5,7 @@ import {
   Check,
   Link2,
   Loader2,
+  MicOff,
   Music,
   RotateCcw,
   Search,
@@ -96,8 +97,10 @@ function Editor({ trackId }: { trackId: string }) {
     queryFn: () => call(url),
     staleTime: 0,
     // An uploaded file is still being prepared for streaming.
-    refetchInterval: (q) =>
-      q.state.data?.instrumental?.status === "processing" ? 3000 : false,
+    refetchInterval: (q) => {
+      const s = q.state.data?.instrumental?.status;
+      return s === "processing" ? 3000 : s === "pending" ? 15_000 : false;
+    },
   });
 
   const change = useMutation({
@@ -183,7 +186,7 @@ function Editor({ trackId }: { trackId: string }) {
           </div>
           <p className="text-xs text-muted-foreground">
             {isInstrumental
-              ? `${data.vocalTypeSource === "title" ? "The title says this is an instrumental. " : ""}No Sing button, and it's never sent for vocal removal.`
+              ? `${data.vocalTypeSource === "title" ? "The title says this is an instrumental. " : data.vocalTypeSource === "audio" ? "We listened and found no singing. " : ""}No Sing button, and it's never sent for vocal removal.`
               : "Instrumentals are recognised by their title."}
           </p>
         </fieldset>
@@ -218,7 +221,9 @@ function Editor({ trackId }: { trackId: string }) {
                     <p className="text-sm">
                       {inst.source === "uploaded"
                         ? "Uploaded file"
-                        : "Vocals removed by Musicy"}
+                        : inst.status === "ready"
+                          ? "Vocals removed by Musicy"
+                          : "Vocal removal"}
                       {inst.duration
                         ? ` · ${inst.format ?? ""} ${formatDuration(inst.duration)}`
                         : ""}
@@ -228,19 +233,26 @@ function Editor({ trackId }: { trackId: string }) {
                     {inst.status === "failed"
                       ? `Failed: ${inst.error ?? "unknown error"}`
                       : inst.status !== "ready"
-                        ? "Being prepared for streaming…"
+                        ? inst.source !== "separated"
+                          ? "Being prepared for streaming…"
+                          : inst.status === "pending"
+                            ? "Waiting for its turn"
+                            : "Removing the vocals…"
                         : inst.manual
                           ? "Chosen by hand"
                           : inst.source === "linked"
                             ? "Matched by title and audio"
                             : "Automatic"}
                   </p>
-                  <OffsetField
-                    key={inst.offsetMs}
-                    value={inst.offsetMs}
-                    disabled={busy}
-                    onSave={(offsetMs) => patch({ offsetMs })}
-                  />
+                  {/* Our own are cut from the song itself, so never shifted. */}
+                  {inst.source !== "separated" && (
+                    <OffsetField
+                      key={inst.offsetMs}
+                      value={inst.offsetMs}
+                      disabled={busy}
+                      onSave={(offsetMs) => patch({ offsetMs })}
+                    />
+                  )}
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">
@@ -272,6 +284,19 @@ function Editor({ trackId }: { trackId: string }) {
                   )}
                   Upload a file
                 </Button>
+                {(!inst ||
+                  (inst.source === "separated" &&
+                    inst.status === "failed")) && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy || data.singDisabled}
+                    onClick={() => patch({ removeVocals: true })}
+                  >
+                    <MicOff className="h-4 w-4" />
+                    {inst ? "Try again" : "Remove the vocals"}
+                  </Button>
+                )}
                 {inst?.manual && (
                   <Button
                     size="sm"

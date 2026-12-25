@@ -4,11 +4,11 @@ import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import {
+  autoInstrumental,
   clearInstrumental,
   describeInstrumental,
   ensureInstrumentalRenditions,
   linkInstrumental,
-  matchTrack,
   resolveSuggestion,
   setVocalType,
   uploadInstrumental,
@@ -24,6 +24,14 @@ import {
   mapLimit,
   readObject,
 } from "@/lib/mcp/shared";
+import {
+  clearQueue,
+  PRIORITY,
+  queueBacklog,
+  queueSeparation,
+  queueStatus,
+  separationEnabled,
+} from "@/lib/separation";
 
 const id = z.string().min(1);
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -99,7 +107,7 @@ export function registerInstrumentalTools(server: McpServer, admin: McpAdmin) {
           );
         } else if (a.automatic) {
           await clearInstrumental(a.trackId);
-          await matchTrack(a.trackId);
+          await autoInstrumental(a.trackId);
         }
         if (a.offsetMs !== undefined && !a.linkedTrackId) {
           const { count } = await prisma.trackInstrumental.updateMany({
@@ -112,6 +120,31 @@ export function registerInstrumentalTools(server: McpServer, admin: McpAdmin) {
       } catch (e) {
         return fail(errorMessage(e));
       }
+    },
+  );
+
+  server.registerTool(
+    "vocal_removal",
+    {
+      title: "Vocal removal queue",
+      description:
+        'Make instrumentals by removing the vocals, for songs with no official instrumental. "status" shows the queue and whether a worker is online; "queue" adds trackIds (also retries failed ones) or a whole scope: "popular" (played or with synced lyrics) or "all"; "clear" empties the queue except songs already being worked on. Songs that have an instrumental, are instrumentals themselves, or have Sing mode off are skipped.',
+      inputSchema: {
+        action: z.enum(["status", "queue", "clear"]),
+        trackIds: z.array(id).min(1).max(200).optional(),
+        scope: z.enum(["popular", "all"]).optional(),
+      },
+    },
+    async ({ action, trackIds, scope }) => {
+      if (action === "status") return json(await queueStatus());
+      if (action === "clear")
+        return json({ removed: await clearQueue(), ...(await queueStatus()) });
+      if (!separationEnabled()) return fail("Vocal removal isn't set up yet");
+      if (!trackIds === !scope) return fail("Give trackIds or scope");
+      const queued = trackIds
+        ? await queueSeparation(trackIds, PRIORITY.asked)
+        : await queueBacklog(scope ?? "popular");
+      return json({ queued, ...(await queueStatus()) });
     },
   );
 

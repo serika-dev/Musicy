@@ -12,6 +12,7 @@ import { prisma } from "@/lib/db";
 import { parseInstrumentalTitle, songKey } from "@/lib/instrumental-title";
 import { deleteStoredUrl } from "@/lib/mcp/shared";
 import { buildTiers } from "@/lib/rendition-service";
+import { PRIORITY, queueSeparation, separationEnabled } from "@/lib/separation";
 import {
   audioMimeFor,
   extractAudioMetadata,
@@ -247,6 +248,15 @@ export async function matchTrack(trackId: string): Promise<MatchResult[]> {
   return out;
 }
 
+/** Match it, and when that finds nothing, queue the vocals for removal. */
+export async function autoInstrumental(
+  trackId: string,
+  priority: number = PRIORITY.asked,
+) {
+  await matchTrack(trackId);
+  if (separationEnabled()) await queueSeparation([trackId], priority);
+}
+
 // ─── Changing it ─────────────────────────────────────────────────────────────
 
 /** Remove a track's instrumental, with the files only it used. */
@@ -442,7 +452,7 @@ export async function setVocalType(
       where: { id: trackId },
       data: { vocalType: "unknown", vocalTypeSource: null },
     });
-    await matchTrack(trackId);
+    await autoInstrumental(trackId);
     return;
   }
   if (type === "instrumental") {
@@ -484,7 +494,11 @@ export async function resolveSuggestion(
 /** The song's audio was swapped: whatever was measured or made from it is stale. */
 export async function refreshAfterAudioChange(trackId: string) {
   const row = await prisma.trackInstrumental.findUnique({ where: { trackId } });
-  if (row && !row.manual) await clearInstrumental(trackId);
+  if (row && !row.manual) {
+    await clearInstrumental(trackId);
+    if (row.source === "separated")
+      await queueSeparation([trackId], PRIORITY.upload);
+  }
   if (row?.manual && row.linkedTrackId)
     await linkInstrumental(trackId, row.linkedTrackId);
   // Songs that play this track in Sing mode need their offset measured again.
@@ -496,7 +510,7 @@ export async function refreshAfterAudioChange(trackId: string) {
     if (u.manual) await linkInstrumental(u.trackId, trackId);
     else {
       await clearInstrumental(u.trackId);
-      await matchTrack(u.trackId);
+      await autoInstrumental(u.trackId, PRIORITY.upload);
     }
   }
 }
