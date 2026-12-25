@@ -20,6 +20,8 @@ import type { Track } from "@/types/track";
 interface SingInfo {
   state: "ready" | "preparing" | "missing" | "unavailable";
   offsetMs: number;
+  /** Unavailable because there are no vocals to begin with. */
+  instrumental?: boolean;
   request?: "yes" | "premium" | "signin";
 }
 
@@ -43,6 +45,8 @@ interface Sing {
   setVocals: (level: number) => void;
   /** False when this song's two recordings only allow on or off. */
   blend: boolean;
+  /** This song has no vocals to begin with. */
+  instrumental: boolean;
   request?: SingInfo["request"];
   ask: () => void;
   asking: boolean;
@@ -230,6 +234,7 @@ export function SingProvider({ children }: { children: ReactNode }) {
   // Never let the vocals come back without a word.
   const missed =
     on &&
+    !info?.instrumental &&
     (status === "missing" ||
       status === "preparing" ||
       status === "unavailable");
@@ -251,6 +256,7 @@ export function SingProvider({ children }: { children: ReactNode }) {
       vocals,
       setVocals,
       blend,
+      instrumental: !!info?.instrumental,
       request: info?.request,
       ask: () => trackId && mutate(trackId),
       asking: isPending,
@@ -263,6 +269,7 @@ export function SingProvider({ children }: { children: ReactNode }) {
       vocals,
       setVocals,
       blend,
+      info?.instrumental,
       info?.request,
       mutate,
       trackId,

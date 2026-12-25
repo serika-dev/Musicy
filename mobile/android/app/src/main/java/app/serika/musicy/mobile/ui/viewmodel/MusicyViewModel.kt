@@ -16,6 +16,7 @@ import app.serika.musicy.mobile.player.PlaybackUiState
 import app.serika.musicy.mobile.player.PlayerConnection
 import app.serika.musicy.mobile.player.RepeatMode
 import app.serika.musicy.mobile.player.SyncHolder
+import app.serika.musicy.mobile.player.sing.Sing
 import app.serika.musicy.mobile.widget.WidgetActions
 import app.serika.musicy.mobile.widget.WidgetSnapshotStore
 import kotlinx.coroutines.Dispatchers
@@ -787,6 +788,21 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
         }
         val launched = runCatching { app.startActivity(intent) }.isSuccess
         if (!launched) showToast("No equaliser app on this phone")
+    }
+
+    // -- sing ---------------------------------------------------------------
+
+    fun setSing(on: Boolean) {
+        Sing.on.value = on
+    }
+
+    /** Heard right away; [saveSingVocals] remembers it for next time. */
+    fun setSingVocals(level: Float) {
+        Sing.vocals.value = level
+    }
+
+    fun saveSingVocals() {
+        device { setSingVocals(Sing.vocals.value) }
     }
 
     fun resetSettings() {

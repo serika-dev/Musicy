@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.serika.musicy.mobile.player.RepeatMode
 import app.serika.musicy.mobile.player.SleepTimerState
+import app.serika.musicy.mobile.player.sing.Sing
+import app.serika.musicy.mobile.player.sing.SingStatus
 import app.serika.musicy.mobile.ui.Nav
 import app.serika.musicy.mobile.ui.components.*
 import app.serika.musicy.mobile.ui.theme.LikeRed
@@ -74,6 +76,7 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
     var showMenu by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showTune by remember { mutableStateOf(false) }
+    var showSing by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var scrubPosition by remember { mutableStateOf<Float?>(null) }
     val downloadedIds by vm.downloadedIds.collectAsState()
@@ -93,9 +96,21 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
         return
     }
 
+    val sing by Sing.state.collectAsState()
+    val singOn by Sing.on.collectAsState()
+    // Never let the vocals come back without a word.
+    val missed = singOn && sing.trackId == track.id && when (sing.status) {
+        SingStatus.MISSING, SingStatus.PREPARING, SingStatus.UNAVAILABLE -> true
+        else -> false
+    }
+    LaunchedEffect(missed, track.id) {
+        if (missed) vm.showToast("This song has no version without vocals yet, so it plays as normal.")
+    }
+
     val isDownloaded = track.id in downloadedIds
     val downloading = track.id in downloadingIds
     val remote = vm.isRemoteControlling
+    val singing = sing.status == SingStatus.SINGING && !remote
     val artworkUrl = vm.repo.resolveUrl(track.artworkUrl)
     // The whole screen takes its colour from the cover, the way the web
     // player's now-playing view does.
@@ -367,23 +382,30 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+            modifier = Modifier.fillMaxWidth()
         ) {
-            TextButton(onClick = { lyricsFullscreen = true }) {
-                Icon(Icons.Default.Lyrics, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Lyrics")
+            // Equal shares, so four of them fit a small phone.
+            val share = Modifier.weight(1f)
+            PlayerAction("Lyrics", onClick = { lyricsFullscreen = true }, modifier = share) {
+                Icon(Icons.Default.Lyrics, contentDescription = null, modifier = Modifier.size(20.dp))
             }
-            TextButton(onClick = { showSleep = true }) {
-                Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Sleep")
+            PlayerAction(
+                label = if (singing) "Sing · on" else "Sing",
+                onClick = {
+                    // One tap is enough when the song can be sung.
+                    if (sing.status == SingStatus.READY && !singOn && !remote) vm.setSing(true)
+                    showSing = true
+                },
+                modifier = share,
+                active = singing
+            ) {
+                SingIcon(sing, contentDescription = null, modifier = Modifier.size(20.dp))
             }
-            TextButton(onClick = { showQueue = true }) {
-                Icon(Icons.Default.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Queue · ${state.queue.size}")
+            PlayerAction("Sleep", onClick = { showSleep = true }, modifier = share) {
+                Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+            PlayerAction("Queue · ${state.queue.size}", onClick = { showQueue = true }, modifier = share) {
+                Icon(Icons.Default.QueueMusic, contentDescription = null, modifier = Modifier.size(20.dp))
             }
         }
 
@@ -492,6 +514,8 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
             }
         )
     }
+
+    if (showSing) SingSheet(vm, onDismiss = { showSing = false })
 
     if (showTune) {
         PlaybackTuneSheet(
@@ -611,8 +635,10 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                 track = track,
                 position = position,
                 onSeek = onSeek,
+                modifier = Modifier.padding(end = 48.dp),
                 fillHeight = true
             )
+            SingCapsule(vm, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp))
         }
 
         Slider(

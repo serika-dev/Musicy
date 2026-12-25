@@ -10,6 +10,20 @@ wrapper, which has been removed from the repository.
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Sing (Android).** Turn the vocals of a song down with a slider and sing
+  along, from the player or next to the lyrics. It stays on from song to song
+  and keeps working with the screen off. Songs without an instrumental can be
+  asked for with Premium.
+
+### Fixed
+- **Android no longer crashes when it starts offline** with songs in the queue
+  that aren't downloaded.
+
+---
+
 ## [1.8.0]
 
 The apps are rebuilt at 1.8.0 alongside the web and server release of the

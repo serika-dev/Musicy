@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
  * ready        play /stream?version=instrumental, `offsetMs` later than the song
  * preparing    in the queue
  * missing      nobody asked for it yet; `request` says whether you may
- * unavailable  an instrumental itself, or Sing is off for it
+ * unavailable  an instrumental itself (`instrumental`), or Sing is off for it
  */
 type SingState = "ready" | "preparing" | "missing" | "unavailable";
 
@@ -54,6 +54,7 @@ async function look(request: NextRequest, id: string) {
   return {
     state,
     offsetMs: i?.offsetMs ?? 0,
+    instrumental: track.vocalType === "instrumental" || undefined,
     request: state === "missing" ? may : undefined,
   };
 }

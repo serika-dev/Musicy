@@ -36,6 +36,8 @@ data class AppSettings(
     val skipSilence: Boolean = false,
     val playbackSpeed: Float = 1f,
     val seekStepSeconds: Int = 10,
+    /** Vocal volume in Sing mode. */
+    val singVocals: Float = 0f,
 
     // -- account (synced) ---------------------------------------------------
     val autoplayRecommendations: Boolean = true,
@@ -89,6 +91,7 @@ class AppSettingsStore(context: Context) {
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val SPEED = floatPreferencesKey("playback_speed")
         val SEEK_STEP = intPreferencesKey("seek_step_seconds")
+        val SING_VOCALS = floatPreferencesKey("sing_vocals")
 
         val AUTOPLAY = booleanPreferencesKey("autoplay_recommendations")
         val GAPLESS = booleanPreferencesKey("gapless_playback")
@@ -130,6 +133,7 @@ class AppSettingsStore(context: Context) {
             skipSilence = prefs[SKIP_SILENCE] ?: defaults.skipSilence,
             playbackSpeed = prefs[SPEED] ?: defaults.playbackSpeed,
             seekStepSeconds = prefs[SEEK_STEP] ?: defaults.seekStepSeconds,
+            singVocals = prefs[SING_VOCALS] ?: defaults.singVocals,
             autoplayRecommendations = prefs[AUTOPLAY] ?: defaults.autoplayRecommendations,
             gaplessPlayback = prefs[GAPLESS] ?: defaults.gaplessPlayback,
             privateSession = prefs[PRIVATE_SESSION] ?: defaults.privateSession,
@@ -189,6 +193,7 @@ class AppSettingsStore(context: Context) {
     suspend fun setSkipSilence(value: Boolean) = edit { it[SKIP_SILENCE] = value }
     suspend fun setPlaybackSpeed(value: Float) = edit { it[SPEED] = value.coerceIn(0.5f, 2f) }
     suspend fun setSeekStepSeconds(value: Int) = edit { it[SEEK_STEP] = value.coerceIn(5, 60) }
+    suspend fun setSingVocals(value: Float) = edit { it[SING_VOCALS] = value.coerceIn(0f, 1f) }
 
     // -- account ------------------------------------------------------------
 

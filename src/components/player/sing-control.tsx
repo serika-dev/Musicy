@@ -124,7 +124,9 @@ export function SingButton({
           </>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {NOTE[status]}
+            {sing.instrumental
+              ? "This song has no vocals, so just sing along."
+              : NOTE[status]}
             {status === "missing" &&
               (sing.request === "premium"
                 ? " Premium members can ask for one."

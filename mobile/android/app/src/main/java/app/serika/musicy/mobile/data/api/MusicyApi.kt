@@ -104,6 +104,12 @@ interface MusicyApi {
     @GET("api/tracks/{id}/lyrics")
     suspend fun getLyrics(@Path("id") id: String): LyricsResponse
 
+    @GET("api/tracks/{id}/sing")
+    suspend fun getSing(@Path("id") id: String): SingInfo
+
+    @POST("api/tracks/{id}/sing")
+    suspend fun askForSing(@Path("id") id: String): Response<SingInfo>
+
     @POST("api/lyrics/romanize")
     suspend fun romanize(@Body body: RomanizeRequest): RomanizeResponse
 

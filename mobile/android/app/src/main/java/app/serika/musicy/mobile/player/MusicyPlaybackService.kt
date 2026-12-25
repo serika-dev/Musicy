@@ -23,6 +23,9 @@ import app.serika.musicy.mobile.R
 import app.serika.musicy.mobile.data.MusicyRepository
 import app.serika.musicy.mobile.data.model.Track
 import app.serika.musicy.mobile.data.preferences.SavedQueue
+import app.serika.musicy.mobile.player.sing.SingController
+import app.serika.musicy.mobile.player.sing.SingMediaSourceFactory
+import app.serika.musicy.mobile.player.sing.SingRenderersFactory
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -54,6 +57,7 @@ class MusicyPlaybackService : MediaLibraryService() {
     private lateinit var session: MediaLibrarySession
     private lateinit var repo: MusicyRepository
     private lateinit var library: MusicyLibrary
+    private lateinit var sing: SingController
 
     /** Accumulates listening time so plays are scrobbled with a real duration. */
     private var scrobbleTrackId: String? = null
@@ -65,7 +69,9 @@ class MusicyPlaybackService : MediaLibraryService() {
         repo = MusicyRepository.get(this)
         library = MusicyLibrary(repo)
 
-        player = ExoPlayer.Builder(this)
+        sing = SingController(this, repo, { player }, serviceScope)
+
+        player = ExoPlayer.Builder(this, SingRenderersFactory(this, sing.mixer), SingMediaSourceFactory(this))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -78,6 +84,8 @@ class MusicyPlaybackService : MediaLibraryService() {
             .build()
 
         player.addListener(PlaybackListener())
+        player.addListener(sing)
+        sing.start()
 
         // Published so Settings can hand the phone's system equaliser the right
         // session to attach to.
@@ -133,6 +141,7 @@ class MusicyPlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         flushScrobble()
         PlaybackBridge.detach()
+        sing.stop()
         session.release()
         player.release()
         serviceScope.cancel()

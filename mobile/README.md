@@ -26,6 +26,9 @@ and the same multi-device playback hand-off.
   change track and down to dismiss, and previews what is up next.
 - **Fullscreen lyrics** — a big-player lyrics view on both platforms that takes
   over the screen, centres the active line and keeps transport at the bottom.
+- **Sing (Android)** — turn the vocals down with a slider and sing along. The
+  song and its instrumental are decoded and blended right before the speaker,
+  so seeking, playback speed and the equaliser work as usual.
 - **Pull to refresh** — Home and Library reload in place without flashing the
   loading skeletons.
 - **Sleep timer** — 5 to 90 minutes or "end of this track", counted down in
@@ -85,6 +88,7 @@ every update after that lands in place.
 | --- | --- |
 | `MusicyPlaybackService` | `MediaLibraryService` owning the one `ExoPlayer`, the browse tree and the sync client |
 | `MusicyLibrary` | Browse nodes for Android Auto, plus the queue cache that turns one tapped song into its whole album |
+| `SingController`, `SingMixer` | Sing mode: gets the playing and the next song's two recordings ready, and mixes them on their way to the audio output |
 | `PlayerConnection` | `MediaController` wrapper the Compose screens observe |
 | `SyncClient` | SSE client for `/api/sync/stream`, publishing and receiving Connect events |
 | `MusicyRepository` | Shared data access, liked-song cache, downloads and settings |
@@ -171,6 +175,7 @@ accepts an API key via `Authorization: Bearer <api-key>`.
 | Auth | `POST /api/mobile/login`, `POST /api/auth/register`, `GET /api/user/profile` |
 | Home | `GET /api/mobile/feed`, `GET /api/daily-mixes`, `GET /api/daily-mixes/{id}`, `GET /api/genres` |
 | Catalogue | `GET /api/albums`, `/api/albums/{id}`, `/api/artists`, `/api/artists/{id}`, `/api/artists/{id}/tracks`, `/api/artists/{id}/albums`, `/api/tracks`, `/api/tracks/{id}`, `/api/tracks/{id}/lyrics`, `/api/search` |
+| Sing | `GET`/`POST /api/tracks/{id}/sing`, `GET /api/tracks/{id}/stream?version=instrumental` |
 | Library | `GET /api/mobile/liked-songs`, `POST`/`DELETE /api/user/liked-songs`, `GET /api/user/recently-played`, `GET /api/user/followed-artists`, `POST`/`DELETE /api/artists/{id}/follow` |
 | Playlists | `GET`/`POST /api/playlists`, `GET /api/playlists/{id}`, `POST`/`DELETE /api/playlists/{id}/tracks` |
 | Playback | `POST /api/track/play` |

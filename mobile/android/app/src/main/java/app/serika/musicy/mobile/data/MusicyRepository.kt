@@ -26,6 +26,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
 import java.io.IOException
 
@@ -252,6 +254,29 @@ class MusicyRepository private constructor(context: Context) {
         return runCatching {
             api.romanize(RomanizeRequest(trackId = trackId, mode = mode, language = language)).romanized
         }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    // -- sing ---------------------------------------------------------------
+
+    suspend fun singInfo(id: String): SingInfo = api.getSing(id)
+
+    /** Asks for a version without vocals. Returns what went wrong, or null. */
+    suspend fun askForSing(id: String): String? {
+        val response = api.askForSing(id)
+        if (response.isSuccessful) return null
+        val message = runCatching {
+            ApiClient.json.parseToJsonElement(response.errorBody()!!.string())
+                .jsonObject["message"]!!.jsonPrimitive.content
+        }
+        return message.getOrDefault("Something went wrong. Try again later.")
+    }
+
+    /** Where to get a song and the same song without vocals. */
+    fun singSources(id: String): Pair<String, String> {
+        // Lossless would mean 50 MB before the first note.
+        val quality = effectiveQuality().let { if (it == "lossless") "high" else it }
+        val stream = "${ApiClient.normalizedBaseUrl(_config.value)}/api/tracks/$id/stream?quality=$quality"
+        return (downloadStore.localUri(id) ?: stream) to "$stream&version=instrumental"
     }
 
     suspend fun search(query: String, limit: Int = 20): SearchResponse =

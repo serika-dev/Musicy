@@ -421,6 +421,19 @@ data class SyncStateEvent(
     val payload: SyncStatePayload = SyncStatePayload()
 )
 
+/** Whether a track can be played without its vocals. */
+@Serializable
+data class SingInfo(
+    /** "ready", "preparing", "missing" or "unavailable". */
+    val state: String = "unavailable",
+    /** How much later the music starts in the instrumental than in the song. */
+    val offsetMs: Double = 0.0,
+    /** Unavailable because there are no vocals to begin with. */
+    val instrumental: Boolean = false,
+    /** When missing: may you ask for it? "yes", "premium" or "signin". */
+    val request: String? = null
+)
+
 @Serializable
 data class SyncStatePayload(
     val trackId: String? = null,
