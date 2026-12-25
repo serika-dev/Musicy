@@ -43,6 +43,8 @@ import {
   storeImage,
 } from "@/lib/mcp/shared";
 import { B2_BUCKET, b2Client, getPublicUrl } from "@/lib/r2-client";
+import { registerInstrumentalTools } from "@/lib/mcp/instrumental-tools";
+import { refreshAfterAudioChange } from "@/lib/instrumentals";
 import { ensureRenditions } from "@/lib/rendition-service";
 import {
   ALBUM_TYPES,
@@ -143,12 +145,21 @@ async function trackFileUrls(where: Prisma.TrackWhereInput) {
       filePath: true,
       coverImageUrl: true,
       renditions: { select: { filePath: true } },
+      instrumental: {
+        select: {
+          filePath: true,
+          renditions: { select: { filePath: true } },
+        },
+      },
     },
   });
   return rows.flatMap((r) => [
     r.filePath,
     r.coverImageUrl,
     ...r.renditions.map((x) => x.filePath),
+    // Null for a linked library track: that file isn't ours to delete.
+    r.instrumental?.filePath,
+    ...(r.instrumental?.renditions.map((x) => x.filePath) ?? []),
   ]);
 }
 
@@ -446,6 +457,7 @@ async function applyTrackPatch(
 }
 
 export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
+  registerInstrumentalTools(server, admin);
   registerCreditTools(server);
 
   // ── Reading ──
@@ -1800,11 +1812,14 @@ export function registerLibraryTools(server: McpServer, admin: McpAdmin) {
           track.filePath,
           ...track.renditions.map((r) => r.filePath),
         ]);
-        after(() =>
-          ensureRenditions(trackId).catch((e) =>
+        after(async () => {
+          await refreshAfterAudioChange(trackId).catch((e) =>
+            console.error("[mcp] instrumental refresh failed:", e),
+          );
+          await ensureRenditions(trackId).catch((e) =>
             console.error("[mcp] rendition generation failed:", e),
-          ),
-        );
+          );
+        });
         return json({
           trackId,
           format: metadata.format,

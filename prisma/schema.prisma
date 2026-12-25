@@ -284,6 +284,19 @@ model Track {
   renditionStatus String?          // null | "pending" | "processing" | "ready" | "failed"
   renditions      TrackRendition[]
 
+  // Sing mode. vocalType: "unknown" | "vocal" | "instrumental"; an
+  // instrumental track gets no Sing button and is never sent for vocal
+  // removal. vocalTypeSource: "manual" | "title" | "lrclib" | "analysis"
+  // (manual is never overwritten by the others).
+  vocalType       String   @default("unknown")
+  vocalTypeSource String?
+  /// Turned off by an admin or the artist: no Sing button, no processing.
+  singDisabled    Boolean  @default(false)
+  instrumental    TrackInstrumental?  @relation("InstrumentalFor")
+  instrumentalOf  TrackInstrumental[] @relation("InstrumentalTrack")
+  instrumentalSuggestions   InstrumentalSuggestion[] @relation("SuggestionFor")
+  suggestedAsInstrumentalOf InstrumentalSuggestion[] @relation("SuggestedTrack")
+
   // Proper genre tags; the genre column mirrors the first (primary) tag
   tags            TrackTag[]
 
@@ -337,6 +350,86 @@ model TrackRendition {
   @@unique([trackId, quality])
   @@index([trackId])
   @@map("track_renditions")
+}
+
+/// The instrumental a track plays in Sing mode (at most one). Either another
+/// library track ("linked"), a file attached to this track only ("uploaded"),
+/// or our own vocal removal ("separated"), which doubles as the job queue.
+model TrackInstrumental {
+  id            String   @id @default(cuid())
+  trackId       String   @unique
+  track         Track    @relation("InstrumentalFor", fields: [trackId], references: [id], onDelete: Cascade)
+  source        String   // "linked" | "uploaded" | "separated"
+  status        String   @default("pending") // "pending" | "processing" | "ready" | "failed"
+  /// Chosen by a person; automatic matching and vocal removal leave it alone.
+  manual        Boolean  @default(false)
+  linkedTrackId String?
+  linkedTrack   Track?   @relation("InstrumentalTrack", fields: [linkedTrackId], references: [id], onDelete: Cascade)
+  /// Position in the instrumental = position in the song + offsetMs.
+  offsetMs      Int      @default(0)
+  matchScore    Float?
+
+  // uploaded / separated: the lossless master (tiers are in renditions)
+  filePath      String?
+  fileSize      BigInt?
+  format        String?
+  duration      Int?
+  model         String?
+  /// Track.filePath it was made from, to notice replaced audio.
+  sourceFile    String?
+
+  // Job queue
+  priority      Int       @default(0)
+  attempts      Int       @default(0)
+  leaseUntil    DateTime?
+  worker        String?
+  error         String?
+
+  renditions    InstrumentalRendition[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([linkedTrackId])
+  @@index([status, priority, createdAt])
+  @@map("track_instrumentals")
+}
+
+model InstrumentalRendition {
+  id             String   @id @default(cuid())
+  instrumentalId String
+  instrumental   TrackInstrumental @relation(fields: [instrumentalId], references: [id], onDelete: Cascade)
+  quality        String   // same tiers as TrackRendition
+  format         String
+  filePath       String
+  fileSize       BigInt
+  bitRate        Int?
+  sampleRate     Int?
+  createdAt      DateTime @default(now())
+
+  @@unique([instrumentalId, quality])
+  @@map("instrumental_renditions")
+}
+
+/// A pair the matcher wasn't sure about. Rejected rows stay, so the same
+/// pair isn't suggested again.
+model InstrumentalSuggestion {
+  id             String   @id @default(cuid())
+  trackId        String
+  track          Track    @relation("SuggestionFor", fields: [trackId], references: [id], onDelete: Cascade)
+  instrumentalId String
+  instrumental   Track    @relation("SuggestedTrack", fields: [instrumentalId], references: [id], onDelete: Cascade)
+  status         String   @default("pending") // "pending" | "accepted" | "rejected"
+  score          Float
+  agreeing       Int
+  windows        Int
+  offsetMs       Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([trackId, instrumentalId])
+  @@index([status])
+  @@index([instrumentalId])
+  @@map("instrumental_suggestions")
 }
 
 // Playlist Models

@@ -18,6 +18,7 @@ import {
   Globe,
   Layers,
   Mic,
+  MicVocal,
   Music,
   Plus,
   RefreshCw,
@@ -70,6 +71,7 @@ import { AdminOverview } from "@/components/admin/admin-overview";
 import { AdminSettings } from "@/components/admin/admin-settings";
 import { AlbumUploader } from "@/components/admin/album-uploader";
 import { McpAccess } from "@/components/admin/mcp-access";
+import { SingManager } from "@/components/sing/sing-manager";
 import { PodcastManager } from "@/components/admin/podcast-manager";
 import { ArtistApplications } from "@/components/admin/artist-applications";
 import {
@@ -1595,6 +1597,7 @@ export default function AdminPage() {
         { value: "albums", label: "Albums", icon: AlbumIcon, count: albumsData?.total, description: "Releases, artwork and track order." },
         { value: "artists", label: "Artists", icon: UserIcon, count: artistsData?.total, description: "Profiles, verification and duplicate merging." },
         { value: "collabs", label: "Collabs", icon: Users, count: collabsData?.total, description: "Group acts and the members they credit." },
+        { value: "sing", label: "Sing", icon: MicVocal, description: "The instrumental each song plays with the vocals off." },
         { value: "podcasts", label: "Podcasts", icon: Mic, description: "Shows added from RSS feeds. Episodes stream from the publisher." },
         { value: "applications", label: "Artist applications", icon: UserIcon, description: "Listeners applying to run an artist in Artist Studio." },
       ],
@@ -2379,6 +2382,10 @@ export default function AdminPage() {
               />
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="sing" className="mt-0">
+          <SingManager endpoint="/api/admin/instrumentals" />
         </TabsContent>
 
         <TabsContent value="podcasts" className="mt-0 space-y-6">

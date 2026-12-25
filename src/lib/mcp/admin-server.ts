@@ -99,6 +99,8 @@ Artists are ordered credits: every track and album lists all its artists in orde
 
 Cleanup: merge (duplicate artists/albums/tracks; keeps plays, likes and playlist entries), replace_track_audio (better file, same track), regenerate_renditions, delete_tracks / delete_album / delete_artist (permanent; need confirm: true — check with the user first).
 
+Sing mode (karaoke): get_instrumental shows what a track plays with the vocals off; set_instrumental links a library track, attaches an uploaded file, marks a track as an instrumental itself, or turns Sing off. Pairs the matcher wasn't sure about wait in list_instrumental_suggestions; answer them with review_instrumental_suggestions after listening or asking the owner.
+
 Podcasts: search_podcast_directory finds a show's RSS feed, add_podcast imports it (episodes stream from the publisher), then list_podcasts, refresh_podcast, update_podcast (hide/show, new feed URL) and delete_podcast (permanent; confirm: true).
 
 Images (covers, artist photos) can come from an uploaded stagingKey or an https URL. Artists are matched case-insensitively and through alternate names; new names create new artists, so check spelling with search_library first.`;

@@ -24,6 +24,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlbumUploader } from "@/components/admin/album-uploader";
+import { SingManager } from "@/components/sing/sing-manager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -135,6 +136,7 @@ export function ArtistStudio() {
           {[
             ["overview", "Overview"],
             ["releases", "Releases"],
+            ["sing", "Sing"],
             ["upload", "Upload"],
             ["profile", "Profile"],
           ].map(([v, label]) => (
@@ -217,6 +219,18 @@ export function ArtistStudio() {
 
         <TabsContent value="releases" className="mt-0">
           <Releases albums={albums} />
+        </TabsContent>
+
+        <TabsContent value="sing" className="mt-0 space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Sing mode plays a song without its vocals. Link or upload your own
+            instrumentals here; we remove the vocals from songs that don&rsquo;t
+            have one.
+          </p>
+          <SingManager
+            key={artist.id}
+            endpoint={`/api/studio/artists/${artist.id}/instrumentals`}
+          />
         </TabsContent>
 
         <TabsContent value="upload" className="mt-0 space-y-4">

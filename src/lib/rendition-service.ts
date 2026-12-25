@@ -39,6 +39,79 @@ export function selectSpecs(sourceBitrateKbps: number | null, sourceCodec: strin
   });
 }
 
+export interface BuiltTier {
+  quality: string;
+  format: string;
+  filePath: string;
+  fileSize: bigint;
+  bitRate: number | null;
+  sampleRate: number | null;
+}
+
+/**
+ * Download `sourceUrl`, transcode it to every tier worth having, upload each
+ * under `keyFor(spec)` and hand it to `save`.
+ */
+export async function buildTiers(
+  sourceUrl: string,
+  sourceFormat: string | null,
+  keyFor: (spec: RenditionSpec) => string,
+  save: (tier: BuiltTier) => Promise<unknown>,
+): Promise<void> {
+  const workDir = await makeTempDir();
+  const tempFiles: string[] = [workDir];
+
+  try {
+    // 1. Download the original.
+    const res = await fetch(sourceUrl);
+    if (!res.ok) {
+      throw new Error(`download failed: ${res.status} ${res.statusText}`);
+    }
+    const originalBuf = Buffer.from(await res.arrayBuffer());
+    const srcExt = (sourceFormat || "audio").toLowerCase();
+    const srcPath = await writeTempFile(
+      workDir,
+      `source.${srcExt}`,
+      originalBuf,
+    );
+
+    // 2. Probe the original to decide tiers.
+    const srcMeta = await probe(srcPath);
+    const specs = selectSpecs(srcMeta.bitRateKbps, srcMeta.codec);
+
+    // 3. Transcode + upload + persist each tier.
+    for (const spec of specs) {
+      const outPath = await transcode(srcPath, spec);
+      tempFiles.push(outPath);
+
+      const outMeta = await probe(outPath);
+      const outBuf = await readFileBuffer(outPath);
+      const key = keyFor(spec);
+      const contentType =
+        CONTENT_TYPES[spec.format] || "application/octet-stream";
+      const sizeMB = outBuf.length / (1024 * 1024);
+
+      const url =
+        sizeMB > 15
+          ? await uploadLargeFileToB2(key, outBuf, contentType, sizeMB)
+          : await uploadFileToR2(key, outBuf, contentType);
+
+      await save({
+        quality: spec.quality,
+        format: spec.format,
+        filePath: url,
+        fileSize: BigInt(outBuf.length),
+        bitRate: spec.bitRateKbps ?? outMeta.bitRateKbps ?? null,
+        sampleRate: outMeta.sampleRate ?? srcMeta.sampleRate ?? null,
+      });
+
+      console.log(`[renditions] ${key} → ${sizeMB.toFixed(1)}MB`);
+    }
+  } finally {
+    await cleanup(...tempFiles);
+  }
+}
+
 /**
  * Generate (or refresh) all quality renditions for a track and persist them.
  * Idempotent: re-running upserts on the [trackId, quality] unique key.
@@ -59,75 +132,24 @@ export async function ensureRenditions(trackId: string): Promise<void> {
     data: { renditionStatus: "processing" },
   });
 
-  const workDir = await makeTempDir();
-  const tempFiles: string[] = [workDir];
-
   try {
-    // 1. Download the original.
-    const res = await fetch(track.filePath);
-    if (!res.ok) {
-      throw new Error(`download failed: ${res.status} ${res.statusText}`);
-    }
-    const originalBuf = Buffer.from(await res.arrayBuffer());
-    const srcExt = (track.format || "audio").toLowerCase();
-    const srcPath = await writeTempFile(
-      workDir,
-      `source.${srcExt}`,
-      originalBuf,
+    await buildTiers(
+      track.filePath,
+      track.format,
+      (spec) =>
+        generateRenditionKey(
+          track.artistId,
+          track.id,
+          spec.quality,
+          spec.format,
+        ),
+      ({ quality, ...data }) =>
+        prisma.trackRendition.upsert({
+          where: { trackId_quality: { trackId: track.id, quality } },
+          create: { trackId: track.id, quality, ...data },
+          update: data,
+        }),
     );
-
-    // 2. Probe the original to decide tiers.
-    const srcMeta = await probe(srcPath);
-    const specs = selectSpecs(srcMeta.bitRateKbps, srcMeta.codec);
-
-    // 3. Transcode + upload + persist each tier.
-    for (const spec of specs) {
-      const outPath = await transcode(srcPath, spec);
-      tempFiles.push(outPath);
-
-      const outMeta = await probe(outPath);
-      const outBuf = await readFileBuffer(outPath);
-      const key = generateRenditionKey(
-        track.artistId,
-        track.id,
-        spec.quality,
-        spec.format,
-      );
-      const contentType =
-        CONTENT_TYPES[spec.format] || "application/octet-stream";
-      const sizeMB = outBuf.length / (1024 * 1024);
-
-      const url =
-        sizeMB > 15
-          ? await uploadLargeFileToB2(key, outBuf, contentType, sizeMB)
-          : await uploadFileToR2(key, outBuf, contentType);
-
-      await prisma.trackRendition.upsert({
-        where: {
-          trackId_quality: { trackId: track.id, quality: spec.quality },
-        },
-        create: {
-          trackId: track.id,
-          quality: spec.quality,
-          format: spec.format,
-          filePath: url,
-          fileSize: BigInt(outBuf.length),
-          bitRate: spec.bitRateKbps ?? outMeta.bitRateKbps ?? null,
-          sampleRate: outMeta.sampleRate ?? srcMeta.sampleRate ?? null,
-        },
-        update: {
-          format: spec.format,
-          filePath: url,
-          fileSize: BigInt(outBuf.length),
-          bitRate: spec.bitRateKbps ?? outMeta.bitRateKbps ?? null,
-          sampleRate: outMeta.sampleRate ?? srcMeta.sampleRate ?? null,
-        },
-      });
-
-      console.log(
-        `[renditions] ${track.id} ${spec.quality} (${spec.format}) → ${(sizeMB).toFixed(1)}MB`,
-      );
-    }
 
     await prisma.track.update({
       where: { id: trackId },
@@ -139,7 +161,14 @@ export async function ensureRenditions(trackId: string): Promise<void> {
       .update({ where: { id: trackId }, data: { renditionStatus: "failed" } })
       .catch(() => undefined);
     throw err;
-  } finally {
-    await cleanup(...tempFiles);
+  }
+
+  // Every upload ends up here, so this is where a new track meets its
+  // instrumental (or its song). Imported late: instrumentals uses this module.
+  try {
+    const { matchTrack } = await import("@/lib/instrumentals");
+    await matchTrack(trackId);
+  } catch (err) {
+    console.error(`[instrumentals] matching failed for ${trackId}:`, err);
   }
 }

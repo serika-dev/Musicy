@@ -191,6 +191,23 @@ export async function mergeTracks(body: any): Promise<NextResponse> {
       }
     }
 
+    // Sing mode: songs that play the source play the target instead, and the
+    // target takes over the source's instrumental if it has none.
+    await prisma.trackInstrumental.updateMany({
+      where: { linkedTrackId: sourceTrackId, trackId: { not: targetTrackId } },
+      data: { linkedTrackId: targetTrackId },
+    })
+    const targetInstrumental = await prisma.trackInstrumental.findUnique({ where: { trackId: targetTrackId } })
+    if (!targetInstrumental) {
+      await prisma.trackInstrumental.updateMany({
+        where: {
+          trackId: sourceTrackId,
+          OR: [{ linkedTrackId: null }, { linkedTrackId: { not: targetTrackId } }],
+        },
+        data: { trackId: targetTrackId },
+      })
+    }
+
     // Disconnect source from any featured-artist M2M join tables before delete
     await prisma.$executeRaw`DELETE FROM "_TrackFeatures" WHERE "A" = ${sourceTrackId}`.catch(() => {})
 
@@ -208,7 +225,8 @@ export async function mergeTracks(body: any): Promise<NextResponse> {
 
     return NextResponse.json({
       message: `Successfully merged "${sourceTrack.title}" into "${targetTrack.title}".`,
-      mergedTrack: merged,
+      // fileSize is a BigInt, which JSON can't hold.
+      mergedTrack: merged && { ...merged, fileSize: Number(merged.fileSize) },
       deletedTrack: { id: sourceTrack.id, title: sourceTrack.title },
     })
   } catch (error) {
