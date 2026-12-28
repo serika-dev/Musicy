@@ -4,126 +4,131 @@ struct MainTabView: View {
     @ObservedObject private var player = AudioPlayer.shared
     @ObservedObject private var store = LibraryStore.shared
     @ObservedObject private var sync = SyncClient.shared
-    @ObservedObject private var network = NetworkMonitor.shared
-    @ObservedObject private var settings = SettingsStore.shared
-    @State private var showPlayer = false
+    @ObservedObject private var nav = AppNavigator.shared
+    /// Tabs are built on first visit and kept, so each remembers its place.
+    @State private var visited: Set<AppTab> = [.home]
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            TabView {
-                HomeView()
-                    .tabItem { Label("Home", systemImage: "house.fill") }
-                    .safeAreaInset(edge: .top) {
-                        if settings.offlineOnly || !network.online {
-                            Text(settings.offlineOnly
-                                 ? "Offline mode — playing downloads only"
-                                 : "You're offline — browsing saved library")
-                                .font(.caption.bold())
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(settings.offlineOnly ? Color.accentColor.opacity(0.2) : Color("Surface"))
-                        }
-                    }
-                SearchView()
-                    .tabItem { Label("Search", systemImage: "magnifyingglass") }
-                LibraryView()
-                    .tabItem { Label("Library", systemImage: "square.stack.3d.up.fill") }
-                ProfileView()
-                    .tabItem { Label("Profile", systemImage: "person.fill") }
+            Color("Background").ignoresSafeArea()
+
+            ForEach(AppTab.allCases) { tab in
+                if visited.contains(tab) || nav.tab == tab {
+                    page(tab)
+                        .environment(\.appTab, tab)
+                        .opacity(nav.tab == tab ? 1 : 0)
+                        .allowsHitTesting(nav.tab == tab)
+                        .accessibilityHidden(nav.tab != tab)
+                }
             }
 
-            if player.currentTrack != nil {
-                MiniPlayer { showPlayer = true }
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 52)
-                    .transition(.move(edge: .bottom))
-            }
+            FloatingChrome()
         }
-        .animation(.easeInOut(duration: 0.2), value: player.currentTrack)
-        .sheet(isPresented: $showPlayer) {
+        .onChange(of: nav.tab) { _, tab in visited.insert(tab) }
+        .fullScreenCover(isPresented: $nav.showPlayer) {
             PlayerView()
         }
         .task {
             await store.loadIfNeeded()
             sync.start()
         }
-        .overlay(alignment: .top) {
-            if let toast = store.toast {
-                Text(toast)
-                    .font(.footnote.bold())
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.thinMaterial, in: Capsule())
-                    .padding(.top, 8)
-                    .task(id: toast) {
-                        try? await Task.sleep(nanoseconds: 2_000_000_000)
-                        store.toast = nil
-                    }
-            }
+        .overlay(alignment: .top) { toast }
+    }
+
+    @ViewBuilder
+    private func page(_ tab: AppTab) -> some View {
+        switch tab {
+        case .home: HomeView()
+        case .library: LibraryView()
+        case .search: SearchView()
+        }
+    }
+
+    @ViewBuilder
+    private var toast: some View {
+        if let toast = store.toast {
+            Text(toast)
+                .font(.footnote.bold())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .liquidGlass(ArtPalette.standard.glass, in: Capsule())
+                .padding(.top, 8)
+                .task(id: toast) {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    store.toast = nil
+                }
         }
     }
 }
 
-/// The floating now-playing bar, matching the web app's rounded player card
-/// that sits just above the tab bar.
-struct MiniPlayer: View {
-    var onOpen: () -> Void
-
+/// Everything that floats above the pages. Takes its colours from the page
+/// underneath, or from the song that is playing.
+private struct FloatingChrome: View {
     @ObservedObject private var player = AudioPlayer.shared
-    @ObservedObject private var clock = AudioPlayer.shared.clock
-    @ObservedObject private var store = LibraryStore.shared
-    @ObservedObject private var sync = SyncClient.shared
+    @ObservedObject private var nav = AppNavigator.shared
+    @ObservedObject private var chrome = ChromeState.shared
+    @ObservedObject private var network = NetworkMonitor.shared
+    @ObservedObject private var settings = SettingsStore.shared
+    @Environment(\.verticalSizeClass) private var height
+    @State private var playing: ArtPalette?
+    @State private var typing = false
+
+    private var artwork: String? { player.currentTrack?.artworkUrl }
+
+    private var palette: ArtPalette {
+        chrome.claims[nav.tab]?.palette
+            ?? ArtPaletteStore.cached(artwork)
+            ?? playing
+            ?? ArtPalette.standard
+    }
+
+    /// One row on a phone held sideways, where height is what is scarce.
+    /// `AnyLayout` keeps the same views across a rotation, so they slide.
+    private var arrangement: AnyLayout {
+        height == .compact
+            ? AnyLayout(HStackLayout(spacing: ChromeMetrics.gap))
+            : AnyLayout(VStackLayout(spacing: ChromeMetrics.gap))
+    }
 
     var body: some View {
-        if let track = player.currentTrack {
-            VStack(spacing: 0) {
-                ProgressView(value: clock.progress)
-                    .progressViewStyle(.linear)
-                    .tint(.accentColor)
-                    .frame(height: 2)
-
-                HStack(spacing: 12) {
-                    Button(action: onOpen) {
-                        HStack(spacing: 12) {
-                            Artwork(url: track.artworkUrl, cornerRadius: 8)
-                                .frame(width: 44, height: 44)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(track.title).font(.subheadline.bold()).lineLimit(1)
-                                Text(track.artistLine).font(.caption).foregroundColor(.secondary).lineLimit(1)
-                            }
-                            Spacer()
+        let layout = arrangement
+        ZStack {
+            // Out of the way while the keyboard is up.
+            if !typing {
+                GlassGroup(spacing: ChromeMetrics.gap) {
+                    VStack(spacing: ChromeMetrics.gap) {
+                        if settings.offlineOnly || !network.online {
+                            Text(settings.offlineOnly
+                                 ? "Offline mode: playing downloads only"
+                                 : "You're offline. Showing your saved library")
+                                .font(.caption.bold())
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                                .liquidGlass(palette.glass, in: Capsule())
+                        }
+                        layout {
+                            FloatingNav(onMore: chrome.claims[nav.tab]?.onMore)
+                                .frame(maxWidth: height == .compact ? 340 : .infinity)
+                            MiniPlayer { nav.showPlayer = true }
                         }
                     }
-                    .buttonStyle(.plain)
-
-                    Button { store.toggleLike(track) } label: {
-                        Image(systemName: store.isLiked(track.id) ? "heart.fill" : "heart")
-                            .foregroundColor(store.isLiked(track.id) ? .red : .secondary)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        sync.isRemoteControlling ? sync.sendCommand("toggle") : player.toggle()
-                    } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.title3)
-                            .foregroundColor(.accentColor)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        sync.isRemoteControlling ? sync.sendCommand("next") : player.next()
-                    } label: {
-                        Image(systemName: "forward.fill").foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .frame(maxWidth: height == .compact ? 860 : 560)
+                .padding(.horizontal, ChromeMetrics.edge)
+                .padding(.bottom, ChromeMetrics.bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .background(Color("Surface").opacity(0.98))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(radius: 8)
+        }
+        .environment(\.artPalette, palette)
+        .animation(.easeInOut(duration: 0.45), value: palette)
+        .animation(.easeInOut(duration: 0.25), value: player.currentTrack?.id)
+        .animation(.easeInOut(duration: 0.2), value: typing)
+        .task(id: artwork) { playing = await ArtPaletteStore.load(artwork) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            typing = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            typing = false
         }
     }
 }

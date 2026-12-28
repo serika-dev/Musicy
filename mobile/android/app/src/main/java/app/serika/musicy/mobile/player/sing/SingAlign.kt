@@ -45,7 +45,13 @@ object SingAlign {
 
     private class Match(val at: Int, val lag: Int, val score: Double, val gain: Double)
 
-    fun align(song: Wave, instrumental: Wave, sampleRate: Int, offsetMs: Double): Alignment {
+    fun align(
+        song: Wave,
+        instrumental: Wave,
+        sampleRate: Int,
+        offsetMs: Double,
+        sameSpeed: Boolean = false
+    ): Alignment {
         val base = (offsetMs / 1000 * sampleRate).roundToInt()
         val reach = (REACH_SEC * sampleRate).roundToInt()
         val good = (1..WINDOWS).mapNotNull { w ->
@@ -64,7 +70,7 @@ object SingAlign {
         }
         var agree = emptyList<Match>()
         var skew = 0.0
-        for (slope in if (slopes.isEmpty()) emptyList() else listOf(0.0, median(slopes))) {
+        for (slope in if (slopes.isEmpty()) emptyList() else if (sameSpeed) listOf(0.0) else listOf(0.0, median(slopes))) {
             if (abs(slope) > MAX_SKEW) continue
             for (c in good) {
                 val near = good.filter { abs(it.lag - c.lag - slope * (it.at - c.at)) <= SAME }

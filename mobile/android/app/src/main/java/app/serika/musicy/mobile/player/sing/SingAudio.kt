@@ -9,9 +9,13 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
+import app.serika.musicy.mobile.player.StreamCache
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.BundledExtractorsAdapter
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -31,8 +35,20 @@ class SingRenderersFactory(context: Context, private val mixer: SingMixer) : Def
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean
-    ): AudioSink? = super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
-        ?.let { SingAudioSink(it, mixer) }
+    ): AudioSink {
+        // Whatever is queued here still plays after a change, so a long queue
+        // makes Sing feel slow. This is as short as stays safe with the screen off.
+        val queue = DefaultAudioTrackBufferSizeProvider.Builder()
+            .setMinPcmBufferDurationUs(150_000)
+            .setMaxPcmBufferDurationUs(300_000)
+            .build()
+        val sink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioTrackBufferSizeProvider(queue)
+            .build()
+        return SingAudioSink(sink, mixer)
+    }
 }
 
 @OptIn(UnstableApi::class)
@@ -109,17 +125,21 @@ private class SingAudioSink(sink: AudioSink, private val mixer: SingMixer) : For
  */
 @OptIn(UnstableApi::class)
 class SingMediaSourceFactory private constructor(
-    private val dataSources: DefaultDataSource.Factory,
+    private val files: DefaultDataSource.Factory,
+    private val streams: DataSource.Factory,
     private val default: DefaultMediaSourceFactory
 ) : MediaSource.Factory by default {
 
     constructor(context: Context) : this(
         DefaultDataSource.Factory(context),
+        StreamCache.factory(context),
         DefaultMediaSourceFactory(context)
     )
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource =
-        ProgressiveMediaSource.Factory(dataSources) { _ ->
+        ProgressiveMediaSource.Factory(
+            if (mediaItem.localConfiguration?.uri?.scheme?.startsWith("http") == true) streams else files
+        ) { _ ->
             LabellingExtractor(BundledExtractorsAdapter(DefaultExtractorsFactory()), mediaItem.mediaId)
         }.createMediaSource(
             // Offline, a song that isn't downloaded has no address. That should

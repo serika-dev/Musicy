@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import app.serika.musicy.mobile.data.model.UserSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -73,7 +72,7 @@ data class AppSettings(
     )
 }
 
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "app_settings")
+private val Context.settingsDataStore: DataStore<Preferences> by safePreferencesDataStore(name = "app_settings")
 
 class AppSettingsStore(context: Context) {
     private val dataStore = context.settingsDataStore

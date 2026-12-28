@@ -116,12 +116,15 @@ object MediaItems {
         subtitle: String? = null,
         artworkUrl: String? = null,
         mediaType: Int = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
-        grid: Boolean = false
+        grid: Boolean = false,
+        /** Heading this item sits under in the car. */
+        group: String? = null
     ): MediaItem {
         val extras = Bundle().apply {
             // Android Auto reads these to decide between a list and a grid.
             putInt(CONTENT_STYLE_BROWSABLE_HINT, if (grid) CONTENT_STYLE_GRID else CONTENT_STYLE_LIST)
             putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST)
+            group?.let { putString(CONTENT_STYLE_GROUP_TITLE_HINT, it) }
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
@@ -139,6 +142,7 @@ object MediaItems {
     // app does not depend on the legacy media-compat constant classes.
     const val CONTENT_STYLE_BROWSABLE_HINT = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
     const val CONTENT_STYLE_PLAYABLE_HINT = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
+    const val CONTENT_STYLE_GROUP_TITLE_HINT = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT"
     const val CONTENT_STYLE_SUPPORTED = "android.media.browse.CONTENT_STYLE_SUPPORTED"
     const val CONTENT_STYLE_LIST = 1
     const val CONTENT_STYLE_GRID = 2

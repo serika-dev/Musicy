@@ -32,52 +32,106 @@ final class LibraryStore: ObservableObject {
         await reload()
     }
 
+    /// The last known library, read off the main thread.
+    private struct Saved {
+        var feed: FeedResponse?
+        var dailyMixes: [DailyMix]?
+        var genres: [Genre]?
+        var playlists: [Playlist]?
+        var liked: [Track]?
+        var followed: [Artist]?
+        var recent: [Track]?
+        var albums: [Album]?
+        var profile: User?
+
+        static func read() -> Saved {
+            Saved(
+                feed: CatalogueCache.read(FeedResponse.self, key: CatalogueCache.feed),
+                dailyMixes: CatalogueCache.read([DailyMix].self, key: CatalogueCache.dailyMixes),
+                genres: CatalogueCache.read([Genre].self, key: CatalogueCache.genres),
+                playlists: CatalogueCache.read([Playlist].self, key: CatalogueCache.playlists),
+                liked: CatalogueCache.read([Track].self, key: CatalogueCache.liked),
+                followed: CatalogueCache.read([Artist].self, key: CatalogueCache.followed),
+                recent: CatalogueCache.read([Track].self, key: CatalogueCache.recent),
+                albums: CatalogueCache.read([Album].self, key: CatalogueCache.albums),
+                profile: CatalogueCache.read(User.self, key: CatalogueCache.profile)
+            )
+        }
+    }
+
+    /// Puts the last known library on screen while the real one loads.
+    private func showSaved() async {
+        let saved = await Task.detached(priority: .userInitiated) { Saved.read() }.value
+        if feed == nil { feed = saved.feed }
+        if dailyMixes.isEmpty { dailyMixes = saved.dailyMixes ?? [] }
+        if genres.isEmpty { genres = saved.genres ?? [] }
+        if playlists.isEmpty { playlists = saved.playlists ?? [] }
+        if likedSongs.isEmpty {
+            likedSongs = saved.liked ?? []
+            likedIds = Set(likedSongs.map(\.id))
+        }
+        if followedArtists.isEmpty { followedArtists = saved.followed ?? [] }
+        if recentlyPlayed.isEmpty { recentlyPlayed = saved.recent ?? [] }
+        if albums.isEmpty { albums = saved.albums ?? [] }
+        if profile == nil { profile = saved.profile }
+    }
+
     func reload() async {
         guard MusicyAPI.shared.isAuthenticated else { return }
         isLoading = true
         errorMessage = nil
+        if !hasLoaded { await showSaved() }
         let api = MusicyAPI.shared
 
-        // Sequential rather than concurrent: each call is cheap, and a single
-        // failure should never take the rest of the screen down with it.
-        feed = (try? await api.getFeed()) ?? CatalogueCache.read(FeedResponse.self, key: CatalogueCache.feed)
-        if let feed { CatalogueCache.write(feed, key: CatalogueCache.feed) }
+        // Side by side, and each on its own: one failure leaves what was there
+        // before instead of taking the rest of the screen down with it.
+        async let newFeed = try? await api.getFeed()
+        async let newMixes = try? await api.getDailyMixes()
+        async let newGenres = try? await api.getGenres()
+        async let newPlaylists = try? await api.getPlaylists().playlists
+        async let newLiked = try? await api.getLikedSongs().tracks
+        async let newFollowed = try? await api.getFollowedArtists()
+        async let newRecent = try? await api.getRecentlyPlayed()
+        async let newAlbums = try? await api.getAlbums().albums
+        async let newProfile = try? await api.getProfile()
 
-        dailyMixes = (try? await api.getDailyMixes()) ?? CatalogueCache.read([DailyMix].self, key: CatalogueCache.dailyMixes) ?? []
-        CatalogueCache.write(dailyMixes, key: CatalogueCache.dailyMixes)
-
-        genres = (try? await api.getGenres()) ?? CatalogueCache.read([Genre].self, key: CatalogueCache.genres) ?? []
-        CatalogueCache.write(genres, key: CatalogueCache.genres)
-
-        playlists = (try? await api.getPlaylists())?.playlists
-            ?? CatalogueCache.read([Playlist].self, key: CatalogueCache.playlists)
-            ?? []
-        CatalogueCache.write(playlists, key: CatalogueCache.playlists)
-
-        let liked = (try? await api.getLikedSongs())?.tracks
-            ?? CatalogueCache.read([Track].self, key: CatalogueCache.liked)
-            ?? []
-        likedSongs = liked
-        likedIds = Set(liked.map(\.id))
-        CatalogueCache.write(liked, key: CatalogueCache.liked)
-
-        followedArtists = (try? await api.getFollowedArtists())
-            ?? CatalogueCache.read([Artist].self, key: CatalogueCache.followed)
-            ?? []
-        CatalogueCache.write(followedArtists, key: CatalogueCache.followed)
-
-        recentlyPlayed = (try? await api.getRecentlyPlayed())
-            ?? CatalogueCache.read([Track].self, key: CatalogueCache.recent)
-            ?? []
-        CatalogueCache.write(recentlyPlayed, key: CatalogueCache.recent)
-
-        albums = (try? await api.getAlbums())?.albums
-            ?? CatalogueCache.read([Album].self, key: CatalogueCache.albums)
-            ?? []
-        CatalogueCache.write(albums, key: CatalogueCache.albums)
-
-        profile = (try? await api.getProfile()) ?? CatalogueCache.read(User.self, key: CatalogueCache.profile)
-        if let profile { CatalogueCache.write(profile, key: CatalogueCache.profile) }
+        if let value = await newFeed {
+            feed = value
+            CatalogueCache.write(value, key: CatalogueCache.feed)
+        }
+        if let value = await newMixes {
+            dailyMixes = value
+            CatalogueCache.write(value, key: CatalogueCache.dailyMixes)
+        }
+        if let value = await newGenres {
+            genres = value
+            CatalogueCache.write(value, key: CatalogueCache.genres)
+        }
+        if let value = await newPlaylists {
+            playlists = value
+            CatalogueCache.write(value, key: CatalogueCache.playlists)
+        }
+        if let value = await newLiked {
+            likedSongs = value
+            likedIds = Set(value.map(\.id))
+            CatalogueCache.write(value, key: CatalogueCache.liked)
+        }
+        if let value = await newFollowed {
+            followedArtists = value
+            CatalogueCache.write(value, key: CatalogueCache.followed)
+        }
+        if let value = await newRecent {
+            recentlyPlayed = value
+            CatalogueCache.write(value, key: CatalogueCache.recent)
+        }
+        if let value = await newAlbums {
+            albums = value
+            CatalogueCache.write(value, key: CatalogueCache.albums)
+        }
+        if let value = await newProfile {
+            profile = value
+            CatalogueCache.write(value, key: CatalogueCache.profile)
+        }
 
         if feed == nil, likedSongs.isEmpty, albums.isEmpty {
             errorMessage = "Couldn't reach the server. Pull to refresh once you're back online."
@@ -85,6 +139,7 @@ final class LibraryStore: ObservableObject {
 
         hasLoaded = true
         isLoading = false
+        AudioPlayer.shared.updateRemoteCommandState()
     }
 
     /// Pulls library metadata onto disk so the app can be browsed offline.
@@ -115,6 +170,7 @@ final class LibraryStore: ObservableObject {
             likedIds.insert(track.id)
             likedSongs.insert(track, at: 0)
         }
+        AudioPlayer.shared.updateRemoteCommandState()
 
         Task {
             do {
@@ -133,6 +189,7 @@ final class LibraryStore: ObservableObject {
                     likedSongs.removeAll { $0.id == track.id }
                 }
                 toast = "Couldn't update Liked Songs"
+                AudioPlayer.shared.updateRemoteCommandState()
             }
         }
     }
@@ -181,6 +238,10 @@ final class LibraryStore: ObservableObject {
     func signOut() {
         AudioPlayer.shared.stop()
         MusicyAPI.shared.signOut()
+        AppNavigator.shared.reset()
+        // Saved pages show before the network answers now, so the next account
+        // on this phone must not find the last one's.
+        CatalogueCache.clear()
         // The next person to sign in on this device should not inherit the
         // last account's searches.
         SearchHistory.clear()

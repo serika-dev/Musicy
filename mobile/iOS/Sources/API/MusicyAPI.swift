@@ -126,18 +126,7 @@ final class MusicyAPI: ObservableObject {
 
     // MARK: - Auth
 
-    func login(email: String, password: String) async throws -> AuthResponse {
-        let body = try JSONEncoder().encode(LoginRequest(email: email, password: password))
-        return try await decode(AuthResponse.self, path: "api/mobile/login", method: "POST", body: body)
-    }
-
-    func register(email: String, password: String, username: String, displayName: String) async throws -> AuthResponse {
-        let body = try JSONEncoder().encode(
-            RegisterRequest(email: email, password: password, username: username, displayName: displayName)
-        )
-        let data = try await request(path: "api/auth/register", method: "POST", body: body)
-        return try JSONDecoder().decode(AuthResponse.self, from: data)
-    }
+    // Signing in lives next to its screen, in SetupView.swift.
 
     func getPublicSettings() async throws -> PublicSettingsResponse {
         try await decode(PublicSettingsResponse.self, path: "api/settings/public")

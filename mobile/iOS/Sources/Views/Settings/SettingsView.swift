@@ -160,6 +160,8 @@ struct SettingsView: View {
                 Button("Sign out", role: .destructive) { store.signOut() }
             }
         }
+        .listClearsChrome()
+        .pageChrome()
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .task { await settings.pullFromAccount() }

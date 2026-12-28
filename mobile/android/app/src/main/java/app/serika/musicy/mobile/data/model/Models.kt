@@ -66,6 +66,10 @@ data class Track(
     val album: Album? = null,
     val featuredArtists: List<Artist>? = null
 ) {
+    val isLossless: Boolean
+        get() = format?.lowercase()?.removePrefix("audio/")?.removePrefix("x-") in
+            setOf("flac", "alac", "wav", "wave", "aiff", "aif")
+
     /** Cover art, preferring the track's own art over the album's. */
     val artworkUrl: String? get() = coverImageUrl ?: album?.coverImageUrl ?: artist?.imageUrl
 

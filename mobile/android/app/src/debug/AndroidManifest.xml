@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets the sign-in screen be checked without signing out. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".SignInPreviewActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Musicy"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- adb shell am broadcast -n app.serika.musicy.mobile/.CarCheckReceiver -->
+        <receiver
+            android:name=".CarCheckReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

@@ -1,5 +1,16 @@
 package app.serika.musicy.mobile.player
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import app.serika.musicy.mobile.backgroundGuard
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import app.serika.musicy.mobile.data.model.DailyMix
+import app.serika.musicy.mobile.data.model.Album
+import android.net.Uri
+import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import app.serika.musicy.mobile.data.MusicyRepository
@@ -11,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
  * MediaBrowser). Node ids are stable strings so a car can deep-link straight
  * back into a playlist after a restart.
  */
-class MusicyLibrary(private val repo: MusicyRepository) {
+class MusicyLibrary(private val context: Context, private val repo: MusicyRepository) {
 
     /**
      * Track lists keyed by the browse node they came from. Tapping one song in
@@ -20,37 +31,85 @@ class MusicyLibrary(private val repo: MusicyRepository) {
      */
     private val queues = ConcurrentHashMap<String, List<Track>>()
 
-    private fun resolve(path: String?): String? = repo.resolveUrl(path)
+    private val later = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundGuard)
 
+    /** What was saved last time, at once, with a fresh copy fetched for the next look. */
+    private suspend fun <T> quickly(load: suspend () -> T): T {
+        val saved = repo.saved(load) ?: return load()
+        if (!repo.isOfflineLocked()) later.launch { load() }
+        return saved
+    }
+
+    /** Covers as the car can load them. */
+    private fun resolve(path: String?): String? = CarArtProvider.uriFor(context, repo.resolveUrl(path))?.toString()
+
+    /** Three tabs, each with its symbol: a car shows four at most and truncates long names. */
     suspend fun rootChildren(): List<MediaItem> = listOf(
-        MediaItems.browsable(TAB_HOME, "Home", "Made for you", mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
-        MediaItems.browsable(TAB_LIBRARY, "Your Library", "Liked songs and playlists", mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
-        MediaItems.browsable(TAB_BROWSE, "Browse", "Albums, artists and genres", mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
-        MediaItems.browsable(TAB_MIXES, "Daily Mixes", "Fresh every day", grid = true, mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+        tab(TAB_HOME, "Home", "ic_car_home", grid = true),
+        tab(TAB_LIBRARY, "Library", "ic_car_library"),
+        tab(TAB_BROWSE, "Browse", "ic_car_browse")
+    )
+
+    private fun tab(id: String, title: String, icon: String, grid: Boolean = false) = MediaItems.browsable(
+        id, title, null, CarArtProvider.icon(icon).toString(), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, grid
+    )
+
+    private fun folder(id: String, title: String, icon: String, grid: Boolean = false, group: String? = null) =
+        MediaItems.browsable(
+            id, title, null, CarArtProvider.icon(icon).toString(), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, grid, group
+        )
+
+    /**
+     * Music on the very first screen, under headings, rather than a list of
+     * folders to dig through at a red light. Everything is asked for at once.
+     */
+    private suspend fun home(): List<MediaItem> = coroutineScope {
+        val mixes = async { runCatching { quickly { repo.dailyMixes() } }.getOrDefault(emptyList()) }
+        val feed = async { runCatching { quickly { repo.feed() } }.getOrNull() }
+        buildList {
+            add(folder(NODE_LIKED, "Liked Songs", "ic_liked", group = "Quick picks"))
+            add(folder(NODE_RECENT, "Recently played", "ic_car_recent", group = "Quick picks"))
+            mixes.await().take(6).forEach { add(mix(it, "Made for you")) }
+            feed.await()?.newReleases.orEmpty().distinctBy { it.id }.take(8).forEach { add(album(it, "New releases")) }
+        }
+    }
+
+    private fun mix(mix: DailyMix, group: String? = null) = MediaItems.browsable(
+        mediaId = mixId(mix.id),
+        title = mix.name,
+        subtitle = mix.description ?: "${mix.trackCount} tracks",
+        artworkUrl = resolve(mix.coverImageUrl ?: mix.tracks?.firstOrNull()?.artworkUrl),
+        mediaType = MediaMetadata.MEDIA_TYPE_PLAYLIST,
+        group = group
+    )
+
+    private fun album(album: Album, group: String? = null) = MediaItems.browsable(
+        mediaId = albumId(album.id),
+        title = album.title,
+        subtitle = album.artist?.name,
+        artworkUrl = resolve(album.coverImageUrl),
+        mediaType = MediaMetadata.MEDIA_TYPE_ALBUM,
+        group = group
     )
 
     suspend fun children(parentId: String): List<MediaItem> = when {
         parentId == ROOT -> rootChildren()
 
-        parentId == TAB_HOME -> buildList {
-            add(MediaItems.browsable(NODE_RECENT, "Recently played", null, mediaType = MediaMetadata.MEDIA_TYPE_PLAYLIST))
-            add(MediaItems.browsable(NODE_LIKED, "Liked Songs", null, mediaType = MediaMetadata.MEDIA_TYPE_PLAYLIST))
-            add(MediaItems.browsable(TAB_MIXES, "Made for you", null, grid = true))
-            add(MediaItems.browsable(NODE_NEW_RELEASES, "New releases", null, grid = true))
-        }
+        parentId == TAB_HOME -> home()
 
         parentId == TAB_LIBRARY -> listOf(
-            MediaItems.browsable(NODE_LIKED, "Liked Songs", null, mediaType = MediaMetadata.MEDIA_TYPE_PLAYLIST),
-            MediaItems.browsable(NODE_RECENT, "Recently played", null, mediaType = MediaMetadata.MEDIA_TYPE_PLAYLIST),
-            MediaItems.browsable(NODE_PLAYLISTS, "Playlists", null, grid = true),
-            MediaItems.browsable(NODE_FOLLOWED_ARTISTS, "Followed artists", null, grid = true)
+            folder(NODE_LIKED, "Liked Songs", "ic_liked"),
+            folder(NODE_RECENT, "Recently played", "ic_car_recent"),
+            folder(NODE_PLAYLISTS, "Playlists", "ic_car_library", grid = true),
+            folder(NODE_FOLLOWED_ARTISTS, "Followed artists", "ic_car_library", grid = true)
         )
 
         parentId == TAB_BROWSE -> listOf(
-            MediaItems.browsable(NODE_GENRES, "Genres", null, grid = true),
-            MediaItems.browsable(NODE_ALBUMS, "Albums", null, grid = true),
-            MediaItems.browsable(NODE_ARTISTS, "Artists", null, grid = true),
-            MediaItems.browsable(NODE_NEW_RELEASES, "New releases", null, grid = true)
+            folder(TAB_MIXES, "Daily Mixes", "ic_shuffle", grid = true),
+            folder(NODE_NEW_RELEASES, "New releases", "ic_car_browse", grid = true),
+            folder(NODE_GENRES, "Genres", "ic_car_browse"),
+            folder(NODE_ALBUMS, "Albums", "ic_car_library", grid = true),
+            folder(NODE_ARTISTS, "Artists", "ic_car_library", grid = true)
         )
 
         parentId == TAB_MIXES -> repo.dailyMixes().map { mix ->
@@ -63,9 +122,9 @@ class MusicyLibrary(private val repo: MusicyRepository) {
             )
         }
 
-        parentId == NODE_LIKED -> playableList(parentId, repo.likedSongs(limit = 200))
+        parentId == NODE_LIKED -> playableList(parentId, quickly { repo.likedSongs(limit = 200) })
 
-        parentId == NODE_RECENT -> playableList(parentId, repo.recentlyPlayed())
+        parentId == NODE_RECENT -> playableList(parentId, quickly { repo.recentlyPlayed() })
 
         parentId == NODE_PLAYLISTS -> repo.playlists(limit = 50).map { playlist ->
             MediaItems.browsable(
@@ -182,6 +241,7 @@ class MusicyLibrary(private val repo: MusicyRepository) {
     suspend fun queueFor(mediaId: String): List<Track> {
         queues[mediaId]?.let { return it }
         return when {
+            mediaId.startsWith(PREFIX_SHUFFLE) -> queueFor(mediaId.removePrefix(PREFIX_SHUFFLE)).shuffled()
             mediaId.startsWith(PREFIX_MIX) ||
                 mediaId.startsWith(PREFIX_ALBUM) ||
                 mediaId.startsWith(PREFIX_ARTIST) ||
@@ -212,7 +272,26 @@ class MusicyLibrary(private val repo: MusicyRepository) {
 
     private fun playableList(parentId: String, tracks: List<Track>): List<MediaItem> {
         cacheQueue(parentId, tracks)
-        return tracks.map { MediaItems.fromTrack(it, repo, parentId) }
+        val songs = tracks.map { track ->
+            val item = MediaItems.fromTrack(track, repo, parentId)
+            val cover = resolve(track.artworkUrl)?.let(Uri::parse)
+            item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(cover).build()).build()
+        }
+        if (tracks.size < 3 || parentId.startsWith(PREFIX_SEARCH)) return songs
+        // The one thing people want from a long list while driving.
+        val shuffle = MediaItem.Builder()
+            .setMediaId(PREFIX_SHUFFLE + parentId)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle("Shuffle")
+                    .setSubtitle("${tracks.size} songs")
+                    .setArtworkUri(CarArtProvider.icon("ic_shuffle"))
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .build()
+            )
+            .build()
+        return listOf(shuffle) + songs
     }
 
     companion object {
@@ -238,6 +317,7 @@ class MusicyLibrary(private val repo: MusicyRepository) {
         const val PREFIX_PLAYLIST = "playlist:"
         const val PREFIX_GENRE = "genre:"
         const val PREFIX_SEARCH = "search:"
+        const val PREFIX_SHUFFLE = "shuffle:"
 
         fun mixId(id: String) = PREFIX_MIX + id
         fun albumId(id: String) = PREFIX_ALBUM + id

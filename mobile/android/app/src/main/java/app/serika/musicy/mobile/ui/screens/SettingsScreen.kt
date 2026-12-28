@@ -1,5 +1,7 @@
 package app.serika.musicy.mobile.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import app.serika.musicy.mobile.ui.components.LocalArtPalette
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
@@ -30,9 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.serika.musicy.mobile.ui.topSafeInsets
 import app.serika.musicy.mobile.CrashReporter
 import app.serika.musicy.mobile.data.api.ApiClient
 import app.serika.musicy.mobile.player.SleepTimerState
+import app.serika.musicy.mobile.ui.components.clearOfChrome
 import app.serika.musicy.mobile.ui.Nav
 import app.serika.musicy.mobile.ui.components.BackButton
 import app.serika.musicy.mobile.ui.components.MusicyChip
@@ -68,15 +72,16 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
     var showDiagnostics by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { BackButton(nav::back) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                windowInsets = topSafeInsets,
+                title = { Text("Settings", style = MaterialTheme.typography.displayMedium) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = LocalArtPalette.current.background)
             )
         }
     ) { padding ->
-        LazyColumn(contentPadding = padding) {
+        LazyColumn(contentPadding = padding.clearOfChrome()) {
 
             // -- Android Auto ---------------------------------------------------
             item { SettingsHeader("Android Auto") }
@@ -102,7 +107,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
             }
 
             // -- Connect --------------------------------------------------------
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Musicy Connect") }
             item {
                 SettingsToggle(
@@ -166,7 +171,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
             }
 
             // -- Playback -------------------------------------------------------
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Listening mode") }
             item {
                 val mode = when {
@@ -204,7 +209,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
                 )
             }
 
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Playback") }
             item {
                 SettingsToggle(
@@ -292,7 +297,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
             }
 
             // -- Lyrics ---------------------------------------------------------
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Lyrics") }
             item {
                 SettingsToggle(
@@ -330,7 +335,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
             }
 
             // -- Privacy --------------------------------------------------------
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Privacy") }
             item {
                 SettingsToggle(
@@ -350,7 +355,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
             }
 
             // -- Appearance -----------------------------------------------------
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Appearance & feedback") }
             item {
                 SettingsToggle(
@@ -376,7 +381,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
             }
 
             // -- Storage --------------------------------------------------------
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Storage & offline") }
             item {
                 SettingsToggle(
@@ -424,7 +429,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
             }
 
             // -- Account --------------------------------------------------------
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Account") }
             item { SettingsRow("Server", ApiClient.normalizedBaseUrl(config)) {} }
             item { SettingsRow("Signed in as", config.userName ?: "Unknown") {} }
@@ -445,7 +450,7 @@ fun SettingsScreen(vm: MusicyViewModel, nav: Nav) {
             }
 
             // -- diagnostics -------------------------------------------------
-            item { MusicyDivider(Modifier.padding(vertical = 8.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item { SettingsHeader("Diagnostics") }
             item {
                 val reports = remember { CrashReporter.reports(context) }
@@ -601,8 +606,8 @@ private fun AndroidAutoHelpDialog(onDismiss: () -> Unit, onOpenAuto: () -> Unit)
 @Composable
 private fun SettingsHeader(text: String) {
     Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
+        text,
+        style = MaterialTheme.typography.titleLarge,
         color = Primary,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
     )

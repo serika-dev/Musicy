@@ -1,5 +1,19 @@
 package app.serika.musicy.mobile.ui.components
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -33,7 +47,7 @@ import kotlin.math.roundToInt
 private fun SingState.note(): String = when (status) {
     SingStatus.CHECKING -> "Checking this song…"
     SingStatus.READY -> "Turn the vocals down and sing along."
-    SingStatus.LOADING -> "Getting the song ready…"
+    SingStatus.LOADING -> "Turn the vocals down and sing along."
     SingStatus.SINGING -> ""
     SingStatus.FAILED -> "This song couldn't be loaded. Turn Sing off and on to try again."
     SingStatus.OFFLINE -> "Sing needs an internet connection."
@@ -47,14 +61,7 @@ private fun SingState.note(): String = when (status) {
     SingStatus.UNAVAILABLE -> "Sing isn't available for this song."
 }
 
-/** What the slider shows: some songs only have vocals on or off. */
-private fun SingState.shown(vocals: Float) = if (blend) vocals else vocals.roundToInt().toFloat()
-
-private fun SingState.label(vocals: Float) = when {
-    blend -> "${(vocals * 100).roundToInt()}%"
-    vocals >= 0.5f -> "On"
-    else -> "Off"
-}
+private fun percent(vocals: Float) = "${(vocals * 100).roundToInt()}%"
 
 /** Everything about Sing: on or off, vocal volume, asking for a song. */
 @Composable
@@ -80,10 +87,10 @@ fun SingSheet(vm: MusicyViewModel, onDismiss: () -> Unit) {
             if (state.status == SingStatus.SINGING && !remote) {
                 Row {
                     Text("Vocals", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text(state.label(vocals), style = MaterialTheme.typography.bodyLarge, color = OnSurfaceVariant)
+                    Text(percent(vocals), style = MaterialTheme.typography.bodyLarge, color = OnSurfaceVariant)
                 }
                 Slider(
-                    value = state.shown(vocals),
+                    value = vocals,
                     onValueChange = vm::setSingVocals,
                     onValueChangeFinished = vm::saveSingVocals,
                     modifier = Modifier.semantics { contentDescription = "Vocals" },
@@ -95,7 +102,7 @@ fun SingSheet(vm: MusicyViewModel, onDismiss: () -> Unit) {
                 )
                 if (!state.blend) {
                     Text(
-                        "This instrumental is a different recording, so the vocals can only be on or off.",
+                        "This song's vocal-free version is a different recording, so its vocals are off below 70% and fully on above it.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = OnSurfaceVariant
                     )
@@ -119,19 +126,14 @@ fun SingSheet(vm: MusicyViewModel, onDismiss: () -> Unit) {
 
 /** Next to the lyrics: the mic, with the vocal volume standing on top of it. */
 @Composable
-fun SingCapsule(vm: MusicyViewModel, modifier: Modifier = Modifier) {
+fun SingCapsule(vm: MusicyViewModel, modifier: Modifier = Modifier, sideways: Boolean = false) {
     val state by Sing.state.collectAsState()
     val on by Sing.on.collectAsState()
     val haptics = vm.settings.collectAsState().value.hapticFeedback
     var sheet by remember { mutableStateOf(false) }
     val singing = state.status == SingStatus.SINGING && !vm.isRemoteControlling
 
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (singing) VocalSlider(state, onChange = vm::setSingVocals, onDone = vm::saveSingVocals)
+    val mic: @Composable () -> Unit = {
         FilledIconButton(
             onClick = rememberHapticClick(haptics) {
                 when {
@@ -149,23 +151,39 @@ fun SingCapsule(vm: MusicyViewModel, modifier: Modifier = Modifier) {
             SingIcon(state, contentDescription = if (singing) "Turn Sing off" else "Sing")
         }
     }
+    if (sideways) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            if (singing) VocalRow(vm, Modifier.width(210.dp))
+            Spacer(Modifier.width(8.dp))
+            mic()
+        }
+    } else {
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (singing) {
+                val vocals by Sing.vocals.collectAsState()
+                Text(percent(vocals), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                VocalSlider(onChange = vm::setSingVocals, onDone = vm::saveSingVocals)
+            }
+            mic()
+        }
+    }
     if (sheet) SingSheet(vm, onDismiss = { sheet = false })
 }
 
-/** The mic, or a spinner while the song is being prepared. */
+/** The mic. Never a spinner: Sing is on the moment it is tapped. */
 @Composable
 fun SingIcon(state: SingState, contentDescription: String?, modifier: Modifier = Modifier.size(22.dp)) {
-    if (state.status == SingStatus.LOADING) {
-        CircularProgressIndicator(modifier = modifier, strokeWidth = 2.dp, color = LocalContentColor.current)
-    } else {
-        Icon(Icons.Default.MicExternalOn, contentDescription = contentDescription, modifier = modifier)
-    }
+    Icon(Icons.Default.MicExternalOn, contentDescription = contentDescription, modifier = modifier)
 }
 
 @Composable
-private fun VocalSlider(state: SingState, onChange: (Float) -> Unit, onDone: () -> Unit) {
+private fun VocalSlider(onChange: (Float) -> Unit, onDone: () -> Unit) {
     val vocals by Sing.vocals.collectAsState()
-    val shown = state.shown(vocals)
+    val shown = vocals
     val change by rememberUpdatedState(onChange)
     val done by rememberUpdatedState(onDone)
     Box(
@@ -187,8 +205,8 @@ private fun VocalSlider(state: SingState, onChange: (Float) -> Unit, onDone: () 
             }
             .semantics(mergeDescendants = true) {
                 contentDescription = "Vocals"
-                stateDescription = state.label(vocals)
-                progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f, if (state.blend) 0 else 1)
+                stateDescription = percent(vocals)
+                progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f, 0)
                 setProgress {
                     change(it.coerceIn(0f, 1f))
                     done()
@@ -201,25 +219,70 @@ private fun VocalSlider(state: SingState, onChange: (Float) -> Unit, onDone: () 
     }
 }
 
-/** One of the buttons under the player: an icon with its name below it. */
+/**
+ * The vocal volume, right in the player while Sing is on: slide or tap anywhere
+ * on the bar. It ticks at both ends, so silent and full are easy to find by feel.
+ */
 @Composable
-fun PlayerAction(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-    icon: @Composable () -> Unit
-) {
-    TextButton(
-        onClick = onClick,
-        modifier = modifier,
-        contentPadding = PaddingValues(vertical = 8.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = if (active) Primary else OnSurfaceVariant)
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            icon()
-            Spacer(Modifier.height(4.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+fun VocalRow(vm: MusicyViewModel, modifier: Modifier = Modifier) {
+    val vocals by Sing.vocals.collectAsState()
+    val palette = LocalArtPalette.current
+    val view = LocalView.current
+    var held by remember { mutableStateOf(false) }
+    val thickness = animateFloatAsState(if (held) 16f else 9f, label = "vocalBar")
+    fun put(value: Float) {
+        // Close to an end means that end.
+        val next = if (value < 0.02f) 0f else if (value > 0.98f) 1f else value
+        val before = Sing.vocals.value
+        if (next != before && (next == 0f || next == 1f)) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        vm.setSingVocals(next)
+    }
+    Row(modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Vocals", style = MaterialTheme.typography.labelLarge, color = Color.White)
+        Canvas(
+            Modifier
+                .weight(1f)
+                .padding(horizontal = 14.dp)
+                .fillMaxHeight()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        held = true
+                        put((down.position.x / size.width).coerceIn(0f, 1f))
+                        horizontalDrag(down.id) { change ->
+                            change.consume()
+                            put((change.position.x / size.width).coerceIn(0f, 1f))
+                        }
+                        held = false
+                        vm.saveSingVocals()
+                    }
+                }
+                .semantics {
+                    contentDescription = "Vocal volume"
+                    stateDescription = percent(vocals)
+                    progressBarRangeInfo = ProgressBarRangeInfo(vocals, 0f..1f)
+                    setProgress {
+                        put(it.coerceIn(0f, 1f))
+                        vm.saveSingVocals()
+                        true
+                    }
+                }
+        ) {
+            val height = thickness.value.dp.toPx()
+            val top = (size.height - height) / 2f
+            val bar = Path().apply { addRoundRect(RoundRect(0f, top, size.width, top + height, CornerRadius(height / 2f))) }
+            clipPath(bar) {
+                drawRect(Color.White.copy(alpha = 0.22f), Offset(0f, top), Size(size.width, height))
+                drawRect(palette.accent, Offset(0f, top), Size(size.width * vocals, height))
+            }
         }
+        Text(
+            percent(vocals),
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            color = palette.accent,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(44.dp)
+        )
     }
 }

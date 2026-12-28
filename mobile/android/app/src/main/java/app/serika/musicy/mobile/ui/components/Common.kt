@@ -1,5 +1,18 @@
 package app.serika.musicy.mobile.ui.components
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.rounded.AddToQueue
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -15,11 +28,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.*
@@ -31,11 +44,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
+import app.serika.musicy.mobile.ui.topSafePadding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,7 +67,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import app.serika.musicy.mobile.data.model.Track
 import app.serika.musicy.mobile.player.PlaybackPosition
-import app.serika.musicy.mobile.ui.theme.LikeRed
+import app.serika.musicy.mobile.ui.theme.OnAccent
 import app.serika.musicy.mobile.ui.theme.OnSurfaceVariant
 import app.serika.musicy.mobile.ui.theme.Outline
 import app.serika.musicy.mobile.ui.theme.Primary
@@ -94,7 +115,7 @@ fun formatDurationMs(ms: Long): String = formatDuration((ms / 1000).toInt())
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.marquee(enabled: Boolean = true): Modifier =
-    if (enabled) this.basicMarquee(iterations = Int.MAX_VALUE, delayMillis = 1_500) else this
+    if (enabled) this.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 1_500, initialDelayMillis = 1_500) else this
 
 /** Cover art with a violet-tinted placeholder when a URL is missing. */
 @Composable
@@ -138,6 +159,10 @@ fun Artwork(
     }
 }
 
+/**
+ * A section's title. When there is more to see the title itself is the way in,
+ * marked with an arrow: a bigger target than a separate "View all", and quieter.
+ */
 @Composable
 fun SectionHeader(
     title: String,
@@ -146,29 +171,96 @@ fun SectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .then(
+                if (onAction != null) {
+                    Modifier.clickable(onClickLabel = actionLabel ?: "See all", role = Role.Button, onClick = onAction)
+                } else Modifier
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+            if (onAction != null) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = OnSurfaceVariant,
+                    modifier = Modifier.padding(start = 2.dp).size(26.dp)
                 )
             }
         }
-        if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) {
-                Text(actionLabel, style = MaterialTheme.typography.labelMedium, color = Primary)
-            }
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = OnSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+    }
+}
+
+/**
+ * Slide a song to the right to queue it. The same thing is in the song's menu,
+ * so nobody has to discover or perform the gesture.
+ */
+@Composable
+fun SwipeToQueue(onQueue: (() -> Unit)?, content: @Composable () -> Unit) {
+    if (onQueue == null) {
+        content()
+        return
+    }
+    val palette = LocalArtPalette.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val queue by rememberUpdatedState(onQueue)
+    Box {
+        Icon(
+            Icons.Rounded.AddToQueue,
+            contentDescription = null,
+            tint = palette.accent,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 22.dp)
+                .size(24.dp)
+                .graphicsLayer {
+                    val pull = (offset.value / 72.dp.toPx()).coerceIn(0f, 1f)
+                    alpha = pull
+                    scaleX = 0.6f + 0.4f * pull
+                    scaleY = scaleX
+                }
+        )
+        Box(
+            Modifier
+                .graphicsLayer { translationX = offset.value }
+                .pointerInput(Unit) {
+                    val enough = 72.dp.toPx()
+                    var armed = false
+                    detectHorizontalDragGestures(
+                        onDragStart = { armed = false },
+                        onDragEnd = {
+                            if (armed) queue()
+                            scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 420f)) }
+                        },
+                        onDragCancel = { scope.launch { offset.animateTo(0f) } }
+                    ) { change, amount ->
+                        // Only to the right; past the mark it gets heavier.
+                        val drag = if (offset.value > enough) amount * 0.3f else amount
+                        val next = (offset.value + drag).coerceAtLeast(0f)
+                        if (next > 0f) change.consume()
+                        if ((next >= enough) != armed) {
+                            armed = next >= enough
+                            if (armed) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        scope.launch { offset.snapTo(next) }
+                    }
+                }
+        ) { content() }
     }
 }
 
@@ -187,24 +279,26 @@ fun MediaCard(
     width: Dp = 148.dp,
     circular: Boolean = false,
     icon: ImageVector = Icons.Default.Album,
-    onPlay: (() -> Unit)? = null
+    onPlay: (() -> Unit)? = null,
+    coverKey: String? = null
 ) {
+    val source = rememberCoverSource(coverKey, title, imageUrl, if (circular) width / 2 else 14.dp, onClick)
     Column(
         modifier = modifier
             .width(width)
             .clip(RoundedCornerShape(12.dp))
             // Holding a card starts it, so the small play badge is a shortcut
             // rather than the only way in.
-            .combinedClickable(onClick = onClick, onLongClick = onPlay)
+            .combinedClickable(onClick = source.open, onLongClick = onPlay)
             .padding(6.dp)
     ) {
         Box {
             Artwork(
                 url = imageUrl,
                 contentDescription = title,
-                shape = if (circular) CircleShape else RoundedCornerShape(10.dp),
+                shape = if (circular) CircleShape else RoundedCornerShape(14.dp),
                 icon = icon,
-                modifier = Modifier
+                modifier = source.modifier
                     .size(width - 12.dp)
                     .aspectRatio(1f)
             )
@@ -217,7 +311,7 @@ fun MediaCard(
                         .size(38.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = Primary,
-                        contentColor = Color.White
+                        contentColor = OnAccent
                     )
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = "Play $title")
@@ -257,21 +351,23 @@ fun GridCover(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     circular: Boolean = false,
-    icon: ImageVector = Icons.Default.Album
+    icon: ImageVector = Icons.Default.Album,
+    coverKey: String? = null
 ) {
+    val source = rememberCoverSource(coverKey, title, imageUrl, if (circular) 200.dp else 14.dp, onClick)
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = onClick)
+            .combinedClickable(onClick = source.open)
             .padding(8.dp),
         horizontalAlignment = if (circular) Alignment.CenterHorizontally else Alignment.Start
     ) {
         Artwork(
             url = imageUrl,
             contentDescription = title,
-            shape = if (circular) CircleShape else RoundedCornerShape(12.dp),
+            shape = if (circular) CircleShape else RoundedCornerShape(14.dp),
             icon = icon,
-            modifier = Modifier
+            modifier = source.modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
         )
@@ -298,7 +394,7 @@ fun GridCover(
     }
 }
 
-/** One row in a track list. Shows a violet title while it is the active song. */
+/** One row in a track list. Takes its colours from the page it is on. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(
@@ -318,10 +414,14 @@ fun TrackRow(
     onToggleLike: (() -> Unit)? = null,
     onMore: (() -> Unit)? = null
 ) {
+    val palette = LocalArtPalette.current
+    // Numbered lists belong to one cover, so their titles take its colour.
+    val onArtPage = index != null
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (selected == true) Primary.copy(alpha = 0.14f) else Color.Transparent)
+            .heightIn(min = 60.dp)
+            .background(if (selected == true) palette.accent.copy(alpha = 0.14f) else Color.Transparent)
             // Long-press starts multi-select; otherwise it opens the overflow menu.
             .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: onMore)
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -337,12 +437,12 @@ fun TrackRow(
         if (index != null && !showArtwork) {
             Box(modifier = Modifier.width(28.dp), contentAlignment = Alignment.Center) {
                 if (isCurrent && isPlaying) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Primary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 } else {
                     Text(
                         "$index",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (isCurrent) Primary else OnSurfaceVariant
+                        color = if (isCurrent) palette.accent else palette.soft
                     )
                 }
             }
@@ -361,14 +461,14 @@ fun TrackRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleSmall,
-                color = if (isCurrent) Primary else MaterialTheme.colorScheme.onSurface,
+                color = if (isCurrent || onArtPage) palette.accent else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = track.artistLine,
                 style = MaterialTheme.typography.bodySmall,
-                color = OnSurfaceVariant,
+                color = palette.soft,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -379,34 +479,36 @@ fun TrackRow(
                     .padding(end = 4.dp)
                     .size(14.dp),
                 strokeWidth = 2.dp,
-                color = Primary
+                color = palette.accent
             )
             isDownloaded -> Icon(
                 Icons.Default.DownloadDone,
                 contentDescription = "Downloaded",
-                tint = Primary,
+                tint = palette.accent,
                 modifier = Modifier.size(16.dp)
             )
         }
         Text(
             text = formatDuration(track.duration),
             style = MaterialTheme.typography.bodySmall,
-            color = OnSurfaceVariant,
+            color = palette.soft,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
-        if (onToggleLike != null) {
+        // Liking lives in the row's menu; the heart only appears once it means
+        // something, which leaves the title room to breathe.
+        if (isLiked && onToggleLike != null) {
             IconButton(onClick = onToggleLike, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = if (isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
-                    tint = if (isLiked) LikeRed else OnSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
+                    Icons.Default.Favorite,
+                    contentDescription = "Remove from Liked Songs",
+                    tint = palette.accent,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
         if (onMore != null) {
             IconButton(onClick = onMore, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = OnSurfaceVariant, modifier = Modifier.size(19.dp))
+                Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = palette.soft, modifier = Modifier.size(19.dp))
             }
         }
     }
@@ -534,7 +636,7 @@ fun MusicyChip(
     Surface(
         modifier = modifier.clip(CircleShape).clickable(onClick = onClick),
         color = if (selected) Primary else SurfaceVariant,
-        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+        contentColor = if (selected) OnAccent else MaterialTheme.colorScheme.onSurface
     ) {
         Text(
             text = label,
@@ -557,13 +659,14 @@ fun PlayPauseButton(
         modifier = modifier.size(size),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = Primary,
-            contentColor = Color.White
+            contentColor = OnAccent
         )
     ) {
-        Icon(
-            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+        MorphIcon(
+            if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
             contentDescription = if (isPlaying) "Pause" else "Play",
-            modifier = Modifier.size(size * 0.5f)
+            tint = OnAccent,
+            size = size * 0.5f
         )
     }
 }
@@ -578,4 +681,142 @@ fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun MusicyDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(modifier = modifier, color = Outline)
+}
+
+/**
+ * The top of a main page: a large title that scrolls away with the content,
+ * and your picture, which leads to your profile.
+ */
+@Composable
+fun RootHeader(
+    title: String,
+    avatarUrl: String?,
+    onProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .topSafePadding()
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.displayMedium,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        actions()
+        GlassButton(onClick = onProfile, label = "Your profile", size = 44.dp) {
+            Artwork(
+                url = avatarUrl,
+                contentDescription = "Your profile",
+                shape = CircleShape,
+                icon = Icons.Default.Person,
+                modifier = Modifier.size(38.dp)
+            )
+        }
+    }
+}
+
+/** Dissolves a scrolling label at both ends instead of slicing through letters. */
+fun Modifier.fadingSides(width: Dp = 18.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val edge = (width.toPx() / size.width).coerceAtMost(0.2f)
+        val mask = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            edge to Color.Black,
+            1f - edge to Color.Black,
+            1f to Color.Transparent
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+        }
+    }
+
+/**
+ * One line that takes the largest size at which it fits. Only a title too long
+ * for even the smallest size scrolls, and then with soft edges.
+ */
+@Composable
+fun FittedTitle(text: String, color: Color, animate: Boolean, modifier: Modifier = Modifier) {
+    val base = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Black)
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val fitting = remember(text, width, base) {
+            listOf(32, 29, 26, 23, 21).firstOrNull { size ->
+                measurer.measure(text, base.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width <= width
+            }
+        }
+        if (fitting != null) {
+            Text(text, style = base.copy(fontSize = fitting.sp), color = color, maxLines = 1, softWrap = false)
+        } else {
+            Text(
+                text,
+                style = base.copy(fontSize = 23.sp),
+                color = color,
+                maxLines = 1,
+                overflow = if (animate) TextOverflow.Clip else TextOverflow.Ellipsis,
+                modifier = if (animate) {
+                    // The nudge keeps the first letter out of the faded edge at rest.
+                    Modifier
+                        .layout { measurable, limits ->
+                            val lead = 18.dp.roundToPx()
+                            val placeable = measurable.measure(limits.copy(minWidth = 0, maxWidth = limits.maxWidth + lead))
+                            layout(limits.maxWidth, placeable.height) { placeable.place(-lead, 0) }
+                        }
+                        .fadingSides()
+                        .marquee(true)
+                        .padding(start = 18.dp)
+                } else Modifier
+            )
+        }
+    }
+}
+
+/** A single line that scrolls only if it has to, and then with soft ends. */
+@Composable
+fun ScrollingLabel(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    color: Color,
+    animate: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = constraints.maxWidth
+        val fits = remember(text, width, style) {
+            measurer.measure(text, style, maxLines = 1, softWrap = false).size.width <= width
+        }
+        if (fits || !animate) {
+            Text(text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(
+                text,
+                style = style,
+                color = color,
+                maxLines = 1,
+                modifier = Modifier
+                    .layout { measurable, limits ->
+                        // Reaches into the gap on the left, so the first letter
+                        // rests in line with the text below it, clear of the fade.
+                        val lead = 10.dp.roundToPx()
+                        val placeable = measurable.measure(limits.copy(minWidth = 0, maxWidth = limits.maxWidth + lead))
+                        layout(limits.maxWidth, placeable.height) { placeable.place(-lead, 0) }
+                    }
+                    .fadingSides(10.dp)
+                    .marquee(true)
+                    .padding(start = 10.dp)
+            )
+        }
+    }
 }

@@ -33,7 +33,8 @@ final class AudioPlayer: ObservableObject {
     let player = AVPlayer()
 
     @Published private(set) var currentTrack: Track?
-    @Published private(set) var queue: [Track] = []
+    // The system buttons depend on these three, whoever changes them.
+    @Published private(set) var queue: [Track] = [] { didSet { updateRemoteCommandState() } }
     @Published private(set) var currentIndex: Int = 0
     @Published private(set) var isPlaying = false
     /// Read `clock.position` in views; only the scrubber and lyrics need it.
@@ -41,8 +42,8 @@ final class AudioPlayer: ObservableObject {
 
     var position: Double { clock.position }
     var duration: Double { clock.duration }
-    @Published var shuffle = false
-    @Published var repeatMode: RepeatMode = .off
+    @Published var shuffle = false { didSet { updateRemoteCommandState() } }
+    @Published var repeatMode: RepeatMode = .off { didSet { updateRemoteCommandState() } }
 
     /// Seconds left on the sleep timer, or nil when it is not armed.
     @Published private(set) var sleepRemaining: TimeInterval?
@@ -63,26 +64,39 @@ final class AudioPlayer: ObservableObject {
     private var listenStartedAt: Date?
     private var listenAccumulated: TimeInterval = 0
     private var sleepTimer: Timer?
+    private var sessionObservers: [NSObjectProtocol] = []
+    /// What the listener asked for, which outlives a phone call pausing us.
+    private var wantsPlayback = false
+    private var resumeAfterInterruption = false
+    private var artwork: (trackId: String, image: MPMediaItemArtwork)?
+    private var artworkRequest: String?
+    private var lyrics: (trackId: String, text: String)?
+
+    var hasNext: Bool {
+        !queue.isEmpty && (currentIndex + 1 < queue.count || repeatMode == .all)
+    }
 
     private init() {
         configureSession()
         observePlayer()
+        observeAudioSession()
         setupRemoteCommands()
         savedQueue = Self.loadSavedQueue()
     }
 
     private func configureSession() {
         do {
-            // A2DP routing comes with .playback already; .allowBluetooth only
-            // adds the mono HFP route, which is wrong for music.
+            // Bluetooth and AirPlay come with .playback already; asking for them
+            // as options is only valid for recording and makes the call fail.
+            // The long-form policy is what allows AirPlay 2 to several rooms.
             try AVAudioSession.sharedInstance().setCategory(
                 .playback,
                 mode: .default,
-                options: [.allowAirPlay]
+                policy: .longFormAudio,
+                options: []
             )
-            try AVAudioSession.sharedInstance().setActive(true)
         } catch {
-            print("Audio session error: \(error)")
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         }
     }
 
@@ -106,7 +120,9 @@ final class AudioPlayer: ObservableObject {
                 guard let self else { return }
                 self.clock.position = time.seconds.isFinite ? time.seconds : 0
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
+                    let changed = abs(self.clock.duration - itemDuration) > 0.5
                     self.clock.duration = itemDuration
+                    if changed { self.updateNowPlayingInfo() }
                 }
             }
         }
@@ -121,14 +137,22 @@ final class AudioPlayer: ObservableObject {
         }
     }
 
+    // MARK: - System controls
+
+    /// Lock screen, Control Center, headphones, CarPlay and Apple Watch all
+    /// arrive here.
     private func setupRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in
-            DispatchQueue.main.async { self?.player.play() }
+            DispatchQueue.main.async { self?.resume() }
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
-            DispatchQueue.main.async { self?.player.pause() }
+            DispatchQueue.main.async { self?.pause() }
+            return .success
+        }
+        center.stopCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.pause() }
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
@@ -145,9 +169,126 @@ final class AudioPlayer: ObservableObject {
         }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            DispatchQueue.main.async { self?.seek(to: event.positionTime) }
+            let target = event.positionTime
+            DispatchQueue.main.async { self?.seek(to: target) }
             return .success
         }
+        // The system shows either track buttons or ±15 s buttons, never both,
+        // and for songs the track buttons are the useful pair.
+        center.skipForwardCommand.isEnabled = false
+        center.skipBackwardCommand.isEnabled = false
+
+        center.changeShuffleModeCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
+            let wanted = event.shuffleType != .off
+            DispatchQueue.main.async {
+                guard let self, self.shuffle != wanted else { return }
+                self.toggleShuffle()
+            }
+            return .success
+        }
+        center.changeRepeatModeCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
+            let wanted: RepeatMode
+            switch event.repeatType {
+            case .one: wanted = .one
+            case .all: wanted = .all
+            default: wanted = .off
+            }
+            DispatchQueue.main.async {
+                self?.repeatMode = wanted
+                self?.onStateChanged?()
+            }
+            return .success
+        }
+        center.changePlaybackRateCommand.supportedPlaybackRates = [0.75, 1, 1.25, 1.5, 2]
+        center.changePlaybackRateCommand.addTarget { event in
+            guard let event = event as? MPChangePlaybackRateCommandEvent else { return .commandFailed }
+            let wanted = Double(event.playbackRate)
+            DispatchQueue.main.async { SettingsStore.shared.playbackSpeed = wanted }
+            return .success
+        }
+        center.likeCommand.localizedTitle = "Add to Liked Songs"
+        center.likeCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let track = self?.currentTrack else { return }
+                LibraryStore.shared.toggleLike(track)
+            }
+            return .success
+        }
+    }
+
+    /// Mirrors app state back to the system, so its buttons show the truth.
+    func updateRemoteCommandState() {
+        let center = MPRemoteCommandCenter.shared()
+        let hasTrack = currentTrack != nil
+        center.nextTrackCommand.isEnabled = hasNext
+        center.previousTrackCommand.isEnabled = hasTrack
+        center.changePlaybackPositionCommand.isEnabled = hasTrack
+        center.changeShuffleModeCommand.currentShuffleType = shuffle ? .items : .off
+        switch repeatMode {
+        case .off: center.changeRepeatModeCommand.currentRepeatType = .off
+        case .all: center.changeRepeatModeCommand.currentRepeatType = .all
+        case .one: center.changeRepeatModeCommand.currentRepeatType = .one
+        }
+        center.likeCommand.isEnabled = hasTrack
+        center.likeCommand.isActive = currentTrack.map { LibraryStore.shared.isLiked($0.id) } ?? false
+    }
+
+    private func observeAudioSession() {
+        let center = NotificationCenter.default
+        sessionObservers.append(center.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume)
+            DispatchQueue.main.async { self?.handleInterruption(type, shouldResume: shouldResume) }
+        })
+        sessionObservers.append(center.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+            // Headphones came out or the car was left: never carry on out loud.
+            DispatchQueue.main.async { self?.pause() }
+        })
+        sessionObservers.append(center.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.async { self?.recoverFromReset() }
+        })
+    }
+
+    private func handleInterruption(_ type: AVAudioSession.InterruptionType, shouldResume: Bool) {
+        switch type {
+        case .began:
+            // The system has already silenced us. Remember whether to come back.
+            resumeAfterInterruption = wantsPlayback
+            player.pause()
+        case .ended:
+            let resumeNow = resumeAfterInterruption && shouldResume
+            resumeAfterInterruption = false
+            if resumeNow { resume() } else { wantsPlayback = false }
+        @unknown default:
+            break
+        }
+    }
+
+    /// iOS restarted its audio services: everything we held is dead.
+    private func recoverFromReset() {
+        guard currentTrack != nil else { return }
+        let resumeAt = position
+        configureSession()
+        loadCurrent(autoPlay: false)
+        seek(to: resumeAt)
     }
 
     // MARK: - Transport
@@ -200,12 +341,22 @@ final class AudioPlayer: ObservableObject {
     }
 
     func toggle() {
-        if isPlaying {
-            player.pause()
-        } else {
-            player.play()
-            if rate != 1 { player.rate = rate }
-        }
+        if isPlaying { pause() } else { resume() }
+    }
+
+    func resume() {
+        guard player.currentItem != nil else { return }
+        // Only now, not at launch: activating stops other apps' audio.
+        try? AVAudioSession.sharedInstance().setActive(true)
+        wantsPlayback = true
+        player.play()
+        if rate != 1 { player.rate = rate }
+    }
+
+    func pause() {
+        wantsPlayback = false
+        resumeAfterInterruption = false
+        player.pause()
     }
 
     func next() {
@@ -246,6 +397,7 @@ final class AudioPlayer: ObservableObject {
     func setRate(_ value: Float) {
         rate = min(max(value, 0.5), 2)
         if isPlaying { player.rate = rate }
+        updateNowPlayingInfo()
     }
 
     /// Jumps by the user's configured step, used by the ±N second buttons.
@@ -271,7 +423,7 @@ final class AudioPlayer: ObservableObject {
                 timer.invalidate()
                 self.sleepTimer = nil
                 self.sleepRemaining = nil
-                self.player.pause()
+                self.pause()
             } else {
                 self.sleepRemaining = remaining
             }
@@ -313,7 +465,7 @@ final class AudioPlayer: ObservableObject {
     }
 
     func stop() {
-        player.pause()
+        pause()
         player.replaceCurrentItem(with: nil)
         flushListen()
         cancelSleepTimer()
@@ -322,6 +474,7 @@ final class AudioPlayer: ObservableObject {
         currentIndex = 0
         isPlaying = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        updateRemoteCommandState()
         onStateChanged?()
     }
 
@@ -350,10 +503,7 @@ final class AudioPlayer: ObservableObject {
         clock.duration = Double(track.duration ?? 0)
         listenAccumulated = 0
         listenStartedAt = nil
-        if autoPlay {
-            player.play()
-            if rate != 1 { player.rate = rate }
-        }
+        if autoPlay { resume() }
         updateNowPlayingInfo()
         loadLyrics(for: track)
         persistQueue()
@@ -371,15 +521,15 @@ final class AudioPlayer: ObservableObject {
         if sleepAtEndOfTrack {
             // The user asked to stop after *this* song, and it just ended.
             sleepAtEndOfTrack = false
-            player.pause()
+            pause()
             return
         }
         if repeatMode == .one {
             seek(to: 0)
-            player.play()
+            resume()
             return
         }
-        next()
+        if hasNext { next() } else { wantsPlayback = false }
     }
 
     private func resumeListenTimer() {
@@ -403,15 +553,26 @@ final class AudioPlayer: ObservableObject {
         Task { try? await MusicyAPI.shared.recordPlay(trackId: trackId, seconds: seconds) }
     }
 
+    /// Rebuilds the whole entry each time. Artwork and lyrics arrive later and
+    /// are kept, or they would vanish on the next play or pause.
     private func updateNowPlayingInfo() {
+        updateRemoteCommandState()
         guard let track = currentTrack else { return }
-        var info = [String: Any]()
-        info[MPMediaItemPropertyTitle] = track.title
-        info[MPMediaItemPropertyArtist] = track.artistLine
-        info[MPMediaItemPropertyAlbumTitle] = track.album?.title
-        info[MPMediaItemPropertyPlaybackDuration] = NSNumber(value: duration > 0 ? duration : Double(track.duration ?? 0))
-        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = NSNumber(value: position)
-        info[MPNowPlayingInfoPropertyPlaybackRate] = NSNumber(value: isPlaying ? 1.0 : 0.0)
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyArtist: track.artistLine,
+            MPMediaItemPropertyPlaybackDuration: duration > 0 ? duration : Double(track.duration ?? 0),
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            // The real rate, so the lock screen's bar moves at the right speed.
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(rate),
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyPlaybackQueueIndex: currentIndex,
+            MPNowPlayingInfoPropertyPlaybackQueueCount: queue.count
+        ]
+        if let album = track.album?.title { info[MPMediaItemPropertyAlbumTitle] = album }
+        if let artwork, artwork.trackId == track.id { info[MPMediaItemPropertyArtwork] = artwork.image }
+        if let lyrics, lyrics.trackId == track.id { info[MPMediaItemPropertyLyrics] = lyrics.text }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
 
         loadArtwork(for: track)
@@ -419,15 +580,11 @@ final class AudioPlayer: ObservableObject {
 
     private func loadLyrics(for track: Track) {
         Task {
-            let lyrics = try? await MusicyAPI.shared.getLyrics(trackId: track.id)
-            let text = lyrics?.plainLyrics ?? lyrics?.syncedLyrics
-            guard let text, !text.isEmpty else { return }
-            await MainActor.run {
-                guard self.currentTrack?.id == track.id else { return }
-                var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-                info[MPMediaItemPropertyLyrics] = text
-                MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-            }
+            let response = try? await MusicyAPI.shared.getLyrics(trackId: track.id)
+            guard let text = response?.plainLyrics ?? response?.syncedLyrics, !text.isEmpty,
+                  self.currentTrack?.id == track.id else { return }
+            self.lyrics = (trackId: track.id, text: text)
+            self.updateNowPlayingInfo()
         }
     }
 
@@ -449,20 +606,18 @@ final class AudioPlayer: ObservableObject {
         return try? JSONDecoder().decode(SavedQueue.self, from: data)
     }
 
-    private var artworkTrackId: String?
-
     private func loadArtwork(for track: Track) {
-        guard artworkTrackId != track.id, let url = MusicyAPI.shared.absoluteURL(track.artworkUrl) else { return }
-        artworkTrackId = track.id
+        guard artwork?.trackId != track.id, artworkRequest != track.id,
+              let url = MusicyAPI.shared.absoluteURL(track.artworkUrl) else { return }
+        artworkRequest = track.id
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let image = UIImage(data: data) else { return }
-            await MainActor.run {
-                guard self.currentTrack?.id == track.id else { return }
-                var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-                info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-                MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-            }
+            let image = await ImageStore.shared.load(url, maxPixel: 1200)
+            guard let image, self.currentTrack?.id == track.id else { return }
+            self.artwork = (
+                trackId: track.id,
+                image: MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            )
+            self.updateNowPlayingInfo()
         }
     }
 }

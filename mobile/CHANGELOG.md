@@ -12,13 +12,61 @@ wrapper, which has been removed from the repository.
 
 ## [Unreleased]
 
+---
+
+## [1.9.0]
+
+### Changed
+- **New design.** Every page wears the colours of its cover: art runs edge to
+  edge and dissolves into the page, text is always checked for contrast, and
+  Home, Library, Search, Profile, Settings and all sheets follow the song that
+  is playing. Navigation and the mini player are floating glass controls that
+  bend and blur what is behind them (tinted on Android 11 and older).
+- **Navigation.** Three tabs you can tap, or hold and slide between. Back and
+  "more" sit beside them, within reach of a thumb. Profile is behind your
+  picture.
+- **Player and lyrics.** New full player, a scrubber that swells under your
+  finger, and left-aligned lyrics where lines further away drift out of focus.
+  Romanized lyrics sit under the word they belong to; a line that can't be
+  matched for certain keeps its reading on one line below.
+- **Sign in** has the Serika look, with a serika.art artwork and its artist.
+- **Landscape.** The player puts the cover on the left, dissolving into the
+  controls on the right. Lyrics get two columns, and the tabs and mini player
+  share one row.
+- **In the car.** Android Auto and CarPlay show covers throughout, and music
+  under headings on the first screen instead of a list of folders. Song lists
+  start with Shuffle. "Play ... on Musicy" now finds songs by name.
+- **Much faster (Android).** Pages open on what was saved last time and refresh
+  quietly, streamed songs are kept for instant replays, covers load at the size
+  they are shown, and a startup profile has Android compile the app's code
+  before first use.
+- **Sing starts at once (Android).** The version without vocals is fetched when
+  a song starts and decoded while it comes in, instead of after both recordings
+  were complete. On mobile data it is only fetched when you use Sing.
+- **Soft vocals.** The vocal volume is a percentage from 0 to 100 with finer
+  steps at the quiet end, so the singer can stay on softly as a backing track.
+  It works within seconds rather than after the whole song has loaded.
+
 ### Added
+- Like, shuffle and repeat on the lock screen, in the notification and in the car.
+- Swipe a song to the right to queue it.
 - **Sing (Android).** Turn the vocals of a song down with a slider and sing
   along, from the player or next to the lyrics. It stays on from song to song
   and keeps working with the screen off. Songs without an instrumental can be
   asked for with Premium.
 
 ### Fixed
+- **Android no longer gets stuck crashing at launch.** When settings couldn't be
+  saved, for example because downloads had filled the phone, the app closed
+  every time it was opened until its data was cleared. Such a failure is now
+  harmless, and after two crashes at launch the app drops its rebuildable caches
+  by itself. Your login, settings and downloads are kept.
+- **Downloads** no longer freeze the app, check that the whole file arrived,
+  leave room on the phone, carry on when the screen changes, and work for songs
+  whose format has a slash in its name.
+- Play on a headset, the lock screen or in the car with the app closed continues
+  your last queue where it stopped, instead of starting Liked Songs.
+- iOS: lock-screen artwork stays after pausing, and music resumes after a call.
 - **Android no longer crashes when it starts offline** with songs in the queue
   that aren't downloaded.
 

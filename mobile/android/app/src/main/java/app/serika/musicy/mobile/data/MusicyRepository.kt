@@ -39,7 +39,7 @@ import java.io.IOException
 class MusicyRepository private constructor(context: Context) {
 
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.serika.musicy.mobile.backgroundGuard)
 
     val serverConfigStore = ServerConfigStore(appContext)
     val settingsStore = AppSettingsStore(appContext)
@@ -106,6 +106,12 @@ class MusicyRepository private constructor(context: Context) {
         val settings = _settings.value
         if (settings.offlineOnly) return true
         return !connectivity.current().online
+    }
+
+    /** Whether to spend a few megabytes on something the listener may want next. */
+    fun mayFetchAhead(): Boolean {
+        val net = connectivity.current()
+        return net.online && !net.metered && !_settings.value.dataSaver && !_settings.value.offlineOnly
     }
 
     fun shouldPlayLocalOnly(): Boolean {
@@ -348,12 +354,26 @@ class MusicyRepository private constructor(context: Context) {
         return saved
     }
 
+    /** Marks a load that may only use what is already on the phone. */
+    private object SavedOnly : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+        object Key : kotlin.coroutines.CoroutineContext.Key<SavedOnly>
+    }
+
+    /**
+     * Runs [load] against the saved catalogue only. Null when something it needs
+     * was never saved. Lets a page show its last known contents on the first
+     * frame while the real request is still on its way.
+     */
+    suspend fun <T> saved(load: suspend () -> T): T? = runCatching {
+        kotlinx.coroutines.withContext(SavedOnly) { load() }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+
     private suspend fun <T> cached(
         key: String,
         serializer: kotlinx.serialization.KSerializer<T>,
         fetch: suspend () -> T
     ): T {
-        if (isOfflineLocked()) {
+        if (isOfflineLocked() || kotlin.coroutines.coroutineContext[SavedOnly.Key] != null) {
             return catalogueCache.read(key, serializer)
                 ?: throw IOException("You're offline. Sync your library in Settings to keep browsing.")
         }
@@ -469,6 +489,9 @@ class MusicyRepository private constructor(context: Context) {
     companion object {
         @Volatile
         private var instance: MusicyRepository? = null
+
+        /** The live repository, if anything has asked for one yet. */
+        val current: MusicyRepository? get() = instance
 
         fun get(context: Context): MusicyRepository =
             instance ?: synchronized(this) {

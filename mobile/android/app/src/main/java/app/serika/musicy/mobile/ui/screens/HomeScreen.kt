@@ -1,5 +1,11 @@
 package app.serika.musicy.mobile.ui.screens
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.serika.musicy.mobile.ui.topSafePadding
 import app.serika.musicy.mobile.data.model.Album
 import app.serika.musicy.mobile.data.model.Artist
 import app.serika.musicy.mobile.data.model.DailyMix
@@ -39,6 +46,7 @@ import app.serika.musicy.mobile.player.MusicyLibrary
 import app.serika.musicy.mobile.ui.CollectionKind
 import app.serika.musicy.mobile.ui.Nav
 import app.serika.musicy.mobile.ui.components.*
+import app.serika.musicy.mobile.ui.theme.ArtTheme
 import app.serika.musicy.mobile.ui.theme.OnSurfaceVariant
 import app.serika.musicy.mobile.ui.theme.Primary
 import app.serika.musicy.mobile.ui.theme.SurfaceVariant
@@ -53,6 +61,8 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
     val playback by vm.playback.collectAsState()
     val refreshing by vm.homeRefreshing.collectAsState()
     val continueQueue by vm.continueQueue.collectAsState()
+    val profile by vm.profile.collectAsState()
+    val listState = rememberLazyListState()
     var actionTrack by remember { mutableStateOf<Track?>(null) }
 
     // Crossfade on the load phase, not on the value, so a pull-refresh (which
@@ -65,7 +75,7 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
     }
     Crossfade(targetState = homePhase, label = "home") { _ ->
     when (val state = home) {
-        is Async.Loading -> HomeSkeleton()
+        is Async.Loading -> HomeSkeleton(modifier = Modifier.topSafePadding())
         is Async.Failure -> ErrorBox(state.message, onRetry = { vm.loadHome(force = true) })
         is Async.Success -> {
             val data = state.value
@@ -75,18 +85,21 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
 
             MusicyPullToRefresh(isRefreshing = refreshing, onRefresh = { vm.refreshHome() }) {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 24.dp),
+                state = listState,
+                contentPadding = PaddingValues(bottom = LocalChromeInset.current),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Text(greeting(), style = MaterialTheme.typography.displayMedium)
-                        Text(
-                            "Welcome back, $userName",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OnSurfaceVariant
-                        )
-                    }
+                    HomeHero(
+                        greeting = greeting(),
+                        avatarUrl = vm.repo.resolveUrl(profile?.avatarUrl),
+                        onProfile = nav::profile,
+                        album = feed?.featuredAlbum,
+                        coverUrl = vm.repo.resolveUrl(feed?.featuredAlbum?.coverImageUrl),
+                        listState = listState,
+                        onOpen = { nav.album(it.id) },
+                        onPlay = { vm.play(it.tracks.orEmpty(), contextId = MusicyLibrary.albumId(it.id)) }
+                    )
                 }
 
                 continueQueue?.takeIf { it.isUsable && playback.currentTrack == null }?.let { saved ->
@@ -110,47 +123,6 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
                         onRecent = { nav.collection(CollectionKind.RECENT) },
                         onPlaylists = { nav.collection(CollectionKind.PLAYLISTS) }
                     )
-                }
-
-                feed?.featuredAlbum?.let { album ->
-                    item {
-                        FeaturedAlbum(
-                            album = album,
-                            coverUrl = vm.repo.resolveUrl(album.coverImageUrl),
-                            artistLine = album.heroArtistLine(),
-                            onOpen = { nav.album(album.id) },
-                            onPlay = {
-                                vm.play(
-                                    album.tracks.orEmpty(),
-                                    contextId = MusicyLibrary.albumId(album.id)
-                                )
-                            }
-                        )
-                    }
-                }
-
-                if (data.genres.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            "Browse categories",
-                            actionLabel = "All",
-                            onAction = { nav.collection(CollectionKind.GENRES) }
-                        )
-                    }
-                    item {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(data.genres, key = { it.name }) { genre ->
-                                CategoryTile(
-                                    name = genre.name,
-                                    count = genre.count,
-                                    onClick = { nav.genre(genre.name) }
-                                )
-                            }
-                        }
-                    }
                 }
 
                 if (data.dailyMixes.isNotEmpty()) {
@@ -254,6 +226,30 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
                         onSeeAll = { nav.collection(CollectionKind.PLAYLISTS) }
                     )
                 }
+
+                if (data.genres.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            "Browse categories",
+                            actionLabel = "All",
+                            onAction = { nav.collection(CollectionKind.GENRES) }
+                        )
+                    }
+                    item {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(data.genres.distinctBy { it.name }, key = { it.name }) { genre ->
+                                CategoryTile(
+                                    name = genre.name,
+                                    count = genre.count,
+                                    onClick = { nav.genre(genre.name) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
             }
         }
@@ -320,7 +316,7 @@ private fun QuickAccessGrid(
             QuickTile("Downloads", Icons.Default.Download, Modifier.weight(1f), onDownloads)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickTile("Recently played", Icons.Default.History, Modifier.weight(1f), onRecent)
+            QuickTile("Recent", Icons.Default.History, Modifier.weight(1f), onRecent)
             QuickTile("Playlists", Icons.Default.QueueMusic, Modifier.weight(1f), onPlaylists)
         }
     }
@@ -330,27 +326,15 @@ private fun QuickAccessGrid(
 private fun QuickTile(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(SurfaceVariant)
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .heightIn(min = 54.dp)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Brush.linearGradient(listOf(Primary, Primary.copy(alpha = 0.6f)))),
-            contentAlignment = Alignment.Center
-        ) {
-            androidx.compose.material3.Icon(
-                icon,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
+        Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             label,
             style = MaterialTheme.typography.titleSmall,
@@ -360,58 +344,81 @@ private fun QuickTile(label: String, icon: ImageVector, modifier: Modifier = Mod
     }
 }
 
+/**
+ * Home opens on one record, edge to edge, with the greeting laid over it. The
+ * page behind picks up that cover's colours and settles to near-black below.
+ */
 @Composable
-private fun FeaturedAlbum(album: Album, coverUrl: String?, artistLine: String?, onOpen: () -> Unit, onPlay: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .padding(horizontal = 16.dp)
-            .fillMaxWidth()
-            .height(190.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onOpen)
-    ) {
-        Artwork(url = coverUrl, contentDescription = album.title, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp))
+private fun HomeHero(
+    greeting: String,
+    avatarUrl: String?,
+    onProfile: () -> Unit,
+    album: Album?,
+    coverUrl: String?,
+    listState: LazyListState,
+    onOpen: (Album) -> Unit,
+    onPlay: (Album) -> Unit
+) {
+    if (album == null) {
+        RootHeader(greeting, avatarUrl, onProfile)
+        return
+    }
+    val palette = rememberArtPalette(coverUrl) ?: LocalArtPalette.current
+    val height = heroArtHeight(LocalConfiguration.current)
+    val source = rememberCoverSource(CoverTransition.album(album.id), album.title, coverUrl, 0.dp) { onOpen(album) }
+    ArtTheme(palette) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
-                    )
-                )
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(16.dp)
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clickable(onClickLabel = "Open ${album.title}", onClick = source.open)
         ) {
-            Text(
-                "FEATURED",
-                style = MaterialTheme.typography.labelSmall,
-                color = Primary
+            MeltingArtwork(
+                url = coverUrl,
+                palette = palette,
+                topShade = 0.72f,
+                modifier = source.modifier.fillMaxSize().graphicsLayer {
+                    if (listState.firstVisibleItemIndex == 0) {
+                        translationY = listState.firstVisibleItemScrollOffset * 0.35f
+                    }
+                }
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                album.title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                artistLine ?: album.artist?.name.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.75f)
-            )
+            RootHeader(greeting, avatarUrl, onProfile)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Featured", style = MaterialTheme.typography.labelLarge, color = palette.accent)
+                    Text(
+                        album.title,
+                        style = MaterialTheme.typography.displayMedium,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        album.heroArtistLine() ?: album.artist?.name.orEmpty(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                GlassButton({ onPlay(album) }, "Play ${album.title}", size = 60.dp, filled = true) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        contentDescription = "Play ${album.title}",
+                        tint = palette.onAccent,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+            }
         }
-        PlayPauseButton(
-            isPlaying = false,
-            onClick = onPlay,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-            size = 52.dp
-        )
     }
 }
 
@@ -444,16 +451,10 @@ private fun CategoryTile(name: String, count: Int, onClick: () -> Unit) {
 
 /** Genres get a stable colour from their name, so the grid looks intentional. */
 internal fun categoryColors(name: String): List<Color> {
-    val palettes = listOf(
-        listOf(Color(0xFF7C3AED), Color(0xFFA855F7)),
-        listOf(Color(0xFF0EA5E9), Color(0xFF6366F1)),
-        listOf(Color(0xFFDB2777), Color(0xFF9333EA)),
-        listOf(Color(0xFF059669), Color(0xFF14B8A6)),
-        listOf(Color(0xFFEA580C), Color(0xFFF59E0B)),
-        listOf(Color(0xFF4F46E5), Color(0xFF06B6D4))
-    )
-    val index = (name.hashCode().toLong() and 0xFFFFFFFFL).mod(palettes.size.toLong()).toInt()
-    return palettes[index]
+    // Picked by hand: every one of these stays rich with white text on it.
+    val hues = listOf(258f, 282f, 312f, 338f, 6f, 22f, 172f, 196f, 212f, 232f)
+    val hue = hues[(name.lowercase().hashCode().toLong() and 0xFFFFFFFFL).mod(hues.size)]
+    return listOf(Color.hsl(hue, 0.48f, 0.36f), Color.hsl((hue + 24f) % 360f, 0.52f, 0.2f))
 }
 
 // -- reusable carousels ------------------------------------------------------
@@ -485,6 +486,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumGrid(
                         subtitle = listOfNotNull(album.year, album.albumType?.takeIf { it != "ALBUM" }?.lowercase()?.replaceFirstChar { it.uppercase() }).joinToString(" · ").ifBlank { album.artist?.name },
                         imageUrl = resolveArtwork(album),
                         onClick = { onOpen(album) },
+                        coverKey = CoverTransition.album(album.id),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -523,6 +525,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.artistGrid(
                         circular = true,
                         icon = Icons.Default.Person,
                         onClick = { onOpen(artist) },
+                        coverKey = CoverTransition.artist(artist.id),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -543,12 +546,13 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.albumRow(
     item { SectionHeader(title, subtitle = subtitle, actionLabel = onSeeAll?.let { "View all" }, onAction = onSeeAll) }
     item {
         LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
-            items(albums, key = { it.id }) { album ->
+            items(albums.distinctBy { it.id }, key = { it.id }) { album ->
                 MediaCard(
                     title = album.title,
                     subtitle = album.artist?.name,
                     imageUrl = resolveArtwork(album),
-                    onClick = { onOpen(album) }
+                    onClick = { onOpen(album) },
+                    coverKey = CoverTransition.album(album.id)
                 )
             }
         }
@@ -565,14 +569,15 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.artistRow(
     item { SectionHeader(title, actionLabel = onSeeAll?.let { "View all" }, onAction = onSeeAll) }
     item {
         LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
-            items(artists, key = { it.id }) { artist ->
+            items(artists.distinctBy { it.id }, key = { it.id }) { artist ->
                 MediaCard(
                     title = artist.name,
                     subtitle = artist.count?.tracks?.let { "$it tracks" } ?: "Artist",
                     imageUrl = resolveArtwork(artist),
                     circular = true,
                     icon = Icons.Default.Person,
-                    onClick = { onOpen(artist) }
+                    onClick = { onOpen(artist) },
+                    coverKey = CoverTransition.artist(artist.id)
                 )
             }
         }
@@ -589,13 +594,14 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.playlistRow(
     item { SectionHeader(title, actionLabel = onSeeAll?.let { "View all" }, onAction = onSeeAll) }
     item {
         LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
-            items(playlists, key = { it.id }) { playlist ->
+            items(playlists.distinctBy { it.id }, key = { it.id }) { playlist ->
                 MediaCard(
                     title = playlist.name,
                     subtitle = "${playlist.trackCount} tracks",
                     imageUrl = resolveArtwork(playlist),
                     icon = Icons.Default.QueueMusic,
-                    onClick = { onOpen(playlist) }
+                    onClick = { onOpen(playlist) },
+                    coverKey = CoverTransition.playlist(playlist.id)
                 )
             }
         }
@@ -614,13 +620,14 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.mixRow(
     item { SectionHeader(title, subtitle = subtitle, actionLabel = onSeeAll?.let { "View all" }, onAction = onSeeAll) }
     item {
         LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
-            items(mixes, key = { it.id }) { mix ->
+            items(mixes.distinctBy { it.id }, key = { it.id }) { mix ->
                 MediaCard(
                     title = mix.name,
                     subtitle = mix.description ?: "${mix.trackCount} tracks",
                     imageUrl = resolveArtwork(mix),
                     width = 164.dp,
                     onClick = { onOpen(mix) },
+                    coverKey = CoverTransition.mix(mix.id),
                     onPlay = { onPlay(mix) }
                 )
             }

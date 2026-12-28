@@ -1,5 +1,8 @@
 package app.serika.musicy.mobile.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.shape.CircleShape
+import app.serika.musicy.mobile.ui.topSafePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -43,7 +46,6 @@ import app.serika.musicy.mobile.data.model.Track
 import app.serika.musicy.mobile.ui.Nav
 import app.serika.musicy.mobile.ui.components.*
 import app.serika.musicy.mobile.ui.theme.OnSurfaceVariant
-import app.serika.musicy.mobile.ui.theme.Outline
 import app.serika.musicy.mobile.ui.theme.Primary
 import app.serika.musicy.mobile.ui.theme.SurfaceVariant
 import app.serika.musicy.mobile.ui.viewmodel.Async
@@ -66,7 +68,13 @@ fun SearchScreen(vm: MusicyViewModel, nav: Nav) {
     val playback by vm.playback.collectAsState()
     val keyboard = LocalSoftwareKeyboardController.current
 
+    val profile by vm.profile.collectAsState()
     Column(modifier = Modifier.fillMaxSize()) {
+        // The title makes way as soon as there is something to look for.
+        AnimatedVisibility(visible = query.isBlank()) {
+            RootHeader("Search", vm.repo.resolveUrl(profile?.avatarUrl), nav::profile)
+        }
+        if (query.isNotBlank()) Spacer(Modifier.topSafePadding().height(8.dp))
         OutlinedTextField(
             value = query,
             onValueChange = {
@@ -86,15 +94,16 @@ fun SearchScreen(vm: MusicyViewModel, nav: Nav) {
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = CircleShape,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {
                 keyboard?.hide()
                 vm.rememberSearch(query)
             }),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Primary,
-                unfocusedBorderColor = Outline,
+                focusedBorderColor = Primary.copy(alpha = 0.6f),
+                unfocusedBorderColor = Color.Transparent,
+                cursorColor = Primary,
                 focusedContainerColor = SurfaceVariant,
                 unfocusedContainerColor = SurfaceVariant
             )
@@ -130,7 +139,7 @@ fun SearchScreen(vm: MusicyViewModel, nav: Nav) {
                 } else {
                     val tracks = data.tracks?.items.orEmpty()
                     val chrome = rememberTrackListChrome(vm, tracks)
-                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = LocalChromeInset.current)) {
                         if (filter == SearchFilter.ALL || filter == SearchFilter.TRACKS) {
                             if (tracks.isNotEmpty()) {
                                 item { SectionHeader("Songs") }
@@ -229,7 +238,7 @@ private fun BrowseCategories(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = LocalChromeInset.current),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -288,15 +297,15 @@ private fun BrowseCategories(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
         }
-        items(genres, key = { it.name }) { genre ->
+        items(genres.distinctBy { it.name }, key = { it.name }) { genre ->
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(96.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(Brush.linearGradient(categoryColors(genre.name)))
                     .clickable { nav.genre(genre.name) }
-                    .padding(12.dp)
+                    .padding(14.dp)
             ) {
                 Text(
                     genre.name,

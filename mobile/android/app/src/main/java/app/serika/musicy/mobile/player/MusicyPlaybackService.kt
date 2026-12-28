@@ -12,6 +12,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -20,6 +21,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import app.serika.musicy.mobile.MainActivity
 import app.serika.musicy.mobile.R
+import app.serika.musicy.mobile.backgroundGuard
 import app.serika.musicy.mobile.data.MusicyRepository
 import app.serika.musicy.mobile.data.model.Track
 import app.serika.musicy.mobile.data.preferences.SavedQueue
@@ -51,7 +53,7 @@ import kotlinx.coroutines.withContext
 @OptIn(UnstableApi::class)
 class MusicyPlaybackService : MediaLibraryService() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + backgroundGuard)
 
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaLibrarySession
@@ -67,7 +69,7 @@ class MusicyPlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         repo = MusicyRepository.get(this)
-        library = MusicyLibrary(repo)
+        library = MusicyLibrary(this, repo)
 
         sing = SingController(this, repo, { player }, serviceScope)
 
@@ -112,6 +114,9 @@ class MusicyPlaybackService : MediaLibraryService() {
                 .build()
         )
 
+        // The heart outside the app must follow a like made anywhere.
+        serviceScope.launch { repo.likedTrackIds.collect { refreshSystemButtons() } }
+
         PlaybackBridge.attach(repo, library, serviceScope) { player }
         restoreQueue()
 
@@ -148,6 +153,37 @@ class MusicyPlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    // -- lock screen, notification, watch and car ---------------------------
+
+    /**
+     * Like, shuffle and repeat beside the usual transport buttons, everywhere
+     * the system shows this session. Most places have room for two, so they are
+     * listed in order of usefulness.
+     */
+    private fun refreshSystemButtons() {
+        val trackId = player.currentMediaItem?.mediaId
+        val liked = trackId != null && trackId in repo.likedTrackIds.value
+        fun button(action: String, label: String, icon: Int) = CommandButton.Builder()
+            .setDisplayName(label)
+            .setIconResId(icon)
+            .setSessionCommand(SessionCommand(action, Bundle.EMPTY))
+            .setEnabled(trackId != null)
+            .build()
+        session.setCustomLayout(
+            listOf(
+                if (liked) button(COMMAND_TOGGLE_LIKE, "Remove from Liked Songs", R.drawable.ic_liked)
+                else button(COMMAND_TOGGLE_LIKE, "Add to Liked Songs", R.drawable.ic_like),
+                if (player.shuffleModeEnabled) button(COMMAND_SHUFFLE, "Shuffle on", R.drawable.ic_shuffle_on)
+                else button(COMMAND_SHUFFLE, "Shuffle off", R.drawable.ic_shuffle),
+                when (player.repeatMode) {
+                    Player.REPEAT_MODE_ONE -> button(COMMAND_REPEAT, "Repeating this song", R.drawable.ic_repeat_one)
+                    Player.REPEAT_MODE_ALL -> button(COMMAND_REPEAT, "Repeating the queue", R.drawable.ic_repeat_on)
+                    else -> button(COMMAND_REPEAT, "Repeat off", R.drawable.ic_repeat)
+                }
+            )
+        )
+    }
+
     // -- scrobbling ---------------------------------------------------------
 
     private fun startScrobble(trackId: String?) {
@@ -181,7 +217,12 @@ class MusicyPlaybackService : MediaLibraryService() {
     }
 
     private inner class PlaybackListener : Player.Listener {
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshSystemButtons()
+
+        override fun onRepeatModeChanged(repeatMode: Int) = refreshSystemButtons()
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            refreshSystemButtons()
             startScrobble(mediaItem?.mediaId)
             maybeExtendQueue()
             attachLockScreenLyrics(mediaItem?.mediaId)
@@ -352,6 +393,8 @@ class MusicyPlaybackService : MediaLibraryService() {
             val available = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
                 .add(SessionCommand(COMMAND_TOGGLE_LIKE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SHUFFLE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_REPEAT, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_REFRESH_LIBRARY, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SLEEP_TIMER, Bundle.EMPTY))
                 .build()
@@ -374,6 +417,18 @@ class MusicyPlaybackService : MediaLibraryService() {
                     withContext(Dispatchers.IO) { repo.toggleLike(trackId) }
                     SessionResult(SessionResult.RESULT_SUCCESS)
                 }
+            }
+            COMMAND_SHUFFLE -> {
+                player.shuffleModeEnabled = !player.shuffleModeEnabled
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            COMMAND_REPEAT -> {
+                player.repeatMode = when (player.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             COMMAND_SLEEP_TIMER -> {
                 val minutes = args.getInt(ARG_SLEEP_MINUTES, 0)
@@ -522,8 +577,18 @@ class MusicyPlaybackService : MediaLibraryService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceScope.future {
-            // Resuming from a car or headset with no session: fall back to the
-            // user's liked songs so the play button is never a dead end.
+            // Play pressed on the lock screen, a headset or in the car with the app
+            // closed: carry on exactly where the music stopped.
+            val saved = repo.playbackStateStore.load()
+            if (saved != null) {
+                withContext(Dispatchers.IO) { repo.awaitDownloadScan() }
+                return@future MediaSession.MediaItemsWithStartPosition(
+                    saved.tracks.map { MediaItems.fromTrack(it, repo, saved.contextId) },
+                    saved.index,
+                    saved.positionMs
+                )
+            }
+            // Nothing to carry on with: liked songs, so the button is never dead.
             val tracks = withContext(Dispatchers.IO) {
                 runCatching {
                     repo.awaitDownloadScan()
@@ -588,6 +653,16 @@ class MusicyPlaybackService : MediaLibraryService() {
         startIndex: Int,
         startPositionMs: Long
     ): MediaSession.MediaItemsWithStartPosition {
+        // "Play Kenshi Yonezu on Musicy": only words, no item. An empty request,
+        // just "play music", carries on with Liked Songs.
+        items.singleOrNull()?.requestMetadata?.searchQuery?.let { words ->
+            val found = runCatching {
+                if (words.isBlank()) repo.likedSongs(limit = 100) else repo.search(words, limit = 30).tracks?.items.orEmpty()
+            }.getOrDefault(emptyList())
+            return MediaSession.MediaItemsWithStartPosition(
+                found.map { MediaItems.fromTrack(it, repo) }, 0, C.TIME_UNSET
+            )
+        }
         val resolved = resolveItems(items)
         if (resolved.isEmpty()) {
             return MediaSession.MediaItemsWithStartPosition(emptyList(), 0, C.TIME_UNSET)
@@ -651,6 +726,8 @@ class MusicyPlaybackService : MediaLibraryService() {
         const val SESSION_ID = "musicy_session"
         const val COMMAND_TOGGLE_LIKE = "app.serika.musicy.TOGGLE_LIKE"
         const val COMMAND_REFRESH_LIBRARY = "app.serika.musicy.REFRESH_LIBRARY"
+        const val COMMAND_SHUFFLE = "app.serika.musicy.SHUFFLE"
+        const val COMMAND_REPEAT = "app.serika.musicy.REPEAT"
         const val COMMAND_SLEEP_TIMER = "app.serika.musicy.SLEEP_TIMER"
         const val ARG_TRACK_ID = "trackId"
         const val ARG_SLEEP_MINUTES = "sleepMinutes"

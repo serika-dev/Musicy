@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.serika.musicy.mobile.ui.topSafePadding
 import app.serika.musicy.mobile.data.model.Track
 import app.serika.musicy.mobile.player.MusicyLibrary
 import app.serika.musicy.mobile.ui.CollectionKind
@@ -57,6 +58,7 @@ fun LibraryScreen(vm: MusicyViewModel, nav: Nav) {
     val playback by vm.playback.collectAsState()
     val refreshing by vm.libraryRefreshing.collectAsState()
     var tab by remember { mutableStateOf(LibraryTab.PLAYLISTS) }
+    val profile by vm.profile.collectAsState()
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     var showCreate by remember { mutableStateOf(false) }
 
@@ -67,22 +69,16 @@ fun LibraryScreen(vm: MusicyViewModel, nav: Nav) {
     }
     Crossfade(targetState = libraryPhase, label = "library") { _ ->
     when (val state = library) {
-        is Async.Loading -> ListSkeleton()
+        is Async.Loading -> ListSkeleton(modifier = Modifier.topSafePadding())
         is Async.Failure -> ErrorBox(state.message, onRetry = { vm.loadLibrary(force = true) })
         is Async.Success -> {
             val data = state.value
             val chrome = rememberTrackListChrome(vm, data.likedSongs)
             MusicyPullToRefresh(isRefreshing = refreshing, onRefresh = { vm.refreshLibrary() }) {
             Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Your Library", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { showCreate = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "Create playlist")
+                RootHeader("Library", vm.repo.resolveUrl(profile?.avatarUrl), nav::profile) {
+                    GlassButton({ showCreate = true }, "Create playlist", size = 44.dp) {
+                        Icon(Icons.Default.Add, contentDescription = "Create playlist", tint = Primary)
                     }
                 }
 
@@ -96,27 +92,24 @@ fun LibraryScreen(vm: MusicyViewModel, nav: Nav) {
                     }
                 }
 
-                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = LocalChromeInset.current)) {
                     item {
                         Column {
                             PinnedRow(
                                 title = "Liked Songs",
                                 subtitle = "${data.likedSongs.size} songs",
-                                colors = listOf(Primary, Color(0xFFDB2777)),
                                 icon = Icons.Default.Favorite,
                                 onClick = nav::liked
                             )
                             PinnedRow(
                                 title = "Downloads",
                                 subtitle = "Available offline",
-                                colors = listOf(Color(0xFF059669), Color(0xFF06B6D4)),
                                 icon = Icons.Default.Download,
                                 onClick = nav::downloads
                             )
                             PinnedRow(
                                 title = "Recently played",
                                 subtitle = "${data.recentlyPlayed.size} songs",
-                                colors = listOf(Color(0xFF4F46E5), Color(0xFF0EA5E9)),
                                 icon = Icons.Default.History,
                                 onClick = { nav.collection(CollectionKind.RECENT) }
                             )
@@ -137,7 +130,7 @@ fun LibraryScreen(vm: MusicyViewModel, nav: Nav) {
                                     )
                                 }
                             }
-                            items(data.playlists, key = { it.id }) { playlist ->
+                            items(data.playlists.distinctBy { it.id }, key = { it.id }) { playlist ->
                                 ListRow(
                                     title = playlist.name,
                                     subtitle = "Playlist · ${playlist.trackCount} tracks",
@@ -235,7 +228,6 @@ fun LibraryScreen(vm: MusicyViewModel, nav: Nav) {
 private fun PinnedRow(
     title: String,
     subtitle: String,
-    colors: List<Color>,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit
 ) {
@@ -249,11 +241,11 @@ private fun PinnedRow(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Brush.linearGradient(colors)),
+                .clip(RoundedCornerShape(14.dp))
+                .background(SurfaceVariant),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(24.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column {
@@ -319,7 +311,6 @@ private fun CreatePlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Un
                 Text("Create")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        containerColor = SurfaceVariant
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

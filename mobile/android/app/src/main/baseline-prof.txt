@@ -1,0 +1,14 @@
+# Code Android compiles before it is first used. Without this a fresh install
+# runs our screens interpreted until the phone has watched them for a few days,
+# which showed up as four to five times as many late frames while scrolling.
+# The Compose libraries ship rules of their own; these cover Musicy and the
+# libraries it leans on while drawing.
+HSPLapp/serika/musicy/mobile/**->**(**)**
+Lapp/serika/musicy/mobile/**;
+HSPLcoil/**->**(**)**
+Lcoil/**;
+HSPLkotlinx/coroutines/**->**(**)**
+HSPLandroidx/navigation/**->**(**)**
+HSPLandroidx/palette/**->**(**)**
+HSPLandroidx/compose/animation/**->**(**)**
+HSPLandroidx/compose/material3/**->**(**)**

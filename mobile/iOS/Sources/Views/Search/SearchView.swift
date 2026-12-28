@@ -13,6 +13,7 @@ private enum SearchFilter: String, CaseIterable, Identifiable {
 struct SearchView: View {
     @ObservedObject private var store = LibraryStore.shared
     @ObservedObject private var player = AudioPlayer.shared
+    @ObservedObject private var nav = AppNavigator.shared
     @State private var query = ""
     @State private var filter: SearchFilter = .all
     @State private var results: SearchResponse?
@@ -24,7 +25,7 @@ struct SearchView: View {
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: nav.path(for: .search)) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if query.isEmpty {
@@ -45,9 +46,12 @@ struct SearchView: View {
                     }
                 }
                 .padding(.vertical)
-                .padding(.bottom, 140)
+                .clearsChrome()
             }
             .navigationTitle("Search")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
+            }
             .searchable(text: $query, prompt: "Songs, albums, artists, playlists")
             .onChange(of: query) { _, newValue in scheduleSearch(newValue) }
             .onSubmit(of: .search) { recents = SearchHistory.add(query) }

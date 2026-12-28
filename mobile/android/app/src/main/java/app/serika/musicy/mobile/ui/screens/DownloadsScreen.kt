@@ -1,5 +1,6 @@
 package app.serika.musicy.mobile.ui.screens
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -11,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.serika.musicy.mobile.ui.topSafeInsets
 import app.serika.musicy.mobile.data.model.Track
 import app.serika.musicy.mobile.ui.Nav
 import app.serika.musicy.mobile.ui.components.*
@@ -34,10 +36,11 @@ fun DownloadsScreen(vm: MusicyViewModel, nav: Nav) {
     val tracks = downloads.map { it.track }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("Downloads") },
-                navigationIcon = { BackButton(nav::back) },
+                windowInsets = topSafeInsets,
+                title = { Text("Downloads", style = MaterialTheme.typography.displayMedium) },
                 actions = {
                     if (downloads.isNotEmpty()) {
                         TextButton(onClick = { scope.launch { vm.repo.clearDownloads() } }) {
@@ -45,7 +48,7 @@ fun DownloadsScreen(vm: MusicyViewModel, nav: Nav) {
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = LocalArtPalette.current.background)
             )
         }
     ) { padding ->
@@ -59,7 +62,7 @@ fun DownloadsScreen(vm: MusicyViewModel, nav: Nav) {
             return@Scaffold
         }
 
-        LazyColumn(contentPadding = padding) {
+        LazyColumn(contentPadding = padding.clearOfChrome()) {
             item {
                 Row(
                     modifier = Modifier

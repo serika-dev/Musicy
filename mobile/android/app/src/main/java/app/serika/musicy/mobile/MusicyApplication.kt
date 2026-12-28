@@ -1,5 +1,7 @@
 package app.serika.musicy.mobile
 
+import app.serika.musicy.mobile.data.MusicyRepository
+import app.serika.musicy.mobile.data.network.SizedCovers
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -19,10 +21,12 @@ class MusicyApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         CrashReporter.install(this)
+        StartGuard.check(this)
     }
 
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
+            .components { add(SizedCovers { MusicyRepository.get(this@MusicyApplication).config.value.baseUrl }) }
             .crossfade(true)
             .memoryCache {
                 MemoryCache.Builder(this)

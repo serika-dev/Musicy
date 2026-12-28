@@ -5,19 +5,29 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import app.serika.musicy.mobile.data.preferences.safePreferencesDataStore
 import app.serika.musicy.mobile.data.api.ApiClient
 import app.serika.musicy.mobile.data.model.Track
+import android.os.SystemClock
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -33,10 +43,13 @@ data class DownloadedTrack(
     val quality: String? = null
 )
 
+/** A failure worth telling the listener about, and pointless to retry. */
+class DownloadProblem(message: String) : IOException(message)
+
 @Serializable
 internal data class DownloadIndex(val items: List<DownloadedTrack> = emptyList())
 
-private val Context.downloadsDataStore: DataStore<Preferences> by preferencesDataStore(name = "downloads")
+private val Context.downloadsDataStore: DataStore<Preferences> by safePreferencesDataStore(name = "downloads")
 
 /**
  * Offline library. Files live in app-private storage. The index is written
@@ -66,6 +79,11 @@ class DownloadStore(context: Context) {
 
     @Volatile
     private var scanned = false
+
+    private val indexMutex = Mutex()
+
+    /** Two at once: faster than one, without starving the song being streamed. */
+    private val slots = Semaphore(2)
 
     /** Serialises [warmUp] runs so a background scan and an [ensureScanned] caller cannot interleave. */
     private val scanMutex = Mutex()
@@ -133,6 +151,7 @@ class DownloadStore(context: Context) {
             if (fromFile != kept || fromStore != kept) {
                 persistIndex(kept)
                 persistIndexToStore(kept)
+                kept.filterNot { File(directory, "${it.track.id}.json").exists() }.forEach(::writeSidecar)
             }
             scanned = true
         }
@@ -146,91 +165,128 @@ class DownloadStore(context: Context) {
 
     fun qualityOf(trackId: String): String? = _items.value.firstOrNull { it.track.id == trackId }?.quality
 
+    /**
+     * Saves one track. A track only appears as downloaded once the whole file is
+     * here and checked, so a dropped connection never leaves half a song behind.
+     */
     suspend fun download(
         track: Track,
         client: OkHttpClient,
         remoteUrl: String,
         quality: String? = null
-    ): Result<DownloadedTrack> =
+    ): Result<DownloadedTrack> = slots.withPermit {
         withContext(Dispatchers.IO) {
-            runCatching {
-                try {
-                val extension = track.format?.lowercase()?.takeIf { it.isNotBlank() }
-                    ?: run {
-                        val path = remoteUrl.substringBefore('?').substringAfterLast('/')
-                        path.substringAfterLast('.', "").ifBlank { "mp3" }
-                    }
-                val target = File(directory, "${track.id}.$extension")
-                val tmp = File(directory, "${track.id}.$extension.part")
-                val request = Request.Builder().url(remoteUrl).build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) error("Download failed (${response.code})")
-                    val body = response.body ?: error("Empty download body")
-                    val total = body.contentLength()
-                    var copied = 0L
-                    tmp.outputStream().use { out ->
-                        body.byteStream().use { input ->
-                            val buf = ByteArray(32 * 1024)
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                out.write(buf, 0, n)
-                                copied += n
-                                if (total > 0) {
-                                    _progress.value = _progress.value + (track.id to (copied.toFloat() / total))
-                                }
-                            }
+            var result = runCatching { fetch(track, client, remoteUrl, quality) }
+            // One more try for the connection, never for a full disk or a refusal.
+            if (result.exceptionOrNull().let { it is IOException && it !is DownloadProblem }) {
+                delay(1_500)
+                result = runCatching { fetch(track, client, remoteUrl, quality) }
+            }
+            result.onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    private suspend fun fetch(track: Track, client: OkHttpClient, remoteUrl: String, quality: String?): DownloadedTrack {
+        val tmp = File(directory, "${track.id}.part")
+        try {
+            val extension = client.newCall(Request.Builder().url(remoteUrl).build()).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw DownloadProblem(
+                        when (response.code) {
+                            401, 403 -> "Sign in again to download"
+                            404 -> "This song can't be downloaded"
+                            else -> "The server couldn't send this song (${response.code})"
                         }
-                    }
+                    )
                 }
-                _progress.value = _progress.value - track.id
-                if (tmp.length() <= 0L) {
-                    tmp.delete()
-                    error("Empty download")
+                val body = response.body ?: throw IOException("Nothing was sent")
+                val type = body.contentType()
+                // A sign-in page or an error message is not a song.
+                if (type != null && (type.type == "text" || type.subtype.contains("json"))) {
+                    throw DownloadProblem("The server didn't send any audio")
                 }
-                if (target.exists()) target.delete()
-                // A quality switch changes the extension (mp3 → flac); delete the
-                // previous rendition or it lingers forever and the next scan
-                // re-adopts whichever copy it finds first.
-                directory.listFiles().orEmpty()
-                    .filter {
-                        it.name != target.name &&
-                            it.nameWithoutExtension == track.id &&
-                            !it.name.endsWith(".json", ignoreCase = true) &&
-                            !it.name.endsWith(".part", ignoreCase = true)
-                    }
-                    .forEach { it.delete() }
-                if (!tmp.renameTo(target)) {
-                    tmp.copyTo(target, overwrite = true)
-                    tmp.delete()
+                val total = body.contentLength()
+                val room = directory.usableSpace
+                if (room < total.coerceAtLeast(0L) + KEEP_FREE) {
+                    throw DownloadProblem("Not enough storage left on this phone")
                 }
-                val entry = DownloadedTrack(
-                    track = track,
-                    fileName = target.name,
-                    sizeBytes = target.length(),
-                    downloadedAt = System.currentTimeMillis(),
-                    quality = quality
-                )
-                localFiles[track.id] = target.absolutePath
-                writeSidecar(entry)
-                updateItems { items -> items.filterNot { it.track.id == track.id } + entry }
-                entry
-                } finally {
-                    _progress.value = _progress.value - track.id
+                copy(track.id, body.byteStream(), tmp, total)
+                extensionFor(type?.subtype)
+            }
+
+            val target = File(directory, "${track.id}.$extension")
+            // Renaming replaces the old copy in one step. If it is playing right
+            // now it plays on to the end from the old one.
+            if (!tmp.renameTo(target)) throw IOException("Couldn't save the file")
+            otherCopies(track.id, except = target.name).forEach { it.delete() }
+
+            val entry = DownloadedTrack(
+                track = track,
+                fileName = target.name,
+                sizeBytes = target.length(),
+                downloadedAt = System.currentTimeMillis(),
+                quality = quality
+            )
+            localFiles[track.id] = target.absolutePath
+            writeSidecar(entry)
+            updateItems { items -> items.filterNot { it.track.id == track.id } + entry }
+            return entry
+        } finally {
+            tmp.delete()
+            _progress.update { it - track.id }
+        }
+    }
+
+    private suspend fun copy(id: String, input: InputStream, to: File, total: Long) {
+        var copied = 0L
+        var reported = 0L
+        to.outputStream().use { out ->
+            val buffer = ByteArray(128 * 1024)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                copied += n
+                // A few times a second is all anyone can see. Reporting every
+                // block meant hundreds of screen and notification updates a
+                // second, which froze the app during a big download.
+                val now = SystemClock.elapsedRealtime()
+                if (total > 0 && now - reported >= REPORT_MS) {
+                    reported = now
+                    _progress.update { it + (id to (copied.toFloat() / total).coerceIn(0f, 1f)) }
                 }
             }
+        }
+        if (copied == 0L) throw IOException("Nothing was sent")
+        if (total > 0 && copied != total) throw IOException("The connection dropped")
+    }
+
+    /**
+     * Named after what was actually sent. The catalogue's own format field holds
+     * things like "MPEG 1 Layer 3" or "audio/mpeg", and a slash in there made the
+     * download fail every time.
+     */
+    private fun extensionFor(subtype: String?): String = when (subtype?.lowercase()?.removePrefix("x-")) {
+        "mpeg", "mp3" -> "mp3"
+        "flac" -> "flac"
+        "mp4", "m4a", "aac" -> "m4a"
+        "ogg", "opus", "vorbis" -> "ogg"
+        "wav", "wave" -> "wav"
+        else -> "audio"
+    }
+
+    private fun otherCopies(trackId: String, except: String? = null): List<File> =
+        directory.listFiles().orEmpty().filter {
+            it.nameWithoutExtension == trackId && it.name != except &&
+                !it.name.endsWith(".json", ignoreCase = true) &&
+                !it.name.endsWith(".part", ignoreCase = true)
         }
 
     suspend fun remove(trackId: String) = withContext(Dispatchers.IO) {
         // The audio extension depends on the quality it was saved at, so sweep
         // every rendition of this track, not just the one the index knows.
-        directory.listFiles().orEmpty()
-            .filter {
-                it.nameWithoutExtension == trackId &&
-                    !it.name.endsWith(".json", ignoreCase = true) &&
-                    !it.name.endsWith(".part", ignoreCase = true)
-            }
-            .forEach { it.delete() }
+        otherCopies(trackId).forEach { it.delete() }
         File(directory, "$trackId.json").delete()
         localFiles.remove(trackId)
         updateItems { items -> items.filterNot { it.track.id == trackId } }
@@ -245,17 +301,21 @@ class DownloadStore(context: Context) {
 
     fun totalBytes(items: List<DownloadedTrack> = _items.value): Long = items.sumOf { it.sizeBytes }
 
-    private suspend fun updateItems(transform: (List<DownloadedTrack>) -> List<DownloadedTrack>) {
+    /** One at a time: two finishing together must not lose each other's entry. */
+    private suspend fun updateItems(transform: (List<DownloadedTrack>) -> List<DownloadedTrack>) = indexMutex.withLock {
         val next = transform(_items.value)
         _items.value = next
         persistIndex(next)
         persistIndexToStore(next)
     }
 
+    /** Written beside the old one and swapped in, so it is never half a file. */
     private fun persistIndex(items: List<DownloadedTrack>) {
-        val encoded = json.encodeToString(DownloadIndex(items))
-        runCatching { indexFile.writeText(encoded) }
-        items.forEach { writeSidecar(it) }
+        runCatching {
+            val fresh = File(indexFile.path + ".new")
+            fresh.writeText(json.encodeToString(DownloadIndex(items)))
+            fresh.renameTo(indexFile)
+        }
     }
 
     private suspend fun persistIndexToStore(items: List<DownloadedTrack>) {
@@ -292,5 +352,10 @@ class DownloadStore(context: Context) {
 
     private companion object {
         val INDEX_KEY = stringPreferencesKey("download_index")
+
+        const val REPORT_MS = 300L
+
+        /** Never fill the phone to the brim: Android itself misbehaves then. */
+        const val KEEP_FREE = 300L * 1024 * 1024
     }
 }

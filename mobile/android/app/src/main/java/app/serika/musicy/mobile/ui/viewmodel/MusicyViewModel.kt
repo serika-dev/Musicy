@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.audiofx.AudioEffect
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.serika.musicy.mobile.backgroundGuard
 import app.serika.musicy.mobile.data.MusicyRepository
 import app.serika.musicy.mobile.data.downloads.DownloadNotifier
 import app.serika.musicy.mobile.data.model.*
@@ -19,6 +20,9 @@ import app.serika.musicy.mobile.player.SyncHolder
 import app.serika.musicy.mobile.player.sing.Sing
 import app.serika.musicy.mobile.widget.WidgetActions
 import app.serika.musicy.mobile.widget.WidgetSnapshotStore
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -155,9 +159,9 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
         mirrorSyncClient()
         // Download index is warmed synchronously when MusicyRepository is
         // constructed, so playbackUrl() already prefers local files here.
-        viewModelScope.launch { repo.pullAccountSettings() }
-        viewModelScope.launch { repo.ensureLikedIdsLoaded() }
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) { repo.pullAccountSettings() }
+        viewModelScope.launch(backgroundGuard) { repo.ensureLikedIdsLoaded() }
+        viewModelScope.launch(backgroundGuard) {
             val saved = repo.playbackStateStore.load()
             _continueQueue.value = saved
             saved?.takeIf { it.isUsable }?.let {
@@ -168,11 +172,14 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             combine(_downloadingIds, repo.downloadStore.progress) { ids, prog ->
-                ids.size to prog.values.maxOrNull()
-            }.collect { (n, p) ->
-                DownloadNotifier.update(getApplication(), n, p)
+                ids.size to prog.values.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+            }.conflate().collect { (n, p) ->
+                runCatching { DownloadNotifier.update(getApplication(), n, p) }
+                // Android drops notifications that update faster than this, and
+                // could drop the last one: a progress bar stuck there for good.
+                delay(600)
             }
         }
         loadHome()
@@ -191,7 +198,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
      * the lifetime of the view model.
      */
     private fun mirrorSyncClient() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             var client = SyncHolder.client
             while (client == null) {
                 delay(500)
@@ -271,22 +278,27 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadHome(force: Boolean = false) {
         if (!force && _home.value is Async.Success) return
-        viewModelScope.launch {
-            _home.value = Async.Loading
-            _home.value = runCatching { fetchHome() }.fold(
-                onSuccess = { Async.Success(it) },
-                onFailure = { Async.Failure(it.friendlyMessage()) }
+        viewModelScope.launch(backgroundGuard) {
+            if (_home.value !is Async.Success) {
+                _home.value = repo.saved { fetchHome() }?.takeIf { it.feed != null }?.let { Async.Success(it) } ?: Async.Loading
+            }
+            runCatching { fetchHome() }.fold(
+                onSuccess = { _home.value = Async.Success(it) },
+                // Yesterday's home beats an error page.
+                onFailure = { if (_home.value !is Async.Success) _home.value = Async.Failure(it.friendlyMessage()) }
             )
         }
     }
 
     fun loadLibrary(force: Boolean = false) {
         if (!force && _library.value is Async.Success) return
-        viewModelScope.launch {
-            _library.value = Async.Loading
-            _library.value = runCatching { fetchLibrary() }.fold(
-                onSuccess = { Async.Success(it) },
-                onFailure = { Async.Failure(it.friendlyMessage()) }
+        viewModelScope.launch(backgroundGuard) {
+            if (_library.value !is Async.Success) {
+                _library.value = repo.saved { fetchLibrary() }?.let { Async.Success(it) } ?: Async.Loading
+            }
+            runCatching { fetchLibrary() }.fold(
+                onSuccess = { _library.value = Async.Success(it) },
+                onFailure = { if (_library.value !is Async.Success) _library.value = Async.Failure(it.friendlyMessage()) }
             )
         }
     }
@@ -294,7 +306,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     /** Pull-to-refresh: reload home without tearing down what is on screen. */
     fun refreshHome() {
         if (_homeRefreshing.value) return
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             _homeRefreshing.value = true
             // Keep the old value on failure; a pull that briefly drops signal
             // shouldn't wipe the page.
@@ -305,7 +317,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshLibrary() {
         if (_libraryRefreshing.value) return
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             _libraryRefreshing.value = true
             runCatching { fetchLibrary() }.onSuccess { _library.value = Async.Success(it) }
             _libraryRefreshing.value = false
@@ -313,26 +325,42 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshProfile() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             _profile.value = withContext(Dispatchers.IO) { runCatching { repo.profile() }.getOrNull() }
         }
     }
 
     /** Debounced so typing doesn't fire a request per keystroke. */
+    /** Going back a letter, or searching the same thing again, is instant. */
+    private val searched = android.util.LruCache<String, SearchResponse>(40)
+
     fun search(query: String) {
         searchJob?.cancel()
         if (query.isBlank()) {
             _search.value = null
             return
         }
-        searchJob = viewModelScope.launch {
-            delay(300)
-            _search.value = Async.Loading
-            _search.value = runCatching { withContext(Dispatchers.IO) { repo.search(query) } }
-                .fold(
-                    onSuccess = { Async.Success(it) },
-                    onFailure = { Async.Failure(it.friendlyMessage()) }
-                )
+        searchJob = viewModelScope.launch(backgroundGuard) {
+            val key = query.trim().lowercase()
+            searched[key]?.let {
+                _search.value = Async.Success(it)
+                return@launch
+            }
+            // Just long enough to skip the letters in the middle of a word.
+            delay(120)
+            // The last results stay up until better ones arrive: a list that
+            // blanks on every letter feels slow however fast it is.
+            if (_search.value !is Async.Success) _search.value = Async.Loading
+            runCatching { withContext(Dispatchers.IO) { repo.search(query) } }.fold(
+                onSuccess = {
+                    searched.put(key, it)
+                    _search.value = Async.Success(it)
+                },
+                onFailure = {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    _search.value = Async.Failure(it.friendlyMessage())
+                }
+            )
         }
     }
 
@@ -343,15 +371,15 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called when a result is actually opened — that is what "recent" means. */
     fun rememberSearch(query: String) {
-        viewModelScope.launch { repo.searchHistoryStore.add(query) }
+        viewModelScope.launch(backgroundGuard) { repo.searchHistoryStore.add(query) }
     }
 
     fun forgetSearch(query: String) {
-        viewModelScope.launch { repo.searchHistoryStore.remove(query) }
+        viewModelScope.launch(backgroundGuard) { repo.searchHistoryStore.remove(query) }
     }
 
     fun clearSearchHistory() {
-        viewModelScope.launch { repo.searchHistoryStore.clear() }
+        viewModelScope.launch(backgroundGuard) { repo.searchHistoryStore.clear() }
         showToast("Recent searches cleared")
     }
 
@@ -370,7 +398,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
             showToast("Nothing playable here yet")
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             // The download index loads in the background at startup; a fast tap
             // on first launch could otherwise miss files that are on disk.
             repo.awaitDownloadScan()
@@ -400,7 +428,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun shuffle(tracks: List<Track>, contextId: String? = null) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             repo.awaitDownloadScan()
             val source = if (repo.shouldPlayLocalOnly()) tracks.filter { repo.isDownloaded(it.id) } else tracks
             if (source.isEmpty()) {
@@ -412,7 +440,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleLike(track: Track) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             val nowLiked = withContext(Dispatchers.IO) { repo.toggleLike(track.id) }
             showToast(if (nowLiked) "Added to Liked Songs" else "Removed from Liked Songs")
             // Keep the Library tab honest without a full reload.
@@ -436,12 +464,12 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
         val existing = repo.downloadStore.qualityOf(track.id)
         if (track.id in downloadedIds.value && existing == quality) return
         if (track.id in _downloadingIds.value) return
-        _downloadingIds.value = _downloadingIds.value + track.id
-        viewModelScope.launch {
+        _downloadingIds.update { it + track.id }
+        viewModelScope.launch(backgroundGuard) {
             val result = withContext(Dispatchers.IO) {
                 repo.download(track, replace = existing != null && existing != quality)
             }
-            _downloadingIds.value = _downloadingIds.value - track.id
+            _downloadingIds.update { it - track.id }
             showToast(
                 result.fold(
                     onSuccess = {
@@ -456,7 +484,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Remove a downloaded track from offline storage. */
     fun removeDownload(track: Track) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             withContext(Dispatchers.IO) { repo.removeDownload(track.id) }
             showToast("Removed download")
         }
@@ -520,17 +548,25 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
             showToast("Already downloaded")
             return
         }
-        _downloadingIds.value = _downloadingIds.value + pending.map { it.id }
+        _downloadingIds.update { it + pending.map { it.id } }
         showToast("Downloading ${pending.size} track${if (pending.size == 1) "" else "s"}…")
-        viewModelScope.launch {
-            var ok = 0
-            for (track in pending) {
-                val existing = repo.downloadStore.qualityOf(track.id)
-                val result = withContext(Dispatchers.IO) {
-                    repo.download(track, replace = existing != null && existing != quality)
+        viewModelScope.launch(backgroundGuard) {
+            // The store decides how many run at once.
+            val results = pending.map { track ->
+                async {
+                    val existing = repo.downloadStore.qualityOf(track.id)
+                    val result = runCatching {
+                        repo.download(track, replace = existing != null && existing != quality).getOrThrow()
+                    }
+                    _downloadingIds.update { it - track.id }
+                    result
                 }
-                _downloadingIds.value = _downloadingIds.value - track.id
-                if (result.isSuccess) ok++
+            }.awaitAll()
+            val ok = results.count { it.isSuccess }
+            val reason = results.firstNotNullOfOrNull { it.exceptionOrNull() }?.message
+            if (ok < pending.size && reason != null) {
+                showToast("Saved $ok of ${pending.size}. $reason")
+                return@launch
             }
             showToast("Saved $ok of ${pending.size} for offline")
         }
@@ -538,7 +574,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Home-screen widget: resume, liked, or last mix. Waits for the player to attach. */
     fun handleWidgetAction(action: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             var waits = 0
             while (!player.connected.value && waits < 50) {
                 delay(100)
@@ -566,7 +602,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setFollowing(artistId: String, follow: Boolean, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             val result = withContext(Dispatchers.IO) { repo.setFollowing(artistId, follow) }
             onResult(result)
             showToast(if (result) "Following" else "Unfollowed")
@@ -574,7 +610,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun createPlaylist(name: String, onDone: (Playlist?) -> Unit = {}) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             val playlist = withContext(Dispatchers.IO) { runCatching { repo.createPlaylist(name) }.getOrNull() }
             if (playlist != null) {
                 showToast("Created \"${playlist.name}\"")
@@ -587,14 +623,14 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addToPlaylist(playlistId: String, trackId: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             val ok = withContext(Dispatchers.IO) { runCatching { repo.addToPlaylist(playlistId, listOf(trackId)) }.getOrDefault(false) }
             showToast(if (ok) "Added to playlist" else "Could not add to playlist")
         }
     }
 
     fun removeFromPlaylist(playlistId: String, trackId: String, onDone: () -> Unit = {}) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             val ok = withContext(Dispatchers.IO) { runCatching { repo.removeFromPlaylist(playlistId, listOf(trackId)) }.getOrDefault(false) }
             showToast(if (ok) "Removed from playlist" else "Could not remove track")
             if (ok) onDone()
@@ -705,7 +741,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
 
     /** One-tap quality / connectivity mode used by the Settings chips. */
     fun setPlaybackMode(mode: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             when (mode) {
                 "data_saver" -> {
                     repo.settingsStore.setOfflineOnly(false)
@@ -739,7 +775,7 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncLibraryOffline() {
         showToast("Saving library for offline…")
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             val count = withContext(Dispatchers.IO) { runCatching { repo.syncLibraryForOffline() }.getOrDefault(0) }
             showToast(if (count > 0) "Library saved for offline ($count items)" else "Couldn't sync. Check your connection.")
         }
@@ -806,23 +842,23 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun resetSettings() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             repo.settingsStore.resetToDefaults()
             showToast("Settings reset")
         }
     }
 
     private inline fun device(crossinline block: suspend app.serika.musicy.mobile.data.preferences.AppSettingsStore.() -> Unit): Job =
-        viewModelScope.launch { repo.settingsStore.block() }
+        viewModelScope.launch(backgroundGuard) { repo.settingsStore.block() }
 
     private inline fun account(crossinline block: suspend app.serika.musicy.mobile.data.preferences.AppSettingsStore.() -> Unit): Job =
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             repo.settingsStore.block()
             repo.pushAccountSettings()
         }
 
     fun signOut() {
-        viewModelScope.launch {
+        viewModelScope.launch(backgroundGuard) {
             player.stop()
             repo.signOut()
         }

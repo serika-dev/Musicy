@@ -4,10 +4,11 @@ struct HomeView: View {
     @ObservedObject private var store = LibraryStore.shared
     @ObservedObject private var api = MusicyAPI.shared
     @ObservedObject private var player = AudioPlayer.shared
+    @ObservedObject private var nav = AppNavigator.shared
     @State private var actionTrack: Track?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: nav.path(for: .home)) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     greeting
@@ -141,9 +142,24 @@ struct HomeView: View {
                     }
                 }
                 .padding(.vertical)
-                .padding(.bottom, 140)
+                .clearsChrome()
             }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "music.note")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(Color.white)
+                            .frame(width: 30, height: 30)
+                            .background { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.accentColor) }
+                        Text("Musicy").font(.headline)
+                    }
+                    .fixedSize()
+                    .accessibilityElement(children: .combine)
+                }
+                ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
+            }
             .refreshable { await store.reload() }
             .task { await store.loadIfNeeded() }
             .musicyDestinations()
@@ -311,6 +327,19 @@ struct HomeView: View {
 extension View {
     func musicyDestinations() -> some View {
         navigationDestination(for: Route.self) { route in
+            RoutePage(route: route)
+                // Back is in the floating controls; the edge swipe still works.
+                .navigationBarBackButtonHidden(true)
+                .background { SwipeBackEnabler().frame(width: 0, height: 0).accessibilityHidden(true) }
+        }
+    }
+}
+
+private struct RoutePage: View {
+    let route: Route
+
+    var body: some View {
+        Group {
             switch route {
             case let .album(id): AlbumDetailView(albumId: id)
             case let .artist(id): ArtistDetailView(artistId: id)
@@ -320,6 +349,7 @@ extension View {
             case let .genre(name): GenreDetailView(genre: name)
             case .liked: LikedSongsView()
             case .settings: SettingsView()
+            case .profile: ProfileView()
             case let .collection(kind): CollectionView(kind: kind)
             }
         }

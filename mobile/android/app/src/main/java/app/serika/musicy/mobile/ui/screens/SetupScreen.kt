@@ -1,434 +1,409 @@
 package app.serika.musicy.mobile.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mail
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.serika.musicy.mobile.ui.topSafePadding
+import app.serika.musicy.mobile.data.SignInArt
+import app.serika.musicy.mobile.data.SignInArtSource
 import app.serika.musicy.mobile.data.api.ApiClient
 import app.serika.musicy.mobile.data.model.*
-import app.serika.musicy.mobile.ui.theme.*
+import app.serika.musicy.mobile.ui.components.LocalGlassBackdrop
+import app.serika.musicy.mobile.ui.components.glass
+import app.serika.musicy.mobile.ui.components.glassSource
+import app.serika.musicy.mobile.ui.components.rememberGlassBackdrop
+import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 
-private enum class OnboardingPage { Welcome, Server, Auth }
+private const val DEFAULT_SERVER = "https://music.serika.dev"
 
+/** The Serika sign-in palette, shared with serika.art and the other Serika apps. */
+private object SignIn {
+    val Backdrop = Color(0xFF050505)
+    val Sheet = Color(0xFF0A0A0C)
+    val Field = Color(0xFF111114)
+    val FieldBorder = Color(0xFF2F2B3A)
+    val Violet = Color(0xFF7C3AED)
+    val VioletLight = Color(0xFFA78BFA)
+    val Muted = Color(0xFF9CA3AF)
+    val Danger = Color(0xFFFB7185)
+}
+
+/**
+ * Serika's signature sign-in: a serika.art artwork fills the screen, credited to
+ * its artist, with the form on a sheet along the bottom. The server is already
+ * filled in, so most people only ever see two fields.
+ */
 @Composable
 fun SetupScreen(onSave: (baseUrl: String, apiKey: String, userName: String?) -> Unit) {
-    var page by remember { mutableStateOf(OnboardingPage.Welcome) }
-    var baseUrl by remember { mutableStateOf("https://music.serika.dev") }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-    ) {
-        AuroraBackground()
-        AnimatedContent(
-            targetState = page,
-            transitionSpec = {
-                (slideInHorizontally { it } + fadeIn())
-                    .togetherWith(slideOutHorizontally { -it } + fadeOut())
-            },
-            label = "onboarding"
-        ) { target ->
-            when (target) {
-                OnboardingPage.Welcome -> WelcomePage { page = OnboardingPage.Server }
-                OnboardingPage.Server -> ServerPage(
-                    initialUrl = baseUrl,
-                    onUrlChange = { baseUrl = it },
-                    onBack = { page = OnboardingPage.Welcome },
-                    onContinue = { page = OnboardingPage.Auth }
-                )
-                OnboardingPage.Auth -> AuthPage(
-                    baseUrl = baseUrl,
-                    onBack = { page = OnboardingPage.Server },
-                    onAuthenticated = { apiKey, user ->
-                        onSave(baseUrl, apiKey, user.displayName ?: user.username ?: user.email)
-                    }
-                )
-            }
+    val context = LocalContext.current
+    var art by remember { mutableStateOf<SignInArt?>(null) }
+    LaunchedEffect(Unit) {
+        art = SignInArtSource.current(context)
+        SignInArtSource.prepareNext(context, art)?.let { next ->
+            context.imageLoader.enqueue(ImageRequest.Builder(context).data(next.url).build())
         }
     }
-}
 
-@Composable
-private fun AuroraBackground() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    listOf(Primary.copy(alpha = 0.18f), Background),
-                    center = androidx.compose.ui.geometry.Offset(0.1f, 0f),
-                    radius = 900f
-                )
-            )
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    listOf(SecondaryViolet.copy(alpha = 0.12f), Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(0.9f, 0.1f),
-                    radius = 800f
-                )
-            )
-    )
-}
+    val backdrop = rememberGlassBackdrop()
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
 
-@Composable
-private fun WelcomePage(onStart: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(28.dp)
-            .systemBarsPadding(),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Spacer(modifier = Modifier.height(48.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(120.dp)
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(Surface),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = "Musicy",
-                    tint = Primary,
-                    modifier = Modifier.size(64.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(32.dp))
-            Text(
-                text = "Musicy",
-                style = MaterialTheme.typography.displayLarge,
-                color = OnBackground
-            )
-            Text(
-                text = "Your music. Everywhere.",
-                style = MaterialTheme.typography.titleMedium,
-                color = OnSurfaceVariant
-            )
-        }
-        Column {
-            Text(
-                text = "Connect to your Musicy server, log in, and take your library on the road — with Android Auto.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = OnSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = onStart,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Primary)
-            ) {
-                Text("Get started", modifier = Modifier.padding(vertical = 6.dp))
-            }
-        }
-    }
-}
+    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+        Box(Modifier.fillMaxSize().background(SignIn.Backdrop)) {
+            SignInArtwork(art, Modifier.fillMaxSize().glassSource(backdrop))
 
-@Composable
-private fun ServerPage(
-    initialUrl: String,
-    onUrlChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onContinue: () -> Unit
-) {
-    var url by remember { mutableStateOf(initialUrl) }
-    var testing by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-    val scope = rememberCoroutineScope()
-    val focusManager = LocalFocusManager.current
-
-    LaunchedEffect(Unit) { focusManager.clearFocus() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-            .systemBarsPadding(),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text("Where's your Musicy server?", style = MaterialTheme.typography.headlineMedium, color = OnBackground)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            "Enter the URL of the Musicy instance you want to use. Self-hosted? Use your own domain.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = OnSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(32.dp))
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it; onUrlChange(it) },
-            label = { Text("Server URL") },
-            placeholder = { Text("https://music.serika.dev") },
-            keyboardOptions = KeyboardOptions(
-                imeAction = ImeAction.Done,
-                keyboardType = KeyboardType.Uri
-            ),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        result?.let { (success, message) ->
-            Surface(
-                color = if (success) Success.copy(alpha = 0.12f) else Error.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            Column(Modifier.fillMaxSize().imePadding()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().topSafePadding(),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    Icon(
-                        imageVector = if (success) Icons.Default.CheckCircle else Icons.Default.Error,
-                        contentDescription = null,
-                        tint = if (success) Success else Error
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(message, color = if (success) Success else Error, style = MaterialTheme.typography.bodyMedium)
+                    art?.let { ArtistCredit(it, Modifier.padding(top = 12.dp)) }
+                }
+                AnimatedVisibility(
+                    visible = entered,
+                    enter = slideInVertically(spring(stiffness = Spring.StiffnessLow)) { it / 3 } + fadeIn()
+                ) {
+                    SignInSheet(onSave)
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(
-                onClick = onBack,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp)
-            ) { Text("Back") }
-            Button(
-                onClick = {
-                    scope.launch {
-                        testing = true
-                        result = null
-                        result = try {
-                            val api = ApiClient.create(ServerConfig(url.trim().trimEnd('/')))
-                            val settings = api.getPublicSettings()
-                            val siteName = settings.settings["SITE_NAME"] ?: settings.settings["site_name"] ?: url.trim().trimEnd('/')
-                            true to "Connected to $siteName"
-                        } catch (e: Exception) {
-                            false to (e.localizedMessage ?: "Could not reach server")
-                        }
-                        testing = false
-                    }
-                },
-                enabled = url.isNotBlank() && !testing,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                if (testing) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text("Test connection")
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = onContinue,
-            enabled = url.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Primary)
-        ) { Text("Continue") }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthPage(
-    baseUrl: String,
-    onBack: () -> Unit,
-    onAuthenticated: (apiKey: String, user: User) -> Unit
-) {
-    var isLogin by remember { mutableStateOf(true) }
-    var email by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var displayName by remember { mutableStateOf("") }
+private fun SignInArtwork(art: SignInArt?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Box(modifier.background(SignIn.Backdrop)) {
+        if (art == null) return@Box
+        // The small version shows instantly, out of focus, while the full one loads.
+        AsyncImage(
+            model = art.thumbnailUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().scale(1.1f).blur(22.dp)
+        )
+        AsyncImage(
+            model = ImageRequest.Builder(context).data(art.url).crossfade(600).build(),
+            contentDescription = "Artwork by ${art.artist}",
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+private fun ArtistCredit(art: SignInArt, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Row(
+        modifier = modifier
+            .glass(tint = Color(0xFF121215), tintAlpha = 0.62f)
+            .clickable {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(art.pageUrl))) }
+            }
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Brush, contentDescription = null, tint = SignIn.VioletLight, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Art by ${art.artist}",
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SignInSheet(onSave: (baseUrl: String, apiKey: String, userName: String?) -> Unit) {
+    var server by rememberSaveable { mutableStateOf(DEFAULT_SERVER) }
+    var editServer by rememberSaveable { mutableStateOf(false) }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var email by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    var displayName by rememberSaveable { mutableStateOf("") }
+    // Deliberately not saveable: a password should not be written to disk.
     var password by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val focusManager = LocalFocusManager.current
+    val focus = LocalFocusManager.current
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
     fun submit() {
-        val email = email.trim()
-        val password = password.trim()
-        val username = username.trim()
-        val displayName = displayName.trim()
-
-        if (email.isBlank() || password.isBlank()) {
-            error = "Email and password are required"
+        val problem = when {
+            server.isBlank() -> "Enter your server's address"
+            email.isBlank() || password.isBlank() -> "Enter your email and password"
+            creating && (username.isBlank() || displayName.isBlank()) -> "Choose a username and a display name"
+            else -> null
+        }
+        if (problem != null) {
+            error = problem
             return
         }
-        if (!isLogin && (username.isBlank() || displayName.isBlank())) {
-            error = "Username and display name are required"
-            return
-        }
+        focus.clearFocus()
         scope.launch {
             loading = true
             error = null
-            try {
-                val api = ApiClient.create(ServerConfig(baseUrl.trim().trimEnd('/')))
-                if (isLogin) {
-                    val response = api.login(LoginRequest(email, password))
-                    val key = response.apiKey
-                    val user = response.user
-                    if (key != null && user != null) {
-                        onAuthenticated(key, user)
-                    } else {
-                        error = response.message ?: "Login failed"
-                    }
-                } else {
-                    val registerResponse = api.register(
-                        RegisterRequest(email, password, username, displayName)
+            val base = server.trim().trimEnd('/')
+            runCatching {
+                val api = ApiClient.create(ServerConfig(base))
+                if (creating) {
+                    val made = api.register(
+                        RegisterRequest(email.trim(), password.trim(), username.trim(), displayName.trim())
                     )
-                    if (registerResponse.isSuccessful) {
-                        val loginResponse = api.login(LoginRequest(email, password))
-                        val key = loginResponse.apiKey
-                        val user = loginResponse.user
-                        if (key != null && user != null) {
-                            onAuthenticated(key, user)
-                        } else {
-                            error = "Account created. Please log in."
-                            isLogin = true
-                        }
-                    } else {
-                        error = registerResponse.errorBody()?.string() ?: "Registration failed"
-                    }
+                    if (!made.isSuccessful) throw SignInProblem(serverMessage(made.errorBody()?.string()))
                 }
-            } catch (e: Exception) {
-                error = e.localizedMessage ?: "Something went wrong"
-            } finally {
-                loading = false
-            }
+                val response = api.login(LoginRequest(email.trim(), password.trim()))
+                val key = response.apiKey ?: throw SignInProblem(response.message)
+                val user = response.user ?: throw SignInProblem(response.message)
+                onSave(base, key, user.displayName ?: user.username ?: user.email)
+            }.onFailure { error = it.explain(base) }
+            loading = false
         }
     }
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-            .systemBarsPadding(),
-        verticalArrangement = Arrangement.Center
+            .fillMaxWidth()
+            .clip(sheetShape)
+            .background(SignIn.Sheet)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), sheetShape)
+            .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(if (isLogin) "Welcome back" else "Create account", style = MaterialTheme.typography.headlineMedium, color = OnBackground)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            if (isLogin) "Log in to ${baseUrl.trim().trimEnd('/')}"
-            else "Sign up on ${baseUrl.trim().trimEnd('/')}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = OnSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            SegmentedButton(
-                selected = isLogin,
-                onClick = { isLogin = true },
-                shape = RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
-            ) { Text("Log in") }
-            SegmentedButton(
-                selected = !isLogin,
-                onClick = { isLogin = false },
-                shape = RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
-            ) { Text("Register") }
+        AnimatedContent(
+            targetState = creating,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "signInTitle"
+        ) { isCreating ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    if (isCreating) "Join Musicy" else "Welcome Back",
+                    style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (isCreating) "Create your Musicy account" else "Sign in to Musicy",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = SignIn.Muted
+                )
+            }
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("Email") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, keyboardType = KeyboardType.Email),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        if (!isLogin) {
-            OutlinedTextField(
-                value = username,
-                onValueChange = { username = it },
-                label = { Text("Username") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(
-                value = displayName,
-                onValueChange = { displayName = it },
-                label = { Text("Display name") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Password") },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus(); submit() }),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
-        )
+        Spacer(Modifier.height(22.dp))
 
         error?.let {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(it, color = Error, style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SignIn.Danger.copy(alpha = 0.1f))
+                    .border(1.dp, SignIn.Danger.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                    .padding(14.dp)
+            ) {
+                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = SignIn.Danger, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = SignIn.Danger)
+            }
+            Spacer(Modifier.height(14.dp))
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = { submit() },
-            enabled = !loading,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Primary)
-        ) {
-            if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            else Text(if (isLogin) "Log in" else "Create account")
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (editServer) {
+                SignInField(
+                    server, { server = it }, "Server address", Icons.Rounded.Dns, !loading,
+                    KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
+                )
+            }
+            SignInField(
+                email, { email = it }, "Email address", Icons.Rounded.Mail, !loading,
+                KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
+            )
+            if (creating) {
+                SignInField(username, { username = it }, "Username", Icons.Rounded.AlternateEmail, !loading)
+                SignInField(displayName, { displayName = it }, "Display name", Icons.Rounded.Person, !loading)
+            }
+            SignInField(
+                password, { password = it }, "Password", Icons.Rounded.Lock, !loading,
+                KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                secret = true,
+                onDone = ::submit
+            )
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = onBack,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp)
-        ) { Text("Change server") }
+
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = ::submit,
+            enabled = !loading,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SignIn.Violet,
+                contentColor = Color.White,
+                disabledContainerColor = SignIn.Violet.copy(alpha = 0.6f),
+                disabledContentColor = Color.White
+            ),
+            modifier = Modifier.fillMaxWidth().height(50.dp)
+        ) {
+            if (loading) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                when {
+                    loading && creating -> "Creating account…"
+                    loading -> "Signing in…"
+                    creating -> "Create account"
+                    else -> "Sign In"
+                },
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = { creating = !creating; error = null }, enabled = !loading) {
+            Text(
+                if (creating) "Already have an account? Sign in" else "Need an account? Sign up",
+                color = Color.White
+            )
+        }
+        TextButton(onClick = { editServer = !editServer }, enabled = !loading) {
+            Text(
+                if (editServer) "Done" else "Server: ${server.removePrefix("https://").trimEnd('/')}",
+                style = MaterialTheme.typography.labelMedium,
+                color = SignIn.Muted,
+                textAlign = TextAlign.Center
+            )
+        }
     }
+}
+
+@Composable
+private fun SignInField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    options: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+    secret: Boolean = false,
+    onDone: () -> Unit = {}
+) {
+    var revealed by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        // A real label, not just a placeholder: it stays visible while typing
+        // and is what screen readers announce.
+        label = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        trailingIcon = if (secret) {
+            {
+                IconButton(onClick = { revealed = !revealed }) {
+                    Icon(
+                        if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = if (revealed) "Hide password" else "Show password",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        } else null,
+        visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
+        singleLine = true,
+        enabled = enabled,
+        keyboardOptions = options,
+        keyboardActions = if (options.imeAction == ImeAction.Done) KeyboardActions(onDone = { onDone() }) else KeyboardActions.Default,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = SignIn.Field,
+            unfocusedContainerColor = SignIn.Field,
+            disabledContainerColor = SignIn.Field,
+            focusedBorderColor = SignIn.VioletLight,
+            unfocusedBorderColor = SignIn.FieldBorder,
+            focusedLabelColor = SignIn.VioletLight,
+            unfocusedLabelColor = SignIn.Muted,
+            focusedLeadingIconColor = SignIn.VioletLight,
+            unfocusedLeadingIconColor = SignIn.Muted,
+            unfocusedTrailingIconColor = SignIn.Muted,
+            cursorColor = SignIn.VioletLight
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+private class SignInProblem(message: String?) : Exception(message ?: "That didn't work. Try again.")
+
+/** The API answers errors as `{"message": "…"}`; anything else is not for people. */
+private fun serverMessage(body: String?): String? =
+    body?.let { Regex(""""message"\s*:\s*"([^"]+)"""").find(it)?.groupValues?.get(1) }
+
+private fun Throwable.explain(server: String): String = when (this) {
+    is SignInProblem -> message.orEmpty()
+    is retrofit2.HttpException -> when (code()) {
+        401 -> "That email and password don't match."
+        404 -> "There's no Musicy server at $server."
+        else -> serverMessage(response()?.errorBody()?.string()) ?: "The server had a problem. Try again in a moment."
+    }
+    is java.io.IOException -> "Can't reach $server. Check the address and your connection."
+    is IllegalArgumentException -> "That server address isn't valid."
+    else -> "Something went wrong. Try again."
 }

@@ -1,27 +1,37 @@
 import SwiftUI
 
-/// Small helper that loads one value and renders loading/error/content.
+/// Loads one value and renders loading, error or content.
+///
+/// `saved` is what was kept from the last visit. It shows immediately and is
+/// replaced once the fresh copy arrives, so revisiting a page never waits.
 struct AsyncContent<Value, Content: View>: View {
+    var saved: (() -> Value?)?
     let load: () async throws -> Value
     @ViewBuilder let content: (Value) -> Content
 
     @State private var value: Value?
     @State private var error: String?
+    @State private var isFresh = false
 
     var body: some View {
-        Group {
+        ZStack {
             if let value {
                 content(value)
             } else if let error {
                 EmptyStateView(title: "Couldn't load this", message: error, systemImage: "exclamationmark.triangle")
+                    .frame(maxHeight: .infinity)
             } else {
-                ProgressView().padding(40)
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task {
-            guard value == nil else { return }
+            guard !isFresh else { return }
+            if value == nil, let saved { value = saved() }
             do {
                 value = try await load()
+                isFresh = true
+            } catch is CancellationError {
+                return
             } catch let apiError as APIError {
                 error = apiError.friendlyMessage
             } catch {
@@ -31,66 +41,136 @@ struct AsyncContent<Value, Content: View>: View {
     }
 }
 
+/// The big button pauses what it started, and only restarts a different list.
+@MainActor
+private func playOrToggle(_ tracks: [Track]) {
+    let player = AudioPlayer.shared
+    if let current = player.currentTrack, tracks.contains(current) {
+        if SyncClient.shared.isRemoteControlling {
+            SyncClient.shared.sendCommand("toggle")
+        } else {
+            player.toggle()
+        }
+    } else {
+        player.play(tracks: tracks)
+    }
+}
+
+@MainActor
+private func isPlayingAny(of tracks: [Track]) -> Bool {
+    guard AudioPlayer.shared.isPlaying, let current = AudioPlayer.shared.currentTrack else { return false }
+    return tracks.contains(current)
+}
+
+private func countLabel(_ count: Int) -> String { count == 1 ? "1 track" : "\(count) tracks" }
+
+/// "12 Oct 2022", in the phone's language; just the year when that is all there is.
+private func releaseLabel(_ raw: String?) -> String? {
+    guard let raw, raw.count >= 4 else { return nil }
+    let parser = DateFormatter()
+    parser.locale = Locale(identifier: "en_US_POSIX")
+    parser.timeZone = TimeZone(identifier: "UTC")
+    parser.dateFormat = "yyyy-MM-dd"
+    guard let date = parser.date(from: String(raw.prefix(10))) else { return String(raw.prefix(4)) }
+    let printer = DateFormatter()
+    printer.timeZone = TimeZone(identifier: "UTC")
+    printer.setLocalizedDateFormatFromTemplate("dMMMyyyy")
+    return printer.string(from: date)
+}
+
+private func typeLabel(_ type: String) -> String {
+    type.uppercased() == "EP" ? "EP" : type.capitalized
+}
+
 // MARK: - Album
 
 struct AlbumDetailView: View {
     let albumId: String
     @ObservedObject private var player = AudioPlayer.shared
     @State private var actionTrack: Track?
+    @State private var showMore = false
+    @State private var artistImage: String?
 
     var body: some View {
-        AsyncContent(load: { try await MusicyAPI.shared.getAlbum(id: albumId) }) { album in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    DetailHeader(
-                        title: album.title,
-                        subtitle: album.artist?.name ?? "",
-                        meta: [album.albumType?.capitalized, album.year, "\(album.trackCount) tracks"]
-                            .compactMap { $0 }
-                            .joined(separator: " · "),
-                        artworkURL: album.coverImageUrl,
-                        onPlay: { player.play(tracks: album.tracks ?? []) },
-                        onShuffle: { player.play(tracks: (album.tracks ?? []).shuffled()) }
-                    )
-
-                    let tracks = album.tracks ?? []
-                    if tracks.isEmpty {
-                        EmptyStateView(title: "No tracks here yet", message: "This album has no published tracks.")
-                    }
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        TrackRow(
-                            track: track,
-                            index: index + 1,
-                            isCurrent: player.currentTrack?.id == track.id,
-                            showArtwork: false,
-                            action: { player.play(tracks: tracks, startAt: index) },
-                            onMore: { actionTrack = track }
-                        )
-                    }
-
-                    if let artist = album.artist {
-                        Divider().padding(.vertical, 8)
-                        NavigationLink(value: Route.artist(artist.id)) {
-                            HStack(spacing: 12) {
-                                Artwork(url: artist.imageUrl, systemImage: "person.fill", circular: true)
-                                    .frame(width: 48, height: 48)
-                                VStack(alignment: .leading) {
-                                    Text(artist.name).font(.subheadline.bold())
-                                    Text("Go to artist").font(.caption).foregroundColor(.secondary)
-                                }
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
+        AsyncContent(
+            saved: { CatalogueCache.read(Album.self, key: CatalogueCache.album(albumId)) },
+            load: { try await MusicyAPI.shared.getAlbum(id: albumId) }
+        ) { album in
+            let tracks = album.tracks ?? []
+            ArtPage(
+                hero: hero(album, tracks),
+                isPlaying: isPlayingAny(of: tracks),
+                onPlay: { playOrToggle(tracks) },
+                onShuffle: { player.play(tracks: tracks.shuffled()) },
+                onMore: { showMore = true },
+                actions: {
+                    DownloadAllButton(tracks: tracks)
+                    QueueAllButton(tracks: tracks)
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 140)
+            ) {
+                if tracks.isEmpty {
+                    EmptyStateView(title: "No tracks here yet", message: "This album has no published tracks.")
+                }
+                ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                    TrackRow(
+                        track: track,
+                        index: index + 1,
+                        isCurrent: player.currentTrack?.id == track.id,
+                        showArtwork: false,
+                        action: { player.play(tracks: tracks, startAt: index) },
+                        onMore: { actionTrack = track }
+                    )
+                }
             }
-            .navigationTitle(album.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showMore) {
+                CollectionActionsSheet(
+                    title: album.title,
+                    subtitle: album.artist?.name,
+                    artwork: album.coverImageUrl,
+                    tracks: tracks,
+                    artistId: album.artist?.id,
+                    sharePath: "/albums/\(album.id)"
+                )
+            }
+            // The album endpoint leaves the artist's picture out. It fades in
+            // on its own and never holds the page up.
+            .task(id: album.artist?.id) {
+                guard artistImage == nil, let id = album.artist?.id else { return }
+                artistImage = (try? await MusicyAPI.shared.getArtist(id: id))?.imageUrl
+            }
         }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $actionTrack) { TrackActionsSheet(track: $0) }
+    }
+
+    private func hero(_ album: Album, _ tracks: [Track]) -> HeroInfo {
+        let lossless = !tracks.isEmpty && tracks.allSatisfy { $0.isLossless }
+        // A compilation credits one album artist but holds many performers.
+        let performers = Set(tracks.compactMap { $0.artist?.id })
+        var artist: HeroArtist?
+        if let lead = album.artist {
+            artist = HeroArtist(
+                name: performers.count > 3 ? "\(lead.name) and others" : lead.name,
+                imageURL: lead.imageUrl ?? artistImage,
+                verified: lead.verified == true && performers.count <= 1,
+                route: .artist(lead.id)
+            )
+        }
+        let tags: [String] = [album.albumType.map(typeLabel), album.genre]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+        let meta: [String] = [
+            releaseLabel(album.releaseDate),
+            countLabel(tracks.count),
+            lossless ? "Lossless" : nil
+        ].compactMap { $0 }
+        return HeroInfo(
+            title: album.title,
+            artwork: album.coverImageUrl,
+            tags: tags,
+            artist: artist,
+            meta: meta.joined(separator: " · ")
+        )
     }
 }
 
@@ -108,145 +188,116 @@ struct ArtistDetailView: View {
     @State private var albumSort = "year"
 
     var body: some View {
-        AsyncContent(load: { try await MusicyAPI.shared.getArtist(id: artistId) }) { artist in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    // Artist banner: wide image with gradient fade into the background.
-                    if let banner = artist.bannerUrl, let bannerURL = MusicyAPI.shared.absoluteURL(banner) {
-                        ZStack(alignment: .bottom) {
-                            AsyncImage(url: bannerURL) { phase in
-                                if let image = phase.image {
-                                    image.resizable().aspectRatio(contentMode: .fill)
-                                } else {
-                                    LinearGradient(
-                                        colors: [Color.accentColor.opacity(0.35), Color("Surface")],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                }
-                            }
-                            .frame(height: 200)
-                            .clipped()
-
-                            LinearGradient(
-                                colors: [.clear, Color("Surface")],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .frame(height: 80)
-                        }
-                    }
-
-                    DetailHeader(
-                        title: artist.name,
-                        subtitle: artist.verified == true ? "Verified artist" : "Artist",
-                        meta: artist._count?.tracks.map { "\($0) tracks" },
-                        artworkURL: artist.imageUrl,
-                        circular: true,
-                        onPlay: { player.play(tracks: tracks.isEmpty ? topTracks(artist) : tracks) },
-                        onShuffle: { player.play(tracks: (tracks.isEmpty ? topTracks(artist) : tracks).shuffled()) }
-                    )
-
-                    Button {
+        AsyncContent(
+            saved: { CatalogueCache.read(Artist.self, key: CatalogueCache.artist(artistId)) },
+            load: { try await MusicyAPI.shared.getArtist(id: artistId) }
+        ) { artist in
+            let popular = topTracks(artist)
+            let playQueue = tracks.isEmpty ? popular : tracks
+            let artistAlbums = filteredAlbums(artist.albums ?? albums)
+            ArtPage(
+                hero: HeroInfo(
+                    title: artist.name,
+                    artwork: artist.imageUrl ?? artist.bannerUrl,
+                    meta: artistMeta(artist, playQueue)
+                ),
+                isPlaying: isPlayingAny(of: playQueue),
+                onPlay: { playOrToggle(playQueue) },
+                onShuffle: { player.play(tracks: playQueue.shuffled()) },
+                actions: {
+                    PageCircleButton(
+                        systemImage: isFollowing ? "checkmark" : "person.badge.plus",
+                        label: isFollowing ? "Following. Unfollow" : "Follow",
+                        filled: isFollowing
+                    ) {
                         Task { isFollowing = await store.setFollowing(artistId, follow: !isFollowing) }
-                    } label: {
-                        Label(isFollowing ? "Following" : "Follow", systemImage: isFollowing ? "person.badge.minus" : "person.badge.plus")
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    DownloadAllButton(tracks: playQueue)
+                }
+            ) {
+                if let bio = artist.bio, !bio.isEmpty {
+                    Text(bio).font(.footnote).foregroundStyle(Color.white.opacity(0.8))
+                }
 
-                    if let bio = artist.bio, !bio.isEmpty {
-                        Text(bio).font(.footnote).foregroundColor(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        filterChip("All", selected: albumFilter == "all") { albumFilter = "all" }
+                        filterChip("Albums", selected: albumFilter == "albums") { albumFilter = "albums" }
+                        filterChip("Singles", selected: albumFilter == "singles") { albumFilter = "singles" }
+                        filterChip("Year", selected: albumSort == "year") { albumSort = "year" }
+                        filterChip("Name", selected: albumSort == "name") { albumSort = "name" }
+                        Button {
+                            player.play(tracks: playQueue.shuffled())
+                        } label: {
+                            Label("Radio", systemImage: "dot.radiowaves.left.and.right")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.borderedProminent)
                     }
+                }
 
-                    let popular = topTracks(artist)
-                    let playQueue = tracks.isEmpty ? popular : tracks
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            filterChip("All", selected: albumFilter == "all") { albumFilter = "all" }
-                            filterChip("Albums", selected: albumFilter == "albums") { albumFilter = "albums" }
-                            filterChip("Singles", selected: albumFilter == "singles") { albumFilter = "singles" }
-                            filterChip("Year", selected: albumSort == "year") { albumSort = "year" }
-                            filterChip("Name", selected: albumSort == "name") { albumSort = "name" }
-                            Button {
-                                player.play(tracks: playQueue.shuffled())
-                            } label: {
-                                Label("Radio", systemImage: "dot.radiowaves.left.and.right")
-                                    .font(.caption.bold())
+                if !popular.isEmpty {
+                    HStack {
+                        Text("Popular").font(.title3.bold())
+                        Spacer()
+                        if playQueue.count > 10 || (artist._count?.tracks ?? 0) > popular.count {
+                            NavigationLink(value: Route.artistTracks(artistId)) {
+                                Text("See all").font(.caption.bold())
                             }
-                            .buttonStyle(.borderedProminent)
                         }
                     }
+                    .padding(.top, 8)
+                    ForEach(Array(popular.prefix(10).enumerated()), id: \.element.id) { index, track in
+                        TrackRow(
+                            track: track,
+                            isCurrent: player.currentTrack?.id == track.id,
+                            action: { player.play(tracks: playQueue.isEmpty ? popular : playQueue, startAt: index) },
+                            onMore: { actionTrack = track }
+                        )
+                    }
+                }
 
-                    if !popular.isEmpty {
+                if playQueue.count > 10 {
+                    NavigationLink(value: Route.artistTracks(artistId)) {
                         HStack {
-                            Text("Popular").font(.title3.bold())
+                            Image(systemName: "music.note.list")
+                            Text("See all \(playQueue.count) songs")
+                                .font(.subheadline.bold())
                             Spacer()
-                            if playQueue.count > 10 || (artist._count?.tracks ?? 0) > popular.count {
-                                NavigationLink(value: Route.artistTracks(artistId)) {
-                                    Text("See all").font(.caption.bold())
-                                }
-                            }
                         }
-                        .padding(.top, 8)
-                        ForEach(Array(popular.prefix(10).enumerated()), id: \.element.id) { index, track in
-                            TrackRow(
-                                track: track,
-                                isCurrent: player.currentTrack?.id == track.id,
-                                action: { player.play(tracks: playQueue.isEmpty ? popular : playQueue, startAt: index) },
-                                onMore: { actionTrack = track }
-                            )
-                        }
+                        .padding(.vertical, 8)
                     }
+                }
 
-                    if playQueue.count > 10 {
-                        NavigationLink(value: Route.artistTracks(artistId)) {
-                            HStack {
-                                Image(systemName: "music.note.list")
-                                Text("See all \(playQueue.count) songs")
-                                    .font(.subheadline.bold())
-                                Spacer()
-                            }
-                            .padding(.vertical, 8)
-                        }
-                    }
-
-                    let artistAlbums = filteredAlbums(artist.albums ?? albums)
-                    if !artistAlbums.isEmpty {
-                        Text("Albums").font(.title3.bold()).padding(.top, 8)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(alignment: .top, spacing: 14) {
-                                ForEach(artistAlbums) { album in
-                                    NavigationLink(value: Route.album(album.id)) {
-                                        MediaCard(imageURL: album.coverImageUrl, title: album.title, subtitle: album.year)
-                                    }
-                                    .buttonStyle(.plain)
+                if !artistAlbums.isEmpty {
+                    Text("Albums").font(.title3.bold()).padding(.top, 8)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 14) {
+                            ForEach(artistAlbums) { album in
+                                NavigationLink(value: Route.album(album.id)) {
+                                    MediaCard(imageURL: album.coverImageUrl, title: album.title, subtitle: album.year)
                                 }
+                                .buttonStyle(.plain)
                             }
-                        }
-                    }
-
-                    if let members = artist.members, !members.isEmpty {
-                        Text("Members").font(.title3.bold()).padding(.top, 8)
-                        ForEach(members) { member in
-                            NavigationLink(value: Route.artist(member.id)) {
-                                HStack(spacing: 12) {
-                                    Artwork(url: member.imageUrl, systemImage: "person.fill", circular: true)
-                                        .frame(width: 44, height: 44)
-                                    Text(member.name).font(.subheadline)
-                                    Spacer()
-                                }
-                            }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 140)
+
+                if let members = artist.members, !members.isEmpty {
+                    Text("Members").font(.title3.bold()).padding(.top, 8)
+                    ForEach(members) { member in
+                        NavigationLink(value: Route.artist(member.id)) {
+                            HStack(spacing: 12) {
+                                Artwork(url: member.imageUrl, systemImage: "person.fill", circular: true)
+                                    .frame(width: 44, height: 44)
+                                Text(member.name).font(.subheadline)
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
-            .navigationTitle(artist.name)
-            .navigationBarTitleDisplayMode(.inline)
             .task {
                 // `??` takes a non-async autoclosure, so the fallback fetch
                 // cannot live on its right-hand side.
@@ -255,13 +306,28 @@ struct ArtistDetailView: View {
                 } else {
                     isFollowing = (try? await MusicyAPI.shared.getFollowState(id: artistId)) ?? false
                 }
-                tracks = (try? await MusicyAPI.shared.getAllArtistTracks(id: artistId)) ?? []
+                if tracks.isEmpty {
+                    tracks = CatalogueCache.read([Track].self, key: CatalogueCache.artistTracks(artistId)) ?? []
+                }
+                if let fresh = try? await MusicyAPI.shared.getAllArtistTracks(id: artistId) { tracks = fresh }
                 if artist.albums == nil {
                     albums = (try? await MusicyAPI.shared.getArtistAlbums(id: artistId))?.albums ?? []
                 }
             }
         }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $actionTrack) { TrackActionsSheet(track: $0) }
+    }
+
+    private func artistMeta(_ artist: Artist, _ queue: [Track]) -> String {
+        let followers: String? = artist._count?.followers.map { $0 == 1 ? "1 follower" : "\($0) followers" }
+        let count = artist._count?.tracks ?? queue.count
+        let parts: [String] = [
+            artist.verified == true ? "Verified artist" : nil,
+            followers,
+            count > 0 ? countLabel(count) : nil
+        ].compactMap { $0 }
+        return parts.joined(separator: " · ")
     }
 
     private func topTracks(_ artist: Artist) -> [Track] {
@@ -322,14 +388,15 @@ struct ArtistTracksView: View {
                 }
             }
             .padding(.horizontal)
-            .padding(.bottom, 140)
+            .clearsChrome()
         }
-        .navigationTitle("All songs")
+        .pageChrome()
+        .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    Task { await downloads.downloadAll(tracks) }
+                    Task { _ = await downloads.downloadAll(tracks) }
                 } label: {
                     Image(systemName: "arrow.down.circle")
                 }
@@ -353,42 +420,57 @@ struct PlaylistDetailView: View {
     @State private var actionTrack: Track?
 
     var body: some View {
-        AsyncContent(load: { try await MusicyAPI.shared.getPlaylist(id: playlistId) }) { playlist in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    let tracks = playlist.trackList
-                    DetailHeader(
-                        title: playlist.name,
-                        subtitle: playlist.description ?? playlist.owner.map { "By \($0.label)" } ?? "Playlist",
-                        meta: "\(tracks.count) tracks",
-                        artworkURL: playlist.coverImageUrl ?? tracks.first?.artworkUrl,
-                        onPlay: { player.play(tracks: tracks) },
-                        onShuffle: { player.play(tracks: tracks.shuffled()) }
-                    )
-
-                    if tracks.isEmpty {
-                        EmptyStateView(
-                            title: "This playlist is empty",
-                            message: "Add songs from anywhere using the ••• menu.",
-                            systemImage: "music.note.list"
-                        )
-                    }
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        TrackRow(
-                            track: track,
-                            isCurrent: player.currentTrack?.id == track.id,
-                            action: { player.play(tracks: tracks, startAt: index) },
-                            onMore: { actionTrack = track }
-                        )
-                    }
+        AsyncContent(
+            saved: { CatalogueCache.read(Playlist.self, key: CatalogueCache.playlist(playlistId)) },
+            load: { try await MusicyAPI.shared.getPlaylist(id: playlistId) }
+        ) { playlist in
+            let tracks = playlist.trackList
+            ArtPage(
+                hero: HeroInfo(
+                    title: playlist.name,
+                    artwork: playlist.coverImageUrl ?? tracks.first?.artworkUrl,
+                    subtitle: playlist.description ?? playlist.owner.map { "By \($0.label)" },
+                    meta: countLabel(tracks.count)
+                ),
+                isPlaying: isPlayingAny(of: tracks),
+                onPlay: { playOrToggle(tracks) },
+                onShuffle: { player.play(tracks: tracks.shuffled()) },
+                actions: {
+                    DownloadAllButton(tracks: tracks)
+                    QueueAllButton(tracks: tracks)
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 140)
+            ) {
+                if tracks.isEmpty {
+                    EmptyStateView(
+                        title: "This playlist is empty",
+                        message: "Add songs from anywhere using the ••• menu.",
+                        systemImage: "music.note.list"
+                    )
+                }
+                CollectionRows(tracks: tracks, actionTrack: $actionTrack)
             }
-            .navigationTitle(playlist.name)
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $actionTrack) { TrackActionsSheet(track: $0) }
+    }
+}
+
+/// Songs with their covers, playing as one list.
+private struct CollectionRows: View {
+    let tracks: [Track]
+    @Binding var actionTrack: Track?
+    @ObservedObject private var player = AudioPlayer.shared
+
+    var body: some View {
+        // Keyed by position: a playlist may hold the same song twice.
+        ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
+            TrackRow(
+                track: track,
+                isCurrent: player.currentTrack?.id == track.id,
+                action: { player.play(tracks: tracks, startAt: index) },
+                onMore: { actionTrack = track }
+            )
+        }
     }
 }
 
@@ -400,33 +482,30 @@ struct DailyMixDetailView: View {
     @State private var actionTrack: Track?
 
     var body: some View {
-        AsyncContent(load: { try await MusicyAPI.shared.getDailyMix(id: mixId) }) { mix in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    let tracks = mix.tracks ?? []
-                    DetailHeader(
-                        title: mix.name,
-                        subtitle: mix.description ?? "Made for you",
-                        meta: "\(tracks.count) tracks",
-                        artworkURL: mix.coverImageUrl ?? tracks.first?.artworkUrl,
-                        onPlay: { player.play(tracks: tracks) },
-                        onShuffle: { player.play(tracks: tracks.shuffled()) }
-                    )
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        TrackRow(
-                            track: track,
-                            isCurrent: player.currentTrack?.id == track.id,
-                            action: { player.play(tracks: tracks, startAt: index) },
-                            onMore: { actionTrack = track }
-                        )
-                    }
+        AsyncContent(
+            saved: { LibraryStore.shared.dailyMixes.first(where: { $0.id == mixId }) },
+            load: { try await MusicyAPI.shared.getDailyMix(id: mixId) }
+        ) { mix in
+            let tracks = mix.tracks ?? []
+            ArtPage(
+                hero: HeroInfo(
+                    title: mix.name,
+                    artwork: mix.coverImageUrl ?? tracks.first?.artworkUrl,
+                    subtitle: mix.description ?? "Made for you",
+                    meta: countLabel(tracks.count)
+                ),
+                isPlaying: isPlayingAny(of: tracks),
+                onPlay: { playOrToggle(tracks) },
+                onShuffle: { player.play(tracks: tracks.shuffled()) },
+                actions: {
+                    DownloadAllButton(tracks: tracks)
+                    QueueAllButton(tracks: tracks)
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 140)
+            ) {
+                CollectionRows(tracks: tracks, actionTrack: $actionTrack)
             }
-            .navigationTitle(mix.name)
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $actionTrack) { TrackActionsSheet(track: $0) }
     }
 }
@@ -491,8 +570,9 @@ struct GenreDetailView: View {
                 }
             }
             .padding(.horizontal)
-            .padding(.bottom, 140)
+            .clearsChrome()
         }
+        .pageChrome()
         .navigationTitle(genre)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -513,38 +593,29 @@ struct LikedSongsView: View {
     @State private var actionTrack: Track?
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                DetailHeader(
-                    title: "Liked Songs",
-                    subtitle: "Everything you've hearted",
-                    meta: "\(store.likedSongs.count) tracks",
-                    artworkURL: store.likedSongs.first?.artworkUrl,
-                    onPlay: { player.play(tracks: store.likedSongs) },
-                    onShuffle: { player.play(tracks: store.likedSongs.shuffled()) }
+        let tracks = store.likedSongs
+        ArtPage(
+            hero: HeroInfo(
+                title: "Liked Songs",
+                artwork: nil,
+                subtitle: "Everything you've hearted",
+                meta: countLabel(tracks.count)
+            ),
+            fallback: .liked,
+            isPlaying: isPlayingAny(of: tracks),
+            onPlay: { playOrToggle(tracks) },
+            onShuffle: { player.play(tracks: tracks.shuffled()) },
+            actions: { DownloadAllButton(tracks: tracks) }
+        ) {
+            if tracks.isEmpty {
+                EmptyStateView(
+                    title: "No liked songs yet",
+                    message: "Tap the heart on any track and it will show up here.",
+                    systemImage: "heart"
                 )
-
-                if store.likedSongs.isEmpty {
-                    EmptyStateView(
-                        title: "No liked songs yet",
-                        message: "Tap the heart on any track and it will show up here.",
-                        systemImage: "heart"
-                    )
-                }
-                ForEach(Array(store.likedSongs.enumerated()), id: \.element.id) { index, track in
-                    TrackRow(
-                        track: track,
-                        isCurrent: player.currentTrack?.id == track.id,
-                        action: { player.play(tracks: store.likedSongs, startAt: index) },
-                        onMore: { actionTrack = track }
-                    )
-                }
             }
-            .padding(.horizontal)
-            .padding(.bottom, 140)
+            CollectionRows(tracks: tracks, actionTrack: $actionTrack)
         }
-        .navigationTitle("Liked Songs")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $actionTrack) { TrackActionsSheet(track: $0) }
     }
 }
@@ -614,8 +685,9 @@ struct CollectionView: View {
                 }
             }
             .padding(.horizontal)
-            .padding(.bottom, 140)
+            .clearsChrome()
         }
+        .pageChrome()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }

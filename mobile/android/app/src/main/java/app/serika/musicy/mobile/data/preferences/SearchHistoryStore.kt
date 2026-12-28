@@ -5,12 +5,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.searchHistoryDataStore: DataStore<Preferences> by
-    preferencesDataStore(name = "search_history")
+    safePreferencesDataStore(name = "search_history")
 
 /**
  * The last few things the user searched for.

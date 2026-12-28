@@ -1,5 +1,13 @@
 package app.serika.musicy.mobile.ui.components
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import app.serika.musicy.mobile.ui.showThroughSystemBars
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +37,11 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,11 +68,24 @@ fun MusicySheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val palette = LocalArtPalette.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        content = content
-    )
+        containerColor = palette.glass.copy(alpha = 0.35f).compositeOver(palette.backgroundDeep),
+        contentColor = Color.White,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = palette.soft.copy(alpha = 0.6f)) }
+    ) {
+        // A sheet is a window of its own, with its own say about the system bars.
+        val view = LocalView.current
+        SideEffect {
+            generateSequence(view.parent) { it.parent }
+                .plus(view)
+                .filterIsInstance<DialogWindowProvider>()
+                .firstOrNull()
+                ?.window?.showThroughSystemBars()
+        }
+        content()
+    }
 }
 
 @Composable
@@ -88,6 +114,53 @@ private fun SheetAction(
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = tint)
+    }
+}
+
+/** The "more" menu for an album or other collection. */
+@Composable
+fun CollectionActionsSheet(
+    title: String,
+    subtitle: String?,
+    artworkUrl: String?,
+    onDismiss: () -> Unit,
+    onShuffle: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenArtist: (() -> Unit)?,
+    shareUrl: String?
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    MusicySheet(onDismiss = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Artwork(url = artworkUrl, contentDescription = null, modifier = Modifier.size(52.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
+        SheetAction("Shuffle", Icons.Rounded.Shuffle, { onShuffle(); onDismiss() })
+        SheetAction("Add to queue", Icons.Rounded.Add, { onAddToQueue(); onDismiss() })
+        SheetAction("Download", Icons.Rounded.ArrowDownward, { onDownload(); onDismiss() })
+        if (onOpenArtist != null) {
+            SheetAction("Go to artist", Icons.Rounded.Person, { onOpenArtist(); onDismiss() })
+        }
+        if (shareUrl != null) {
+            SheetAction("Share", Icons.Rounded.Share, {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, shareUrl)
+                runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
+                onDismiss()
+            })
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -178,7 +251,7 @@ fun QueueSheet(
     onRemove: (Int) -> Unit
 ) {
     MusicySheet(onDismiss = onDismiss) {
-        SheetTitle("Queue · ${queue.size} tracks")
+        SheetTitle(if (queue.isEmpty()) "Queue" else "Queue · ${currentIndex + 1} of ${queue.size}")
         if (queue.isEmpty()) {
             EmptyState(
                 title = "Nothing queued",
@@ -186,7 +259,9 @@ fun QueueSheet(
                 icon = Icons.Default.QueueMusic
             )
         } else {
-            LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
+            // Opens at the song that is playing, with the one before it in view.
+            val state = rememberLazyListState((currentIndex - 1).coerceAtLeast(0))
+            LazyColumn(state = state, modifier = Modifier.heightIn(max = 480.dp)) {
                 itemsIndexed(queue, key = { index, track -> "$index-${track.id}" }) { index, track ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TrackRow(
@@ -471,7 +546,7 @@ fun AddToPlaylistSheet(
         }
         MusicyDivider(Modifier.padding(vertical = 8.dp))
         LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
-            items(playlists, key = { it.id }) { playlist ->
+            items(playlists.distinctBy { it.id }, key = { it.id }) { playlist ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

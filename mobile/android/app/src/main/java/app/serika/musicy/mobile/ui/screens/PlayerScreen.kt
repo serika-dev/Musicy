@@ -1,49 +1,58 @@
 package app.serika.musicy.mobile.ui.screens
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.serika.musicy.mobile.ui.topSafePadding
 import app.serika.musicy.mobile.player.RepeatMode
 import app.serika.musicy.mobile.player.SleepTimerState
 import app.serika.musicy.mobile.player.sing.Sing
 import app.serika.musicy.mobile.player.sing.SingStatus
 import app.serika.musicy.mobile.ui.Nav
 import app.serika.musicy.mobile.ui.components.*
-import app.serika.musicy.mobile.ui.theme.LikeRed
-import app.serika.musicy.mobile.ui.theme.OnSurfaceVariant
-import app.serika.musicy.mobile.ui.theme.Outline
-import app.serika.musicy.mobile.ui.theme.Primary
+import app.serika.musicy.mobile.ui.theme.ArtTheme
 import app.serika.musicy.mobile.ui.viewmodel.MusicyViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,13 +81,13 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
 
     var showQueue by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
-    var lyricsFullscreen by remember { mutableStateOf(false) }
+    // Survives turning the phone.
+    var lyricsFullscreen by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showTune by remember { mutableStateOf(false) }
     var showSing by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
-    var scrubPosition by remember { mutableStateOf<Float?>(null) }
     val downloadedIds by vm.downloadedIds.collectAsState()
     val downloadingIds by vm.downloadingIds.collectAsState()
 
@@ -112,14 +121,16 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
     val remote = vm.isRemoteControlling
     val singing = sing.status == SingStatus.SINGING && !remote
     val artworkUrl = vm.repo.resolveUrl(track.artworkUrl)
-    // The whole screen takes its colour from the cover, the way the web
-    // player's now-playing view does.
-    val accent by rememberArtworkColor(artworkUrl, fallback = Primary)
+    // The whole screen takes its colours from the cover.
+    val palette = rememberArtPalette(artworkUrl) ?: ArtPalette.Default
 
     // The big-player lyrics view takes over the whole screen, so it is its own
     // layout rather than a section wedged into this one.
     if (lyricsFullscreen) {
-        FullscreenLyrics(vm = vm, onClose = { lyricsFullscreen = false })
+        BackHandler { lyricsFullscreen = false }
+        CompositionLocalProvider(LocalArtPalette provides palette) {
+            FullscreenLyrics(vm = vm, onClose = { lyricsFullscreen = false })
+        }
         return
     }
 
@@ -145,315 +156,268 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
             vm.sendRemoteCommand("setRepeat", mode = next)
         } else vm.player.cycleRepeat()
     }
-    val onRewind = rememberHapticClick(haptics) { vm.player.seekBy(-settings.seekStepSeconds) }
-    val onForward = rememberHapticClick(haptics) { vm.player.seekBy(settings.seekStepSeconds) }
+    val onSeek: (Long) -> Unit = { target ->
+        if (remote) vm.sendRemoteCommand("seek", target / 1000.0) else vm.player.seekTo(target)
+    }
 
     // Artwork drag: sideways changes track, downwards dismisses the player.
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     val artOffset by animateFloatAsState(targetValue = dragX / 2.5f, label = "artworkDrag")
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        accent.copy(alpha = 0.75f),
-                        accent.copy(alpha = 0.25f),
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = nav::back) {
-                Icon(Icons.Default.ExpandMore, contentDescription = "Close player")
-            }
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("NOW PLAYING", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
-                Text(
-                    text = if (remote) {
-                        devices.firstOrNull { it.id == activeDeviceId }?.name ?: "Another device"
-                    } else {
-                        "This device"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (remote) Primary else OnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = { showDevices = true }) {
-                Icon(
-                    Icons.Default.Cast,
-                    contentDescription = "Connect to a device",
-                    tint = if (syncConnected) Primary else OnSurfaceVariant
-                )
-            }
-            IconButton(onClick = { showMenu = true }) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More options")
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        Artwork(
-            url = artworkUrl,
-            contentDescription = track.title,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .nudge(artOffset)
-                .pointerInput(track.id, remote) {
-                    detectDragGestures(
-                        onDragEnd = {
-                            val vertical = abs(dragY) > abs(dragX)
-                            when {
-                                vertical && dragY > ARTWORK_SWIPE_THRESHOLD -> nav.back()
-                                !vertical && dragX <= -ARTWORK_SWIPE_THRESHOLD -> onNext()
-                                !vertical && dragX >= ARTWORK_SWIPE_THRESHOLD -> onPrevious()
-                            }
-                            dragX = 0f
-                            dragY = 0f
-                        },
-                        onDragCancel = {
-                            dragX = 0f
-                            dragY = 0f
-                        },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            dragX += amount.x
-                            dragY += amount.y
-                        }
-                    )
-                }
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    maxLines = 1,
-                    modifier = Modifier.marquee(animate)
-                )
-                Text(
-                    track.artistLine,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = OnSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.marquee(animate)
-                )
-            }
-            IconButton(onClick = rememberHapticClick(haptics) { vm.toggleLike(track) }) {
-                Icon(
-                    imageVector = if (track.id in liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = if (track.id in liked) "Remove from Liked Songs" else "Add to Liked Songs",
-                    tint = if (track.id in liked) LikeRed else OnSurfaceVariant
-                )
-            }
-            IconButton(
-                enabled = !downloading && !isDownloaded,
-                onClick = { vm.downloadTrack(track) }
-            ) {
-                if (downloading) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Primary)
-                } else {
-                    Icon(
-                        imageVector = if (isDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
-                        contentDescription = if (isDownloaded) "Downloaded" else "Download for offline",
-                        tint = if (isDownloaded) Primary else OnSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // While the thumb is held the local value wins, so the bar doesn't
-        // fight the player's own position updates.
-        val sliderValue = scrubPosition ?: position.progress
-        Slider(
-            value = sliderValue,
-            onValueChange = { scrubPosition = it },
-            onValueChangeFinished = {
-                scrubPosition?.let { fraction ->
-                    val target = (position.durationMs * fraction).toLong()
-                    if (remote) vm.sendRemoteCommand("seek", target / 1000.0) else vm.player.seekTo(target)
-                }
-                scrubPosition = null
-            },
-            colors = SliderDefaults.colors(
-                thumbColor = Primary,
-                activeTrackColor = Primary,
-                inactiveTrackColor = Outline
-            )
-        )
-        val elapsedMs = (position.durationMs * sliderValue).toLong()
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                formatDurationMs(elapsedMs),
-                style = MaterialTheme.typography.bodySmall,
-                color = OnSurfaceVariant
-            )
-            Text(
-                // Counting down reads better when you are watching the clock.
-                "-" + formatDurationMs(position.durationMs - elapsedMs),
-                style = MaterialTheme.typography.bodySmall,
-                color = OnSurfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+    val backdrop = rememberGlassBackdrop()
+    ArtTheme(palette) {
+    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
         ) {
-            IconButton(onClick = onShuffle) {
-                Icon(
-                    Icons.Default.Shuffle,
-                    contentDescription = "Shuffle",
-                    tint = if (state.shuffle) Primary else OnSurfaceVariant
-                )
+            val wide = maxWidth > maxHeight
+            val bottomInset = WindowInsets.navigationBars.getBottom(LocalDensity.current)
+            // The cover ends where the title sits, so the two belong together on any
+            // size of phone. How much room the controls take is measured, not guessed.
+            var controls by remember { mutableIntStateOf(0) }
+            val artHeight = when {
+                wide -> maxHeight
+                controls == 0 -> minOf(maxWidth * 1.4f, maxHeight * 0.66f)
+                else -> with(LocalDensity.current) { maxHeight - controls.toDp() + 78.dp }
             }
-            IconButton(onClick = onPrevious) {
-                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous track", modifier = Modifier.size(34.dp))
-            }
-            PlayPauseButton(isPlaying = state.isPlaying, onClick = onTogglePlay, size = 68.dp)
-            IconButton(enabled = state.hasNext || remote, onClick = onNext) {
-                Icon(Icons.Default.SkipNext, contentDescription = "Next track", modifier = Modifier.size(34.dp))
-            }
-            IconButton(onClick = onRepeat) {
-                Icon(
-                    imageVector = if (state.repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                    contentDescription = "Repeat mode",
-                    tint = if (state.repeatMode == RepeatMode.OFF) OnSurfaceVariant else Primary
-                )
-            }
-        }
-
-        if (!remote) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onRewind) {
-                    Icon(Icons.Default.Replay10, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("${settings.seekStepSeconds}s")
-                }
-                Spacer(Modifier.width(24.dp))
-                TextButton(onClick = onForward) {
-                    Text("${settings.seekStepSeconds}s")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.Forward10, contentDescription = null, modifier = Modifier.size(20.dp))
+            // The page colour is recorded too: glass over a transparent recording
+            // would show the sharp original through the blurred copy.
+            Box(Modifier.fillMaxSize().glassSource(backdrop).paletteBackground(palette)) {
+                // A new song's cover fades through instead of snapping in.
+                Crossfade(
+                    targetState = artworkUrl,
+                    animationSpec = tween(if (animate) 520 else 0),
+                    label = "playerCover",
+                    modifier = Modifier
+                        .sharedCover(CoverTransition.NOW_PLAYING)
+                        .fillMaxWidth(if (wide) 0.56f else 1f)
+                        .height(artHeight)
+                        .nudge(artOffset)
+                ) { url ->
+                    MeltingArtwork(url = url, palette = palette, modifier = Modifier.fillMaxSize(), sideways = wide)
                 }
             }
-        }
 
-        // Only shown while armed — a permanent "sleep timer: off" row is noise.
-        val sleepLeft = sleepRemaining
-        if (sleepLeft != null || sleepEndOfTrack) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                MusicyChip(
-                    label = if (sleepLeft != null) {
-                        "Sleeping in ${formatDurationMs(sleepLeft)}"
-                    } else {
-                        "Sleeping after this track"
-                    },
-                    selected = true,
-                    onClick = { showSleep = true }
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Equal shares, so four of them fit a small phone.
-            val share = Modifier.weight(1f)
-            PlayerAction("Lyrics", onClick = { lyricsFullscreen = true }, modifier = share) {
-                Icon(Icons.Default.Lyrics, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-            PlayerAction(
-                label = if (singing) "Sing · on" else "Sing",
-                onClick = {
-                    // One tap is enough when the song can be sung.
-                    if (sing.status == SingStatus.READY && !singOn && !remote) vm.setSing(true)
-                    showSing = true
-                },
-                modifier = share,
-                active = singing
-            ) {
-                SingIcon(sing, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-            PlayerAction("Sleep", onClick = { showSleep = true }, modifier = share) {
-                Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-            PlayerAction("Queue · ${state.queue.size}", onClick = { showQueue = true }, modifier = share) {
-                Icon(Icons.Default.QueueMusic, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-        }
-
-        // A peek at what is coming, so the queue sheet is an option rather than
-        // the only way to know what is next.
-        val upNext = state.queue.drop(state.currentIndex + 1).take(3)
-        if (upNext.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text("Up next", style = MaterialTheme.typography.labelLarge, color = OnSurfaceVariant)
-            upNext.forEachIndexed { offset, next ->
+            val topBar: @Composable (Modifier) -> Unit = { place ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = place
+                ) {
+                    GlassButton(nav::back, "Close player", size = 44.dp) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player", tint = Color.White)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    // Only worth a line when the music is somewhere else.
+                    if (remote) {
+                        Text(
+                            "Playing on " + (devices.firstOrNull { it.id == activeDeviceId }?.name ?: "another device"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .glass(palette.glass)
+                                .clickable { showDevices = true }
+                                .padding(horizontal = 14.dp, vertical = 11.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
+                    }
+                    GlassButton({ showMenu = true }, "More options", size = 44.dp) {
+                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "More options", tint = Color.White)
+                    }
+                }
+            }
+            val gestures: @Composable (Modifier) -> Unit = { place ->
+                // The artwork itself is the gesture area.
+                Box(
+                    place
+                        .pointerInput(track.id, remote) {
+                            detectDragGestures(
+                                onDragEnd = {
+                                    val vertical = abs(dragY) > abs(dragX)
+                                    when {
+                                        vertical && dragY > ARTWORK_SWIPE_THRESHOLD -> nav.back()
+                                        !vertical && dragX <= -ARTWORK_SWIPE_THRESHOLD -> onNext()
+                                        !vertical && dragX >= ARTWORK_SWIPE_THRESHOLD -> onPrevious()
+                                    }
+                                    dragX = 0f
+                                    dragY = 0f
+                                },
+                                onDragCancel = {
+                                    dragX = 0f
+                                    dragY = 0f
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragX += amount.x
+                                    dragY += amount.y
+                                }
+                            )
+                        }
+                )
+            }
+            // Clear of the camera, which sits at one end when the phone is turned.
+            val clear = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            if (wide) {
+                gestures(Modifier.fillMaxWidth(0.46f).fillMaxHeight())
+                topBar(clear.fillMaxWidth().topSafePadding().padding(horizontal = 16.dp, vertical = 10.dp))
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(if (wide) 0.54f else 1f)
+                    .then(if (wide) Modifier.wrapContentHeight().padding(top = 40.dp) else Modifier.fillMaxHeight())
+                    .then(if (wide) clear else Modifier.topSafePadding())
+                    .navigationBarsPadding()
+                    .padding(horizontal = if (wide) 24.dp else 20.dp)
+            ) {
+                if (!wide) {
+                    topBar(Modifier.fillMaxWidth().padding(top = 6.dp))
+                    gestures(Modifier.weight(1f).fillMaxWidth())
+                }
+
+                Column(Modifier.onSizeChanged { controls = it.height + bottomInset }) {
+                // Only shown while armed: a permanent "sleep timer: off" row is noise.
+                val sleepLeft = sleepRemaining
+                if (sleepLeft != null || sleepEndOfTrack) {
+                    Text(
+                        if (sleepLeft != null) "Sleeping in ${formatDurationMs(sleepLeft)}" else "Sleeping after this track",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent,
+                        modifier = Modifier.clickable { showSleep = true }.padding(vertical = 12.dp)
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        FittedTitle(track.title, color = Color.White, animate = animate)
+                        Text(
+                            track.artistLine,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = palette.accent,
+                            maxLines = 1,
+                            modifier = Modifier.marquee(animate)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    val isLiked = track.id in liked
+                    GlassButton(
+                        onClick = rememberHapticClick(haptics) { vm.toggleLike(track) },
+                        label = if (isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
+                        size = 46.dp,
+                        filled = isLiked
+                    ) {
+                        MorphIcon(
+                            if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
+                            tint = if (isLiked) palette.onAccent else palette.accent,
+                            size = 24.dp
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    GlassButton(
+                        onClick = { vm.downloadTrack(track) },
+                        label = if (isDownloaded) "Downloaded" else "Download for offline",
+                        size = 46.dp,
+                        enabled = !downloading && !isDownloaded,
+                        filled = isDownloaded
+                    ) {
+                        if (downloading) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.accent)
+                        } else {
+                            Icon(
+                                if (isDownloaded) Icons.Rounded.Check else Icons.Rounded.ArrowDownward,
+                                contentDescription = if (isDownloaded) "Downloaded" else "Download for offline",
+                                tint = if (isDownloaded) palette.onAccent else palette.accent
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                SeekBar(position, onSeek)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Artwork(
-                        url = vm.repo.resolveUrl(next.artworkUrl),
-                        contentDescription = next.title,
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.size(38.dp)
+                    ModeButton(Icons.Rounded.Shuffle, "Shuffle", active = state.shuffle, onClick = onShuffle)
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
+                        Icon(Icons.Rounded.FastRewind, contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(42.dp))
+                    }
+                    GlassButton(onTogglePlay, if (state.isPlaying) "Pause" else "Play", size = if (wide) 62.dp else 78.dp, filled = true) {
+                        MorphIcon(
+                            if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                            tint = palette.onAccent,
+                            size = if (wide) 36.dp else 46.dp
+                        )
+                    }
+                    val canSkip = state.hasNext || remote
+                    IconButton(onClick = onNext, enabled = canSkip, modifier = Modifier.size(56.dp)) {
+                        Icon(
+                            Icons.Rounded.FastForward,
+                            contentDescription = "Next track",
+                            tint = Color.White.copy(alpha = if (canSkip) 1f else 0.35f),
+                            modifier = Modifier.size(42.dp)
+                        )
+                    }
+                    ModeButton(
+                        if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        when (state.repeatMode) {
+                            RepeatMode.OFF -> "Repeat off"
+                            RepeatMode.ALL -> "Repeating the queue"
+                            RepeatMode.ONE -> "Repeating this song"
+                        },
+                        active = state.repeatMode != RepeatMode.OFF,
+                        onClick = onRepeat
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            next.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            next.artistLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OnSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                }
+
+                AnimatedVisibility(visible = singing) { VocalRow(vm) }
+                Spacer(Modifier.height(if (singing || wide) 6.dp else 18.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(if (wide) 50.dp else 58.dp)
+                        .glass(palette.glass)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val share = Modifier.weight(1f)
+                    DockButton("Lyrics", { lyricsFullscreen = true }, share) {
+                        Icon(Icons.Default.Lyrics, contentDescription = null, modifier = Modifier.size(22.dp))
                     }
-                    TextButton(onClick = {
-                        val target = state.currentIndex + 1 + offset
-                        if (remote) vm.remoteSkipTo(target) else vm.player.skipTo(target)
-                    }) {
-                        Text("Play")
+                    DockButton(
+                        if (singing) "Sing, on" else "Sing",
+                        {
+                            // One tap on, one tap off. Only a song that can't be
+                            // sung yet needs words, and those are in the sheet.
+                            when {
+                                remote -> showSing = true
+                                singOn && singing -> vm.setSing(false)
+                                sing.status == SingStatus.READY || sing.status == SingStatus.CHECKING -> vm.setSing(true)
+                                else -> showSing = true
+                            }
+                        },
+                        share,
+                        active = singing
+                    ) { SingIcon(sing, contentDescription = null, modifier = Modifier.size(22.dp)) }
+                    DockButton("Devices", { showDevices = true }, share, active = remote) {
+                        Icon(Icons.Rounded.Devices, contentDescription = null, modifier = Modifier.size(22.dp))
                     }
+                    DockButton("Queue", { showQueue = true }, share) {
+                        Icon(Icons.Default.QueueMusic, contentDescription = null, modifier = Modifier.size(24.dp))
+                    }
+                }
+                Spacer(Modifier.height(if (wide) 4.dp else 12.dp))
                 }
             }
         }
-
-        Spacer(Modifier.height(32.dp))
-    }
 
     if (showQueue) {
         QueueSheet(
@@ -541,6 +505,49 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
             }
         )
     }
+    }
+    }
+}
+
+/** Shuffle and repeat: a dot under the icon says "on" without relying on colour. */
+@Composable
+private fun ModeButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    val palette = LocalArtPalette.current
+    IconButton(onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = label, tint = if (active) palette.accent else Color.White.copy(alpha = 0.7f))
+            Box(
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(4.dp)
+                    .background(if (active) palette.accent else Color.Transparent, CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DockButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    icon: @Composable () -> Unit
+) {
+    val tint = if (active) LocalArtPalette.current.accent else Color.White
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CompositionLocalProvider(LocalContentColor provides tint) {
+            icon()
+            Text(label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1)
+        }
+    }
 }
 
 /** Horizontal drag feedback that stays out of the layout pass. */
@@ -570,7 +577,7 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
 
     val remote = vm.isRemoteControlling
     val haptics = settings.hapticFeedback
-    val accent by rememberArtworkColor(vm.repo.resolveUrl(track.artworkUrl), fallback = Primary)
+    val palette = LocalArtPalette.current
 
     val onTogglePlay = rememberHapticClick(haptics) {
         if (remote) vm.sendRemoteCommand("toggle") else vm.player.togglePlayPause()
@@ -585,82 +592,158 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
         if (remote) vm.sendRemoteCommand("seek", target / 1000.0) else vm.player.seekTo(target)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        accent.copy(alpha = 0.85f),
-                        accent.copy(alpha = 0.35f),
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
-            .padding(horizontal = 16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Artwork(
-                url = vm.repo.resolveUrl(track.artworkUrl),
-                contentDescription = track.title,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.size(44.dp)
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    modifier = Modifier.marquee(!settings.reducedMotion)
-                )
-                Text(
-                    track.artistLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+    val backdrop = rememberGlassBackdrop()
+    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+        if (isLowScreen()) {
+            // On its side: the song and its controls on the left, the words beside
+            // them with the full height to themselves.
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .paletteBackground(palette)
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxHeight()
+                        .weight(0.4f)
+                        .padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlassButton(onClose, "Close lyrics", size = 44.dp) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close lyrics", tint = Color.White)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        SingCapsule(vm, sideways = true)
+                    }
+                    Row(Modifier.weight(1f).padding(vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
+                        Artwork(
+                            url = vm.repo.resolveUrl(track.artworkUrl),
+                            contentDescription = null,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxHeight().widthIn(max = 150.dp).aspectRatio(1f, matchHeightConstraintsFirst = true)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            ScrollingLabel(track.title, MaterialTheme.typography.titleLarge, Color.White, !settings.reducedMotion)
+                            Text(
+                                track.artistLine,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    SeekBar(position, onSeek)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onPrevious) {
+                            Icon(Icons.Rounded.FastRewind, contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(34.dp))
+                        }
+                        GlassButton(onTogglePlay, if (state.isPlaying) "Pause" else "Play", size = 56.dp, filled = true) {
+                            MorphIcon(
+                                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                tint = palette.onAccent,
+                                size = 34.dp
+                            )
+                        }
+                        IconButton(enabled = state.hasNext || remote, onClick = onNext) {
+                            Icon(Icons.Rounded.FastForward, contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(34.dp))
+                        }
+                    }
+                }
+                LyricsPanel(
+                    vm = vm,
+                    track = track,
+                    position = position,
+                    onSeek = onSeek,
+                    fillHeight = true,
+                    modifier = Modifier.weight(0.6f)
                 )
             }
-            IconButton(onClick = onClose) {
-                Icon(Icons.Default.ExpandMore, contentDescription = "Close lyrics")
-            }
-        }
-
-        // The lyrics take all the space left between the header and the
-        // controls.
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LyricsPanel(
-                vm = vm,
-                track = track,
-                position = position,
-                onSeek = onSeek,
-                modifier = Modifier.padding(end = 48.dp),
-                fillHeight = true
-            )
-            SingCapsule(vm, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp))
-        }
-
-        Slider(
-            value = position.progress,
-            onValueChange = { fraction -> onSeek((position.durationMs * fraction).toLong()) },
-            colors = SliderDefaults.colors(
-                thumbColor = Primary,
-                activeTrackColor = Primary,
-                inactiveTrackColor = Outline
-            )
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+        } else Box(
+            Modifier
+                .fillMaxSize()
         ) {
-            IconButton(onClick = onPrevious) {
-                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous track", modifier = Modifier.size(34.dp))
+            // The words run the full height and slip behind the header and controls.
+            Box(Modifier.fillMaxSize().glassSource(backdrop).paletteBackground(palette)) {
+                LyricsPanel(vm = vm, track = track, position = position, onSeek = onSeek, fillHeight = true)
             }
-            PlayPauseButton(isPlaying = state.isPlaying, onClick = onTogglePlay, size = 60.dp)
-            IconButton(enabled = state.hasNext || remote, onClick = onNext) {
-                Icon(Icons.Default.SkipNext, contentDescription = "Next track", modifier = Modifier.size(34.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .topSafePadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .glass(palette.glass)
+                    .padding(start = 18.dp, end = 6.dp)
+            ) {
+                Artwork(
+                    url = vm.repo.resolveUrl(track.artworkUrl),
+                    contentDescription = null,
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.size(44.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        track.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.marquee(!settings.reducedMotion)
+                    )
+                    Text(
+                        track.artistLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close lyrics", tint = Color.White)
+                }
+            }
+
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SingCapsule(vm)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(66.dp)
+                        .glass(palette.glass)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onPrevious) {
+                        Icon(Icons.Rounded.FastRewind, contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(30.dp))
+                    }
+                    IconButton(onClick = onTogglePlay) {
+                        Icon(
+                            if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                            tint = palette.accent,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                    IconButton(enabled = state.hasNext || remote, onClick = onNext) {
+                        Icon(Icons.Rounded.FastForward, contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(30.dp))
+                    }
+                    SeekBar(position, onSeek, Modifier.weight(1f).padding(start = 8.dp, end = 14.dp).offset(y = 5.dp))
+                }
             }
         }
     }

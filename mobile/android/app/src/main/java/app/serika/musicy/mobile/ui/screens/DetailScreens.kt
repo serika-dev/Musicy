@@ -1,5 +1,8 @@
 package app.serika.musicy.mobile.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -13,17 +16,16 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.serika.musicy.mobile.ui.topSafePadding
+import app.serika.musicy.mobile.ui.topSafeInsets
 import app.serika.musicy.mobile.data.model.Album
 import app.serika.musicy.mobile.data.model.Artist
 import app.serika.musicy.mobile.data.model.DailyMix
@@ -43,7 +47,7 @@ import app.serika.musicy.mobile.player.MusicyLibrary
 import app.serika.musicy.mobile.ui.CollectionKind
 import app.serika.musicy.mobile.ui.Nav
 import app.serika.musicy.mobile.ui.components.*
-import app.serika.musicy.mobile.ui.theme.LikeRed
+import app.serika.musicy.mobile.ui.theme.ArtTheme
 import app.serika.musicy.mobile.ui.theme.OnSurfaceVariant
 import app.serika.musicy.mobile.ui.theme.Primary
 import app.serika.musicy.mobile.ui.viewmodel.Async
@@ -52,138 +56,121 @@ import app.serika.musicy.mobile.ui.viewmodel.friendlyMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Loads a value once per [key] and exposes it as an [Async]. */
+/**
+ * Loads a value once per [key]. What was saved last time shows immediately and
+ * is replaced when the fresh copy arrives, so revisiting a page never waits.
+ */
 @Composable
 fun <T> loadAsync(key: Any?, loader: suspend () -> T): State<Async<T>> = produceState<Async<T>>(
     initialValue = Async.Loading,
     key1 = key
 ) {
     value = Async.Loading
-    value = runCatching { withContext(Dispatchers.IO) { loader() } }.fold(
-        onSuccess = { Async.Success(it) },
-        onFailure = { Async.Failure(it.friendlyMessage()) }
+    val repo = app.serika.musicy.mobile.data.MusicyRepository.current
+    val saved = repo?.let { withContext(Dispatchers.IO) { it.saved(loader) } }
+    if (saved != null) value = Async.Success(saved)
+    runCatching { withContext(Dispatchers.IO) { loader() } }.fold(
+        onSuccess = { value = Async.Success(it) },
+        onFailure = {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            if (saved == null) value = Async.Failure(it.friendlyMessage())
+        }
     )
 }
 
-/**
- * The hero block every detail page starts with: large art, title, meta line
- * and the play/shuffle pair — the phone version of the web app's page header.
- */
-@Composable
-private fun DetailHero(
-    title: String,
-    subtitle: String,
-    meta: String?,
-    artworkUrl: String?,
-    circular: Boolean = false,
-    accent: Color = Primary,
-    isPlaying: Boolean = false,
-    bannerUrl: String? = null,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
-    trailing: (@Composable RowScope.() -> Unit)? = null
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent)))
-            .padding(bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Artist banner: a wide image at the top that fades into the background.
-        if (!bannerUrl.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-            ) {
-                Artwork(
-                    url = bannerUrl,
-                    contentDescription = "$title banner",
-                    shape = RoundedCornerShape(0.dp),
-                    modifier = Modifier.fillMaxSize()
-                )
-                // Gradient fade at the bottom of the banner.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, MaterialTheme.colorScheme.background)
-                            )
-                        )
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(8.dp))
-            Artwork(
-                url = artworkUrl,
-                contentDescription = title,
-                shape = if (circular) CircleShape else RoundedCornerShape(12.dp),
-                modifier = Modifier.size(190.dp)
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineLarge,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = OnSurfaceVariant, textAlign = TextAlign.Center)
-            if (!meta.isNullOrBlank()) {
-                Text(meta, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                trailing?.invoke(this)
-                OutlinedButton(onClick = onShuffle) {
-                    Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Shuffle")
-                }
-                PlayPauseButton(isPlaying = isPlaying, onClick = onPlay, size = 56.dp)
-            }
-        }
-    }
-}
+private fun <T> Async<T>.orPreview(key: String, make: (CoverHandoff) -> T): Async<T> =
+    if (this is Async.Loading) CoverTransition.preview(key)?.let { Async.Success(make(it)) } ?: this else this
 
-/**
- * Round icon button that saves a whole collection offline. Reflects live state:
- * a spinner while any of its tracks are downloading, a filled "done" glyph once
- * every track is offline, otherwise the download glyph.
- */
+/** Saves a whole collection offline: fills in once every track is on the phone. */
 @Composable
 private fun DownloadAllButton(vm: MusicyViewModel, tracks: List<Track>) {
     if (tracks.isEmpty()) return
+    val palette = LocalArtPalette.current
     val downloadedIds by vm.downloadedIds.collectAsState()
     val downloadingIds by vm.downloadingIds.collectAsState()
     val ids = tracks.map { it.id }
     val busy = ids.any { it in downloadingIds }
     val allDone = ids.all { it in downloadedIds }
-    FilledTonalIconButton(
-        onClick = { if (!busy) vm.downloadAll(tracks) },
+    GlassButton(
+        onClick = { vm.downloadAll(tracks) },
+        label = if (allDone) "Downloaded" else "Download all",
         enabled = !busy && !allDone,
-        modifier = Modifier.size(56.dp)
+        filled = allDone
     ) {
         when {
-            busy -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            allDone -> Icon(Icons.Default.DownloadDone, contentDescription = "Downloaded", tint = Primary)
-            else -> Icon(Icons.Default.Download, contentDescription = "Download all")
+            busy -> CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = palette.accent
+            )
+            allDone -> Icon(Icons.Rounded.Check, contentDescription = "Downloaded", tint = palette.onAccent)
+            else -> Icon(Icons.Rounded.ArrowDownward, contentDescription = "Download all", tint = palette.accent)
         }
     }
 }
 
-/** Wraps a detail page with a back-arrow app bar. The title only appears after
- *  the hero has scrolled away, so it never sits on top of the track list. */
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueAllButton(vm: MusicyViewModel, tracks: List<Track>) {
+    if (tracks.isEmpty()) return
+    GlassButton(
+        onClick = {
+            vm.player.addToQueue(tracks)
+            vm.showToast("Added ${tracks.size} to the queue")
+        },
+        label = "Add all to queue"
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = "Add all to queue", tint = LocalArtPalette.current.accent)
+    }
+}
+
+/**
+ * A page that wears its cover art. The colours come from [artworkUrl], and the
+ * floating controls outside the page are told to match.
+ */
+@Composable
+private fun ArtPage(
+    title: String,
+    artworkUrl: String?,
+    scrolled: Boolean,
+    fallback: ArtPalette = ArtPalette.Default,
+    onMore: (() -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    val palette = rememberArtPalette(artworkUrl) ?: fallback
+    PageChrome(palette, onMore)
+    ArtTheme(palette) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .paletteBackground(palette)
+        ) {
+            content(PaddingValues(bottom = LocalChromeInset.current))
+            AnimatedVisibility(visible = scrolled, enter = fadeIn(), exit = fadeOut()) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to palette.background,
+                                0.7f to palette.background.copy(alpha = 0.92f),
+                                1f to palette.background.copy(alpha = 0f)
+                            )
+                        )
+                        .topSafePadding()
+                        .padding(start = 32.dp, end = 32.dp, top = 8.dp, bottom = 24.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Plain pages without cover art. Back lives in the floating controls. */
 @Composable
 private fun DetailScaffold(
     titleWhenScrolled: String,
@@ -192,30 +179,27 @@ private fun DetailScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val barColor = if (scrolled) {
-        MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
-    } else {
-        Color.Transparent
-    }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    if (scrolled) {
-                        Text(titleWhenScrolled, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
-                navigationIcon = { BackButton(nav::back) },
-                actions = actions,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = barColor,
-                    scrolledContainerColor = barColor
-                )
+    val top = topSafeInsets.asPaddingValues().calculateTopPadding()
+    val page = LocalArtPalette.current.background
+    Box(Modifier.fillMaxSize()) {
+        content(PaddingValues(top = top + 6.dp, bottom = LocalChromeInset.current))
+        AnimatedVisibility(visible = scrolled, enter = fadeIn(), exit = fadeOut()) {
+            Text(
+                titleWhenScrolled,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(0f to page, 0.7f to page.copy(alpha = 0.92f), 1f to page.copy(alpha = 0f)))
+                    .topSafePadding()
+                    .padding(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 24.dp)
             )
-        },
-        containerColor = Color.Transparent,
-        content = content
-    )
+        }
+        Row(Modifier.align(Alignment.TopEnd).topSafePadding().padding(end = 8.dp), content = actions)
+    }
 }
 
 @Composable
@@ -227,20 +211,50 @@ private fun rememberHeroScrolled(state: LazyListState): Boolean {
     }.value
 }
 
+/** On an art page the small title takes over once the big one has left. */
+@Composable
+private fun rememberTitleGone(state: LazyListState): Boolean {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val threshold = with(density) { (heroArtHeight(screen) - 90.dp).toPx() }
+    return remember(threshold) {
+        androidx.compose.runtime.derivedStateOf {
+            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > threshold
+        }
+    }.value
+}
+
 // ---------------------------------------------------------------------------
 // Album
 // ---------------------------------------------------------------------------
 
 @Composable
 fun AlbumScreen(vm: MusicyViewModel, nav: Nav, albumId: String) {
-    val album by loadAsync(albumId) { vm.repo.album(albumId) }
+    val loadedAlbum by loadAsync(albumId) { vm.repo.album(albumId) }
+    val coverKey = CoverTransition.album(albumId)
+    // Opened from a cover: show that cover and title at once, songs when they come.
+    val album = loadedAlbum.orPreview(coverKey) { Album(id = albumId, title = it.title, coverImageUrl = it.imageUrl) }
+    val filling = loadedAlbum is Async.Loading
     val liked by vm.likedTrackIds.collectAsState()
     val playback by vm.playback.collectAsState()
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     val listState = rememberLazyListState()
-    val scrolled = rememberHeroScrolled(listState)
+    val scrolled = rememberTitleGone(listState)
 
-    DetailScaffold(titleWhenScrolled = album.valueOrNull?.title ?: "Album", nav = nav, scrolled = scrolled) { padding ->
+    // The album endpoint leaves the artist's picture out; it is fetched alongside
+    // and simply fades in, so it never holds the page up.
+    val artistId = album.valueOrNull?.artist?.id
+    val heroArtist by loadAsync("hero-artist-$artistId") {
+        artistId?.takeIf { it.isNotBlank() }?.let { vm.repo.artist(it) }
+    }
+    var showMore by remember { mutableStateOf(false) }
+
+    ArtPage(
+        title = album.valueOrNull?.title ?: "Album",
+        artworkUrl = vm.repo.resolveUrl(album.valueOrNull?.coverImageUrl),
+        scrolled = scrolled,
+        onMore = { showMore = true }
+    ) { padding ->
         when (val state = album) {
             is Async.Loading -> DetailSkeleton(modifier = Modifier.padding(padding))
             is Async.Failure -> ErrorBox(state.message, onRetry = nav::back, modifier = Modifier.padding(padding))
@@ -272,22 +286,45 @@ fun AlbumScreen(vm: MusicyViewModel, nav: Nav, albumId: String) {
                     ?: data.artist?.takeIf { performerCounts.isEmpty() }?.name
                 LazyColumn(state = listState, contentPadding = padding) {
                     item {
-                        DetailHero(
+                        ImmersiveHero(
                             title = data.title,
-                            subtitle = heroSubtitle,
-                            meta = listOfNotNull(
-                                data.albumType?.lowercase()?.replaceFirstChar { it.uppercase() },
-                                data.year,
-                                "${tracks.size} tracks"
-                            ).joinToString(" · "),
                             artworkUrl = vm.repo.resolveUrl(data.coverImageUrl),
+                            listState = listState,
+                            coverKey = coverKey,
+                            tags = listOfNotNull(
+                                data.albumType?.takeIf { it.isNotBlank() }?.let(::albumTypeLabel),
+                                data.genre?.takeIf { it.isNotBlank() }
+                            ),
+                            artist = heroSubtitle.takeIf { it.isNotBlank() }?.let { name ->
+                                HeroArtist(
+                                    name = name,
+                                    imageUrl = vm.repo.resolveUrl(
+                                        data.artist?.imageUrl ?: heroArtist.valueOrNull?.imageUrl
+                                    ),
+                                    verified = data.artist?.verified == true && singlePerformer != null,
+                                    onClick = data.artist?.id?.let { id -> { nav.artist(id) } }
+                                )
+                            },
+                            meta = listOfNotNull(
+                                formatReleaseDate(data.releaseDate),
+                                when {
+                                    filling -> null
+                                    tracks.size == 1 -> "1 track"
+                                    else -> "${tracks.size} tracks"
+                                },
+                                "Lossless".takeIf { tracks.isNotEmpty() && tracks.all { it.isLossless } }
+                            ).joinToString(" · "),
                             isPlaying = playback.isPlaying && tracks.any { it.id == playback.currentTrack?.id },
-                            onPlay = { vm.play(tracks, 0, contextId) },
+                            onPlay = { playOrToggle(vm, tracks, contextId) },
                             onShuffle = { vm.shuffle(tracks, contextId) },
-                            trailing = { DownloadAllButton(vm, tracks) }
+                            actions = {
+                                DownloadAllButton(vm, tracks)
+                                QueueAllButton(vm, tracks)
+                            }
                         )
                     }
-                    if (tracks.isEmpty()) {
+                    if (filling) item { TrackListSkeleton() }
+                    if (tracks.isEmpty() && !filling) {
                         item {
                             EmptyState("No tracks here yet", "This album doesn't have any published tracks.")
                         }
@@ -304,26 +341,51 @@ fun AlbumScreen(vm: MusicyViewModel, nav: Nav, albumId: String) {
                         onToggleLike = { vm.toggleLike(it) },
                         onMore = { actionTrack = it }
                     )
-                    if (singlePerformer != null) {
-                        item {
-                            MusicyDivider(Modifier.padding(vertical = 8.dp))
-                            ListRow(
-                                title = singlePerformer,
-                                subtitle = "Go to artist",
-                                imageUrl = vm.repo.resolveUrl(data.artist?.imageUrl),
-                                icon = Icons.Default.Person,
-                                circular = true,
-                                onClick = { data.artist?.id?.let { nav.artist(it) } }
-                            )
-                        }
-                    }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
             }
         }
     }
 
+    val loaded = album.valueOrNull
+    if (showMore && loaded != null) {
+        CollectionActionsSheet(
+            title = loaded.title,
+            subtitle = loaded.artist?.name,
+            artworkUrl = vm.repo.resolveUrl(loaded.coverImageUrl),
+            onDismiss = { showMore = false },
+            onShuffle = { vm.shuffle(loaded.tracks.orEmpty(), MusicyLibrary.albumId(loaded.id)) },
+            onAddToQueue = {
+                vm.player.addToQueue(loaded.tracks.orEmpty())
+                vm.showToast("Added to the queue")
+            },
+            onDownload = { vm.downloadAll(loaded.tracks.orEmpty()) },
+            onOpenArtist = loaded.artist?.id?.takeIf { it.isNotBlank() }?.let { id -> { nav.artist(id) } },
+            shareUrl = vm.repo.resolveUrl("/albums/${loaded.id}")
+        )
+    }
     TrackActionsHost(vm = vm, nav = nav, selected = actionTrack, onDismiss = { actionTrack = null })
+}
+
+/** The big button pauses what it started, and only restarts a different list. */
+private fun playOrToggle(vm: MusicyViewModel, tracks: List<Track>, contextId: String?) {
+    val current = vm.playback.value.currentTrack?.id
+    when {
+        current == null || tracks.none { it.id == current } -> vm.play(tracks, 0, contextId)
+        vm.isRemoteControlling -> vm.sendRemoteCommand("toggle")
+        else -> vm.player.togglePlayPause()
+    }
+}
+
+private fun albumTypeLabel(type: String): String =
+    if (type.equals("ep", ignoreCase = true)) "EP" else type.lowercase().replaceFirstChar { it.uppercase() }
+
+/** "12 Oct 2022", in the phone's language; just the year when that is all there is. */
+private fun formatReleaseDate(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    return runCatching {
+        java.time.LocalDate.parse(raw.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
+    }.getOrElse { raw.take(4).takeIf { it.length == 4 } }
 }
 
 // ---------------------------------------------------------------------------
@@ -332,7 +394,11 @@ fun AlbumScreen(vm: MusicyViewModel, nav: Nav, albumId: String) {
 
 @Composable
 fun ArtistScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
-    val artist by loadAsync(artistId) { vm.repo.artist(artistId) }
+    val loadedArtist by loadAsync(artistId) { vm.repo.artist(artistId) }
+    val coverKey = CoverTransition.artist(artistId)
+    // Opened from a cover: show that cover and title at once, songs when they come.
+    val artist = loadedArtist.orPreview(coverKey) { Artist(id = artistId, name = it.title, imageUrl = it.imageUrl) }
+    val filling = loadedArtist is Async.Loading
     val tracks by loadAsync("tracks-$artistId") { vm.repo.artistTracks(artistId) }
     val albums by loadAsync("albums-$artistId") { vm.repo.artistAlbums(artistId) }
     val liked by vm.likedTrackIds.collectAsState()
@@ -342,14 +408,18 @@ fun ArtistScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
     var albumFilter by remember { mutableStateOf("all") }
     var albumSort by remember { mutableStateOf("year") }
     val listState = rememberLazyListState()
-    val scrolled = rememberHeroScrolled(listState)
+    val scrolled = rememberTitleGone(listState)
 
     LaunchedEffect(artistId, artist) {
         val known = artist.valueOrNull?.isFollowing
         following = known ?: withContext(Dispatchers.IO) { vm.repo.isFollowing(artistId) }
     }
 
-    DetailScaffold(titleWhenScrolled = artist.valueOrNull?.name ?: "Artist", nav = nav, scrolled = scrolled) { padding ->
+    ArtPage(
+        title = artist.valueOrNull?.name ?: "Artist",
+        artworkUrl = vm.repo.resolveUrl(artist.valueOrNull?.let { it.imageUrl ?: it.bannerUrl }),
+        scrolled = scrolled
+    ) { padding ->
         when (val state = artist) {
             is Async.Loading -> DetailSkeleton(circular = true, modifier = Modifier.padding(padding))
             is Async.Failure -> ErrorBox(state.message, onRetry = nav::back, modifier = Modifier.padding(padding))
@@ -375,35 +445,34 @@ fun ArtistScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
 
                 LazyColumn(state = listState, contentPadding = padding) {
                     item {
-                        DetailHero(
+                        ImmersiveHero(
                             title = data.name,
-                            subtitle = listOfNotNull(
-                                if (data.verified == true) "Verified artist" else "Artist",
-                                data.count?.followers?.let { "$it followers" }
+                            artworkUrl = vm.repo.resolveUrl(data.imageUrl ?: data.bannerUrl),
+                            listState = listState,
+                            coverKey = coverKey,
+                            meta = listOfNotNull(
+                                "Verified artist".takeIf { data.verified == true },
+                                data.count?.followers?.let { if (it == 1) "1 follower" else "$it followers" },
+                                trackCount.takeIf { it > 0 }?.let { "$it tracks" }
                             ).joinToString(" · "),
-                            meta = trackCount.takeIf { it > 0 }?.let { "$it tracks" },
-                            artworkUrl = vm.repo.resolveUrl(data.imageUrl),
-                            circular = true,
-                            bannerUrl = vm.repo.resolveUrl(data.bannerUrl),
                             isPlaying = playback.isPlaying && playQueue.any { it.id == playback.currentTrack?.id },
-                            onPlay = { vm.play(playQueue, 0, contextId) },
+                            onPlay = { playOrToggle(vm, playQueue, contextId) },
                             onShuffle = { vm.shuffle(playQueue, contextId) },
-                            trailing = {
-                                DownloadAllButton(vm, playQueue)
+                            actions = {
                                 val isFollowing = following == true
-                                OutlinedButton(
-                                    onClick = {
-                                        vm.setFollowing(data.id, !isFollowing) { following = it }
-                                    }
+                                GlassButton(
+                                    onClick = { vm.setFollowing(data.id, !isFollowing) { following = it } },
+                                    label = if (isFollowing) "Unfollow" else "Follow",
+                                    filled = isFollowing
                                 ) {
+                                    val palette = LocalArtPalette.current
                                     Icon(
-                                        if (isFollowing) Icons.Default.PersonRemove else Icons.Default.PersonAdd,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                        if (isFollowing) Icons.Rounded.Check else Icons.Rounded.PersonAdd,
+                                        contentDescription = if (isFollowing) "Following" else "Follow",
+                                        tint = if (isFollowing) palette.onAccent else palette.accent
                                     )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (isFollowing) "Following" else "Follow")
                                 }
+                                DownloadAllButton(vm, playQueue)
                             }
                         )
                     }
@@ -531,7 +600,7 @@ fun ArtistTracksScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(name, style = MaterialTheme.typography.headlineSmall)
+                                Text(name, style = MaterialTheme.typography.displayMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("All songs · ${list.size} tracks", style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
                             }
                             DownloadAllButton(vm, list)
@@ -596,7 +665,7 @@ fun ArtistAlbumsScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
                 ) {
                     item(span = { GridItemSpan(2) }) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Text(name, style = MaterialTheme.typography.headlineSmall)
+                            Text(name, style = MaterialTheme.typography.displayMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${list.size} albums",
                                 style = MaterialTheme.typography.bodySmall,
@@ -604,12 +673,13 @@ fun ArtistAlbumsScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
                             )
                         }
                     }
-                    items(list, key = { it.id }) { album ->
+                    items(list.distinctBy { it.id }, key = { it.id }) { album ->
                         GridCover(
                             title = album.title,
                             subtitle = listOfNotNull(album.year, "${album.trackCount} tracks").joinToString(" · "),
                             imageUrl = vm.repo.resolveUrl(album.coverImageUrl),
-                            onClick = { nav.album(album.id) }
+                            onClick = { nav.album(album.id) },
+                            coverKey = CoverTransition.album(album.id)
                         )
                     }
                 }
@@ -625,14 +695,24 @@ fun ArtistAlbumsScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
 @Composable
 fun PlaylistScreen(vm: MusicyViewModel, nav: Nav, playlistId: String) {
     var reloadKey by remember(playlistId) { mutableIntStateOf(0) }
-    val playlist by loadAsync("$playlistId-$reloadKey") { vm.repo.playlist(playlistId) }
+    val loadedPlaylist by loadAsync("$playlistId-$reloadKey") { vm.repo.playlist(playlistId) }
+    val coverKey = CoverTransition.playlist(playlistId)
+    // Opened from a cover: show that cover and title at once, songs when they come.
+    val playlist = loadedPlaylist.orPreview(coverKey) { Playlist(id = playlistId, name = it.title, coverImageUrl = it.imageUrl) }
+    val filling = loadedPlaylist is Async.Loading
     val liked by vm.likedTrackIds.collectAsState()
     val playback by vm.playback.collectAsState()
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     val listState = rememberLazyListState()
-    val scrolled = rememberHeroScrolled(listState)
+    val scrolled = rememberTitleGone(listState)
 
-    DetailScaffold(titleWhenScrolled = playlist.valueOrNull?.name ?: "Playlist", nav = nav, scrolled = scrolled) { padding ->
+    ArtPage(
+        title = playlist.valueOrNull?.name ?: "Playlist",
+        artworkUrl = vm.repo.resolveUrl(
+            playlist.valueOrNull?.let { it.coverImageUrl ?: it.trackList().firstOrNull()?.artworkUrl }
+        ),
+        scrolled = scrolled
+    ) { padding ->
         when (val state = playlist) {
             is Async.Loading -> DetailSkeleton(modifier = Modifier.padding(padding))
             is Async.Failure -> ErrorBox(state.message, onRetry = nav::back, modifier = Modifier.padding(padding))
@@ -643,17 +723,24 @@ fun PlaylistScreen(vm: MusicyViewModel, nav: Nav, playlistId: String) {
                 val chrome = rememberTrackListChrome(vm, tracks)
                 LazyColumn(state = listState, contentPadding = padding) {
                     item {
-                        DetailHero(
+                        ImmersiveHero(
                             title = data.name,
                             subtitle = data.description ?: data.owner?.label?.let { "By $it" } ?: "Playlist",
                             meta = "${tracks.size} tracks",
                             artworkUrl = vm.repo.resolveUrl(data.coverImageUrl ?: tracks.firstOrNull()?.artworkUrl),
+                            listState = listState,
+                            coverKey = coverKey,
                             isPlaying = playback.isPlaying && tracks.any { it.id == playback.currentTrack?.id },
-                            onPlay = { vm.play(tracks, 0, contextId) },
-                            onShuffle = { vm.shuffle(tracks, contextId) }
+                            onPlay = { playOrToggle(vm, tracks, contextId) },
+                            onShuffle = { vm.shuffle(tracks, contextId) },
+                            actions = {
+                                DownloadAllButton(vm, tracks)
+                                QueueAllButton(vm, tracks)
+                            }
                         )
                     }
-                    if (tracks.isEmpty()) {
+                    if (filling) item { TrackListSkeleton() }
+                    if (tracks.isEmpty() && !filling) {
                         item {
                             EmptyState(
                                 "This playlist is empty",
@@ -696,14 +783,24 @@ fun PlaylistScreen(vm: MusicyViewModel, nav: Nav, playlistId: String) {
 
 @Composable
 fun DailyMixScreen(vm: MusicyViewModel, nav: Nav, mixId: String) {
-    val mix by loadAsync(mixId) { vm.repo.dailyMix(mixId) }
+    val loadedMix by loadAsync(mixId) { vm.repo.dailyMix(mixId) }
+    val coverKey = CoverTransition.mix(mixId)
+    // Opened from a cover: show that cover and title at once, songs when they come.
+    val mix = loadedMix.orPreview(coverKey) { DailyMix(id = mixId, name = it.title, coverImageUrl = it.imageUrl) }
+    val filling = loadedMix is Async.Loading
     val liked by vm.likedTrackIds.collectAsState()
     val playback by vm.playback.collectAsState()
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     val listState = rememberLazyListState()
-    val scrolled = rememberHeroScrolled(listState)
+    val scrolled = rememberTitleGone(listState)
 
-    DetailScaffold(titleWhenScrolled = mix.valueOrNull?.name ?: "Daily Mix", nav = nav, scrolled = scrolled) { padding ->
+    ArtPage(
+        title = mix.valueOrNull?.name ?: "Daily Mix",
+        artworkUrl = vm.repo.resolveUrl(
+            mix.valueOrNull?.let { it.coverImageUrl ?: it.tracks?.firstOrNull()?.artworkUrl }
+        ),
+        scrolled = scrolled
+    ) { padding ->
         when (val state = mix) {
             is Async.Loading -> DetailSkeleton(modifier = Modifier.padding(padding))
             is Async.Failure -> ErrorBox(state.message, onRetry = nav::back, modifier = Modifier.padding(padding))
@@ -714,15 +811,17 @@ fun DailyMixScreen(vm: MusicyViewModel, nav: Nav, mixId: String) {
                 val chrome = rememberTrackListChrome(vm, tracks)
                 LazyColumn(state = listState, contentPadding = padding) {
                     item {
-                        DetailHero(
+                        ImmersiveHero(
                             title = data.name,
                             subtitle = data.description ?: "Made for you",
                             meta = "${tracks.size} tracks",
                             artworkUrl = vm.repo.resolveUrl(data.coverImageUrl ?: tracks.firstOrNull()?.artworkUrl),
+                            listState = listState,
+                            coverKey = coverKey,
                             isPlaying = playback.isPlaying && tracks.any { it.id == playback.currentTrack?.id },
-                            onPlay = { vm.play(tracks, 0, contextId) },
+                            onPlay = { playOrToggle(vm, tracks, contextId) },
                             onShuffle = { vm.shuffle(tracks, contextId) },
-                            trailing = { DownloadAllButton(vm, tracks) }
+                            actions = { DownloadAllButton(vm, tracks) }
                         )
                     }
                     trackItems(
@@ -833,6 +932,15 @@ fun GenreScreen(vm: MusicyViewModel, nav: Nav, genre: String) {
 // Liked songs
 // ---------------------------------------------------------------------------
 
+private val LikedPalette = ArtPalette(
+    background = Color(0xFF5B1238),
+    backgroundDeep = Color(0xFF2E0A20),
+    accent = Color(0xFFFFB3C7),
+    onAccent = Color(0xFF4A0C2B),
+    soft = Color(0xFFE59AB8),
+    glass = Color(0xFF7A1D4C)
+)
+
 @Composable
 fun LikedSongsScreen(vm: MusicyViewModel, nav: Nav) {
     val library by vm.library.collectAsState()
@@ -840,23 +948,25 @@ fun LikedSongsScreen(vm: MusicyViewModel, nav: Nav) {
     val playback by vm.playback.collectAsState()
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     val tracks = library.valueOrNull?.likedSongs.orEmpty()
+    // Wears the cover of whatever was liked last; plain pink until there is one.
+    val newest = vm.repo.resolveUrl(tracks.firstOrNull()?.artworkUrl)
     val chrome = rememberTrackListChrome(vm, tracks)
     val listState = rememberLazyListState()
-    val scrolled = rememberHeroScrolled(listState)
+    val scrolled = rememberTitleGone(listState)
 
-    DetailScaffold(titleWhenScrolled = "Liked Songs", nav = nav, scrolled = scrolled) { padding ->
+    ArtPage(title = "Liked Songs", artworkUrl = newest, scrolled = scrolled, fallback = LikedPalette) { padding ->
         LazyColumn(state = listState, contentPadding = padding) {
             item {
-                DetailHero(
+                ImmersiveHero(
                     title = "Liked Songs",
                     subtitle = "Everything you've hearted",
                     meta = "${tracks.size} tracks",
-                    artworkUrl = null,
-                    accent = LikeRed,
+                    artworkUrl = newest,
+                    listState = listState,
                     isPlaying = playback.isPlaying && tracks.any { it.id == playback.currentTrack?.id },
-                    onPlay = { vm.play(tracks, 0, MusicyLibrary.NODE_LIKED) },
+                    onPlay = { playOrToggle(vm, tracks, MusicyLibrary.NODE_LIKED) },
                     onShuffle = { vm.shuffle(tracks, MusicyLibrary.NODE_LIKED) },
-                    trailing = { DownloadAllButton(vm, tracks) }
+                    actions = { DownloadAllButton(vm, tracks) }
                 )
             }
             if (library is Async.Loading) item { TrackListSkeleton() }
@@ -963,7 +1073,7 @@ fun CollectionScreen(vm: MusicyViewModel, nav: Nav, kind: String) {
                     ) {
                         item(span = { GridItemSpan(columns) }) {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                Text(title, style = MaterialTheme.typography.headlineSmall)
+                                Text(title, style = MaterialTheme.typography.displayMedium, color = Color.White)
                                 val count = when {
                                     data.albums.isNotEmpty() -> "${data.albums.size} albums"
                                     data.artists.isNotEmpty() -> "${data.artists.size} artists"
@@ -973,39 +1083,43 @@ fun CollectionScreen(vm: MusicyViewModel, nav: Nav, kind: String) {
                                 Text(count, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
                             }
                         }
-                        items(data.albums, key = { "album-${it.id}" }) { album ->
+                        items(data.albums.distinctBy { it.id }, key = { "album-${it.id}" }) { album ->
                             GridCover(
                                 title = album.title,
                                 subtitle = listOfNotNull(album.artist?.name, album.year).joinToString(" · "),
                                 imageUrl = vm.repo.resolveUrl(album.coverImageUrl),
-                                onClick = { nav.album(album.id) }
+                                onClick = { nav.album(album.id) },
+                                coverKey = CoverTransition.album(album.id)
                             )
                         }
-                        items(data.artists, key = { "artist-${it.id}" }) { artist ->
+                        items(data.artists.distinctBy { it.id }, key = { "artist-${it.id}" }) { artist ->
                             GridCover(
                                 title = artist.name,
                                 subtitle = artist.count?.tracks?.let { "$it tracks" } ?: "Artist",
                                 imageUrl = vm.repo.resolveUrl(artist.imageUrl),
                                 circular = true,
                                 icon = Icons.Default.Person,
-                                onClick = { nav.artist(artist.id) }
+                                onClick = { nav.artist(artist.id) },
+                                coverKey = CoverTransition.artist(artist.id)
                             )
                         }
-                        items(data.playlists, key = { "playlist-${it.id}" }) { playlist ->
+                        items(data.playlists.distinctBy { it.id }, key = { "playlist-${it.id}" }) { playlist ->
                             GridCover(
                                 title = playlist.name,
                                 subtitle = "${playlist.trackCount} tracks",
                                 imageUrl = vm.repo.resolveUrl(playlist.coverImageUrl),
                                 icon = Icons.Default.QueueMusic,
-                                onClick = { nav.playlist(playlist.id) }
+                                onClick = { nav.playlist(playlist.id) },
+                                coverKey = CoverTransition.playlist(playlist.id)
                             )
                         }
-                        items(data.mixes, key = { "mix-${it.id}" }) { mix ->
+                        items(data.mixes.distinctBy { it.id }, key = { "mix-${it.id}" }) { mix ->
                             GridCover(
                                 title = mix.name,
                                 subtitle = mix.description ?: "${mix.trackCount} tracks",
                                 imageUrl = vm.repo.resolveUrl(mix.coverImageUrl),
-                                onClick = { nav.mix(mix.id) }
+                                onClick = { nav.mix(mix.id) },
+                                coverKey = CoverTransition.mix(mix.id)
                             )
                         }
                     }
@@ -1013,7 +1127,7 @@ fun CollectionScreen(vm: MusicyViewModel, nav: Nav, kind: String) {
                     LazyColumn(state = listState, contentPadding = padding) {
                         item {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                Text(title, style = MaterialTheme.typography.headlineSmall)
+                                Text(title, style = MaterialTheme.typography.displayMedium, color = Color.White)
                                 if (data.tracks.isNotEmpty()) {
                                     Text(
                                         "${data.tracks.size} songs",
@@ -1023,7 +1137,7 @@ fun CollectionScreen(vm: MusicyViewModel, nav: Nav, kind: String) {
                                 }
                             }
                         }
-                        items(data.genres, key = { "genre-$it" }) { genre ->
+                        items(data.genres.distinct(), key = { "genre-$it" }) { genre ->
                             ListRow(
                                 title = genre,
                                 subtitle = "Genre",

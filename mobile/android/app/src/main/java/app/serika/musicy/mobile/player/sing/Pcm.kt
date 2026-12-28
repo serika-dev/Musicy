@@ -15,8 +15,33 @@ import kotlin.math.sqrt
  *
  * Not thread-safe: one reader at a time.
  */
-class Pcm(private val data: ShortBuffer, val rate: Int, private val channels: Int) {
-    val frames: Int = data.limit() / channels
+class Pcm(
+    private val data: ShortBuffer,
+    val rate: Int,
+    private val channels: Int,
+    private val growth: Growth? = null
+) {
+    /** How long the recording is, as far as is known now. */
+    val frames: Int get() = (growth?.samples ?: data.limit()) / channels
+
+    /** Whether nothing more is coming. */
+    val complete: Boolean get() = growth?.done ?: true
+
+    /** Whether everything up to [frame] can be read now. */
+    fun reaches(frame: Double): Boolean = complete || frame < frames
+
+    /** The same recording for another reader, who may then read at the same time. */
+    fun reader(): Pcm = Pcm(data.duplicate(), rate, channels, growth)
+
+    /** How far a recording that is still being decoded has come. */
+    class Growth {
+        /** Set after the samples themselves, so a reader never looks ahead. */
+        @Volatile
+        var samples = 0
+
+        @Volatile
+        var done = false
+    }
 
     private var shorts = ShortArray(0)
 

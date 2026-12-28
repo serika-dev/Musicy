@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import app.serika.musicy.mobile.ui.MusicyApp
+import app.serika.musicy.mobile.ui.showThroughSystemBars
 import app.serika.musicy.mobile.widget.WidgetActions
 
 class MainActivity : ComponentActivity() {
@@ -21,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        window.showThroughSystemBars()
         ensureNotificationPermission()
         handleWidgetIntent(intent)
         setContent {

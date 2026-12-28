@@ -5,7 +5,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import app.serika.musicy.mobile.data.api.ApiClient
 import app.serika.musicy.mobile.data.model.Track
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +25,7 @@ data class SavedQueue(
     val isUsable: Boolean get() = tracks.isNotEmpty() && index in tracks.indices
 }
 
-private val Context.playbackDataStore: DataStore<Preferences> by preferencesDataStore(name = "playback_state")
+private val Context.playbackDataStore: DataStore<Preferences> by safePreferencesDataStore(name = "playback_state")
 
 /**
  * Remembers the queue across launches so "Resume where I left off" has

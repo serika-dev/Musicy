@@ -1,8 +1,8 @@
 # Musicy Mobile
 
 Native mobile apps for Musicy. Both are first-class native clients built to
-match the web app: the same dark, violet-accented design, the same catalogue,
-and the same multi-device playback hand-off.
+match the web app: the same cover-driven design, the same catalogue, and the
+same multi-device playback hand-off.
 
 ## Structure
 
@@ -21,9 +21,8 @@ and the same multi-device playback hand-off.
   (every song, not just the top ten), playlists, daily mixes, liked songs,
   recently played, followed artists and "see all" index pages for each.
 - **Player** — artwork, scrubbing, queue editing, synced lyrics (LRCLib, the
-  same source the web player uses) and device switching. The Android player
-  tints itself to the cover art, scrolls long titles, swipes sideways to
-  change track and down to dismiss, and previews what is up next.
+  same source the web player uses) and device switching. The player takes its
+  colours from the cover, swipes sideways to change track and down to dismiss.
 - **Fullscreen lyrics** — a big-player lyrics view on both platforms that takes
   over the screen, centres the active line and keeps transport at the bottom.
 - **Sing (Android)** — turn the vocals down with a slider and sing along. The

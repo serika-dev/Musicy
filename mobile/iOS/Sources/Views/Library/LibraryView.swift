@@ -12,13 +12,14 @@ private enum LibraryTab: String, CaseIterable, Identifiable {
 struct LibraryView: View {
     @ObservedObject private var store = LibraryStore.shared
     @ObservedObject private var player = AudioPlayer.shared
+    @ObservedObject private var nav = AppNavigator.shared
     @State private var tab: LibraryTab = .playlists
     @State private var showCreate = false
     @State private var newPlaylistName = ""
     @State private var actionTrack: Track?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: nav.path(for: .library)) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -118,13 +119,15 @@ struct LibraryView: View {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 140)
+                .clearsChrome()
             }
             .navigationTitle("Your Library")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showCreate = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("New playlist")
                 }
+                ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
             }
             .refreshable { await store.reload() }
             .task { await store.loadIfNeeded() }

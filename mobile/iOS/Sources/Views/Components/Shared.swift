@@ -11,6 +11,7 @@ enum Route: Hashable {
     case genre(String)
     case liked
     case settings
+    case profile
     case collection(CollectionKind)
 }
 
@@ -53,20 +54,8 @@ struct Artwork: View {
     var circular: Bool = false
 
     var body: some View {
-        Group {
-            if let resolved = MusicyAPI.shared.absoluteURL(url) {
-                AsyncImage(url: resolved) { phase in
-                    if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        placeholder
-                    }
-                }
-            } else {
-                placeholder
-            }
-        }
-        .clipShape(shape)
+        CoverImage(url: MusicyAPI.shared.absoluteURL(url)) { placeholder }
+            .clipShape(shape)
     }
 
     private var placeholder: some View {
@@ -165,7 +154,7 @@ struct MediaCard: View {
     }
 }
 
-/// One row in a track list, with like and overflow affordances.
+/// One row in a track list. Takes its colours from the page it is on.
 struct TrackRow: View {
     let track: Track
     var index: Int?
@@ -176,15 +165,16 @@ struct TrackRow: View {
 
     @ObservedObject private var store = LibraryStore.shared
     @ObservedObject private var downloads = DownloadStore.shared
+    @Environment(\.artPalette) private var palette
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 4) {
             Button(action: action) {
                 HStack(spacing: 12) {
                     if let index, !showArtwork {
                         Text("\(index)")
-                            .font(.subheadline)
-                            .foregroundColor(isCurrent ? .accentColor : .secondary)
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(isCurrent ? palette.accent : palette.soft)
                             .frame(width: 26)
                     }
                     if showArtwork {
@@ -194,45 +184,58 @@ struct TrackRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(track.title)
                             .font(.subheadline.bold())
-                            .foregroundColor(isCurrent ? .accentColor : .primary)
+                            .foregroundStyle(isCurrent || palette.fromArt ? palette.accent : Color.primary)
                             .lineLimit(1)
                         Text(track.artistLine)
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(palette.soft)
                             .lineLimit(1)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     if downloads.isDownloading(track.id) {
                         ProgressView().scaleEffect(0.7)
                     } else if downloads.isDownloaded(track.id) {
-                        Image(systemName: "arrow.down.circle.fill")
+                        Image(systemName: "checkmark.circle.fill")
                             .font(.caption)
-                            .foregroundColor(.accentColor)
+                            .foregroundStyle(palette.accent)
+                            .accessibilityLabel("Downloaded")
                     }
                     Text(formatDuration(track.duration))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(palette.soft)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
-            Button {
-                store.toggleLike(track)
-            } label: {
-                Image(systemName: store.isLiked(track.id) ? "heart.fill" : "heart")
-                    .foregroundColor(store.isLiked(track.id) ? .red : .secondary)
+            // Liking lives in the row's menu; the heart only appears once it
+            // means something, which leaves the title room to breathe.
+            if store.isLiked(track.id) {
+                Button {
+                    store.toggleLike(track)
+                } label: {
+                    Image(systemName: "heart.fill")
+                        .font(.footnote)
+                        .foregroundStyle(palette.fromArt ? palette.accent : Color.red)
+                        .frame(width: 34, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove from Liked Songs")
             }
-            .buttonStyle(.plain)
 
             if let onMore {
                 Button(action: onMore) {
                     Image(systemName: "ellipsis")
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(palette.soft)
+                        .frame(width: 34, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("More options")
             }
         }
-        .padding(.vertical, 4)
+        .frame(minHeight: 60)
     }
 }
 
@@ -293,51 +296,16 @@ struct EmptyStateView: View {
     }
 }
 
-/// Shared header for album/artist/playlist pages.
-struct DetailHeader: View {
-    let title: String
-    let subtitle: String
-    var meta: String?
-    let artworkURL: String?
-    var circular: Bool = false
-    var onPlay: () -> Void
-    var onShuffle: () -> Void
+/// The round picture at the top right of every tab. Profile lives behind it.
+struct ProfileButton: View {
+    @ObservedObject private var store = LibraryStore.shared
 
     var body: some View {
-        VStack(spacing: 12) {
-            Artwork(url: artworkURL, cornerRadius: 14, circular: circular)
-                .frame(width: 190, height: 190)
-                .shadow(radius: 16)
-
-            Text(title)
-                .font(.title.bold())
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-            if let meta {
-                Text(meta).font(.caption).foregroundColor(.secondary)
-            }
-
-            HStack(spacing: 14) {
-                Button(action: onShuffle) {
-                    Label("Shuffle", systemImage: "shuffle")
-                }
-                .buttonStyle(.bordered)
-
-                Button(action: onPlay) {
-                    Image(systemName: "play.fill")
-                        .font(.title2)
-                        .foregroundColor(.white)
-                        .padding(16)
-                        .background(Color.accentColor)
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-            }
+        NavigationLink(value: Route.profile) {
+            Artwork(url: store.profile?.avatarUrl, systemImage: "person.fill", circular: true)
+                .frame(width: 32, height: 32)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Profile")
     }
 }

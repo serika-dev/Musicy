@@ -5,62 +5,61 @@ struct ProfileView: View {
     @ObservedObject private var api = MusicyAPI.shared
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    VStack(spacing: 10) {
-                        Artwork(url: store.profile?.avatarUrl, systemImage: "person.fill", circular: true)
-                            .frame(width: 96, height: 96)
-                        Text(store.profile?.label ?? api.userName)
-                            .font(.title2.bold())
-                        if let email = store.profile?.email {
-                            Text(email).font(.caption).foregroundColor(.secondary)
-                        }
+        ScrollView {
+            VStack(spacing: 20) {
+                VStack(spacing: 10) {
+                    Artwork(url: store.profile?.avatarUrl, systemImage: "person.fill", circular: true)
+                        .frame(width: 96, height: 96)
+                    Text(store.profile?.label ?? api.userName)
+                        .font(.title2.bold())
+                    if let email = store.profile?.email {
+                        Text(email).font(.caption).foregroundColor(.secondary)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 24)
-                    .background(
-                        LinearGradient(
-                            colors: [Color.accentColor.opacity(0.3), .clear],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-
-                    HStack(spacing: 10) {
-                        statCard("Liked", store.likedSongs.count, "heart.fill", route: .liked)
-                        statCard("Playlists", store.playlists.count, "music.note.list", route: .collection(.playlists))
-                        statCard("Following", store.followedArtists.count, "person.2.fill", route: .collection(.followed))
-                    }
-                    .padding(.horizontal)
-
-                    VStack(spacing: 0) {
-                        NavigationLink(value: Route.settings) {
-                            profileRow("Settings", "gearshape")
-                        }
-                        .buttonStyle(.plain)
-                        NavigationLink(value: Route.collection(.albums)) {
-                            profileRow("Albums", "square.stack")
-                        }
-                        .buttonStyle(.plain)
-                        NavigationLink(value: Route.collection(.followed)) {
-                            profileRow("Followed artists", "person.2")
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal)
-
-                    Text("Connected to \(api.normalizedBaseURL)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding(.top, 8)
                 }
-                .padding(.bottom, 140)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 24)
+                .background(
+                    LinearGradient(
+                        colors: [Color.accentColor.opacity(0.3), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+                HStack(spacing: 10) {
+                    statCard("Liked", store.likedSongs.count, "heart.fill", route: .liked)
+                    statCard("Playlists", store.playlists.count, "music.note.list", route: .collection(.playlists))
+                    statCard("Following", store.followedArtists.count, "person.2.fill", route: .collection(.followed))
+                }
+                .padding(.horizontal)
+
+                VStack(spacing: 0) {
+                    NavigationLink(value: Route.settings) {
+                        profileRow("Settings", "gearshape")
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink(value: Route.collection(.albums)) {
+                        profileRow("Albums", "square.stack")
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink(value: Route.collection(.followed)) {
+                        profileRow("Followed artists", "person.2")
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal)
+
+                Text("Connected to \(api.normalizedBaseURL)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .padding(.top, 8)
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .task { await store.loadIfNeeded() }
-            .musicyDestinations()
+            .clearsChrome()
         }
+        .navigationTitle("Profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await store.loadIfNeeded() }
+        .pageChrome()
     }
 
     private func statCard(_ label: String, _ value: Int, _ symbol: String, route: Route) -> some View {

@@ -26,6 +26,7 @@ object CrashReporter {
         val appContext = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching { StartGuard.crashed(appContext) }
             runCatching { write(appContext, thread, throwable) }
             previous?.uncaughtException(thread, throwable)
         }

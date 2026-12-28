@@ -152,7 +152,7 @@ final class SyncClient: ObservableObject {
                   let from = parsed.fromDeviceId else { return }
             activeDeviceId = from
             // Another device took over: stop our audio immediately.
-            if from != deviceId { AudioPlayer.shared.player.pause() }
+            if from != deviceId { AudioPlayer.shared.pause() }
 
         case "command":
             guard let parsed = try? decoder.decode(SyncCommandEvent.self, from: data) else { return }
@@ -176,8 +176,8 @@ final class SyncClient: ObservableObject {
     private func apply(_ command: SyncCommandEvent.Payload) {
         let player = AudioPlayer.shared
         switch command.action {
-        case "play": player.player.play()
-        case "pause": player.player.pause()
+        case "play": player.resume()
+        case "pause": player.pause()
         case "toggle": player.toggle()
         case "next": player.next()
         case "previous": player.previous()
@@ -217,7 +217,7 @@ final class SyncClient: ObservableObject {
     private func applyRemoteState() {
         let player = AudioPlayer.shared
         guard let state = remoteState else {
-            player.player.play()
+            player.resume()
             return
         }
         if let queue = state.queue, !queue.isEmpty {
@@ -237,7 +237,7 @@ final class SyncClient: ObservableObject {
         case "off": player.repeatMode = .off
         default: break
         }
-        if state.isPlaying == false { player.player.pause() }
+        if state.isPlaying == false { player.pause() }
     }
 
     /// Announces this device as the one playing audio.

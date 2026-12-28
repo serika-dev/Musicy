@@ -1,5 +1,6 @@
 package app.serika.musicy.mobile.ui.screens
 
+import app.serika.musicy.mobile.ui.topSafePadding
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.serika.musicy.mobile.data.api.ApiClient
+import app.serika.musicy.mobile.ui.components.LocalChromeInset
 import app.serika.musicy.mobile.ui.CollectionKind
 import app.serika.musicy.mobile.ui.Nav
 import app.serika.musicy.mobile.ui.components.Artwork
@@ -58,13 +60,13 @@ fun ProfileScreen(vm: MusicyViewModel, nav: Nav) {
         }
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = LocalChromeInset.current)) {
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Primary.copy(alpha = 0.32f), Color.Transparent)))
-                    .padding(24.dp),
+                    .topSafePadding()
+                    .padding(top = 28.dp, bottom = 24.dp, start = 24.dp, end = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Artwork(
@@ -72,12 +74,12 @@ fun ProfileScreen(vm: MusicyViewModel, nav: Nav) {
                     contentDescription = profile?.label,
                     icon = Icons.Default.Person,
                     shape = CircleShape,
-                    modifier = Modifier.size(96.dp)
+                    modifier = Modifier.size(116.dp)
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
                     profile?.label ?: config.userName ?: "Your account",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.displayMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -109,13 +111,13 @@ fun ProfileScreen(vm: MusicyViewModel, nav: Nav) {
             }
         }
 
-        item { MusicyDivider(Modifier.padding(vertical = 16.dp)) }
+        item { Spacer(Modifier.height(18.dp)) }
 
         item { ProfileRow("Settings", Icons.Default.Settings) { nav.settings() } }
         item { ProfileRow("Your albums", Icons.Default.Album) { nav.collection(CollectionKind.ALBUMS) } }
         item { ProfileRow("Followed artists", Icons.Default.People) { nav.collection(CollectionKind.FOLLOWED) } }
 
-        item { MusicyDivider(Modifier.padding(vertical = 16.dp)) }
+        item { Spacer(Modifier.height(18.dp)) }
 
         // The web app's informational pages don't need native reimplementations;
         // they open in the browser against the configured server.
@@ -126,7 +128,7 @@ fun ProfileScreen(vm: MusicyViewModel, nav: Nav) {
         item { ProfileRow("Terms", Icons.Default.Description, external = true) { openWeb("/terms") } }
         item { ProfileRow("Developers", Icons.Default.Description, external = true) { openWeb("/developers") } }
 
-        item { MusicyDivider(Modifier.padding(vertical = 16.dp)) }
+        item { Spacer(Modifier.height(18.dp)) }
 
         item {
             ProfileRow("Sign out", Icons.AutoMirrored.Filled.Logout, tint = MaterialTheme.colorScheme.error) {
@@ -155,7 +157,7 @@ private fun StatCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(SurfaceVariant)
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),

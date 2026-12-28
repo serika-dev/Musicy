@@ -70,6 +70,12 @@
             android:name="com.google.android.gms.car.notification.SmallIcon"
             android:resource="@drawable/ic_notification" />
 
+        <!-- Covers for the car. Open to all, but only serves addresses we signed. -->
+        <provider
+            android:name=".player.CarArtProvider"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
+
         <receiver
             android:name=".widget.MusicyWidgetProvider"
             android:exported="true"

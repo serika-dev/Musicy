@@ -42,6 +42,13 @@ struct Track: Codable, Identifiable, Hashable {
         self.featuredArtists = featuredArtists
     }
 
+    var isLossless: Bool {
+        let name = (format ?? "").lowercased()
+            .replacingOccurrences(of: "audio/", with: "")
+            .replacingOccurrences(of: "x-", with: "")
+        return ["flac", "alac", "wav", "wave", "aiff", "aif"].contains(name)
+    }
+
     /// Track art first, then the album's — the order the web player uses.
     var artworkUrl: String? { coverImageUrl ?? album?.coverImageUrl ?? artist?.imageUrl }
 

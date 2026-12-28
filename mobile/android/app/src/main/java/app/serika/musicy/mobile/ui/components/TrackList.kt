@@ -17,7 +17,8 @@ data class TrackListChrome(
     val downloadedIds: Set<String> = emptySet(),
     val downloadingIds: Set<String> = emptySet(),
     val selectedIds: Set<String>? = null,
-    val onToggleSelect: ((Track) -> Unit)? = null
+    val onToggleSelect: ((Track) -> Unit)? = null,
+    val onQueue: ((Track) -> Unit)? = null
 )
 
 @Composable
@@ -30,7 +31,11 @@ fun rememberTrackListChrome(vm: MusicyViewModel, tracks: List<Track> = emptyList
         downloadedIds = downloadedIds,
         downloadingIds = downloadingIds,
         selectedIds = if (selecting) selectedIds else null,
-        onToggleSelect = { track -> vm.toggleSelected(track.id, tracks) }
+        onToggleSelect = { track -> vm.toggleSelected(track.id, tracks) },
+        onQueue = { track ->
+            vm.player.addToQueue(listOf(track))
+            vm.showToast("Added to the queue")
+        }
     )
 }
 
@@ -52,25 +57,27 @@ fun LazyListScope.trackItems(
 ) {
     val downloadingIds = chrome?.downloadingIds ?: emptySet()
     itemsIndexedTracks(tracks) { index, track ->
-        TrackRow(
-            track = track,
-            index = if (numbered) index + 1 else null,
-            showArtwork = !numbered,
-            artworkUrl = resolveArtwork(track),
-            isCurrent = track.id == currentTrackId,
-            isPlaying = isPlaying,
-            isLiked = track.id in likedIds,
-            isDownloaded = track.id in downloadedIds,
-            isDownloading = track.id in downloadingIds,
-            selected = selectedIds?.let { track.id in it },
-            onClick = {
-                if (onToggleSelect != null && selectedIds != null) onToggleSelect(track)
-                else onPlay(index)
-            },
-            onLongClick = onToggleSelect?.let { toggle -> { toggle(track) } },
-            onToggleLike = { onToggleLike(track) },
-            onMore = { onMore(track) }
-        )
+        SwipeToQueue(chrome?.onQueue?.takeIf { selectedIds == null }?.let { queue -> { queue(track) } }) {
+            TrackRow(
+                track = track,
+                index = if (numbered) index + 1 else null,
+                showArtwork = !numbered,
+                artworkUrl = resolveArtwork(track),
+                isCurrent = track.id == currentTrackId,
+                isPlaying = isPlaying,
+                isLiked = track.id in likedIds,
+                isDownloaded = track.id in downloadedIds,
+                isDownloading = track.id in downloadingIds,
+                selected = selectedIds?.let { track.id in it },
+                onClick = {
+                    if (onToggleSelect != null && selectedIds != null) onToggleSelect(track)
+                    else onPlay(index)
+                },
+                onLongClick = onToggleSelect?.let { toggle -> { toggle(track) } },
+                onToggleLike = { onToggleLike(track) },
+                onMore = { onMore(track) }
+            )
+        }
     }
 }
 

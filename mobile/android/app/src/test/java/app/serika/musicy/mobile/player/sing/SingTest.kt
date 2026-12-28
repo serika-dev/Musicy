@@ -146,6 +146,64 @@ class SingTest {
     }
 
     @Test
+    fun startsBeforeTheWholeSongIsDecoded() {
+        val frames = RATE * SECONDS
+        val whole = ShortArray(2 * frames) { i ->
+            val v = (music(i / 2 / RATE.toDouble()) * 32768).roundToInt().toShort()
+            if (i % 2 == 0) v else (-v).toShort()
+        }
+        val there = Pcm.Growth()
+        val mixer = mixer(SingSong.early(Pcm(ShortBuffer.wrap(whole), RATE, 2, there), offsetMs = 0.0))
+        mixer.jump()
+        val both: (Double) -> Double = { music(it) + voice(it) }
+        assertEquals("nothing decoded: the song plays on", 0.0, error(play(mixer, 5.0, RATE / 10), 5.0, wanted = both), 0.001)
+        there.samples = 2 * RATE * 10
+        val sung = play(mixer, 5.1, RATE / 5)
+        assertTrue("the vocals fade out", error(sung, 5.1, skip = RATE / 20) { music(it) } < 0.01)
+        assertEquals("not decoded this far", 0.0, error(play(mixer, 12.0, RATE / 10), 12.0, wanted = both), 0.001)
+    }
+
+    private fun growing(seconds: Int, sound: (Double) -> Double): Pair<Pcm, Pcm.Growth> {
+        val whole = ShortArray(2 * RATE * SECONDS) { i ->
+            val v = (sound(i / 2 / RATE.toDouble()) * 32768).roundToInt().toShort()
+            if (i % 2 == 0) v else (-v).toShort()
+        }
+        val growth = Pcm.Growth().apply { samples = 2 * RATE * seconds }
+        return Pcm(ShortBuffer.wrap(whole), RATE, 2, growth) to growth
+    }
+
+    @Test
+    fun softVocalsFromTheFirstSeconds() {
+        val (own, ownGrowth) = growing(8) { music(it) + voice(it) }
+        val (other, otherGrowth) = growing(8) { music(it - 0.040) }
+        val loaded = SingSong.of(own, other, offsetMs = 25.0)
+        assertTrue("lined up from eight seconds", loaded.fit.blend)
+        assertEquals(0.040 * RATE, loaded.fit.offset, 1.0)
+        val mixer = mixer(loaded)
+        mixer.vocals = 0.1f
+        mixer.jump()
+        assertTrue(error(play(mixer, 4.0, RATE), 4.0) { music(it) + 0.1 * voice(it) } < 0.03)
+
+        // The song's own part runs out first: quiet vocals become none, not loud ones.
+        otherGrowth.samples = 2 * RATE * 20
+        mixer.jump()
+        assertTrue(error(play(mixer, 12.0, RATE / 2), 12.0, skip = RATE / 10) { music(it) } < 0.03)
+        ownGrowth.samples = 2 * RATE * 20
+        assertTrue(error(play(mixer, 12.5, RATE / 2), 12.5, skip = RATE / 10) { music(it) + 0.1 * voice(it) } < 0.03)
+    }
+
+    @Test
+    fun goesFromEarlyToFullWithoutClicks() {
+        val instrumental = pcm(sound = music)
+        var loaded = SingSong.early(instrumental, offsetMs = 0.0)
+        val mixer = SingMixer { loaded }.apply { configure("a", RATE, 2, float = false); on = true; jump() }
+        play(mixer, 4.0, RATE / 10)
+        loaded = SingSong.of(song, instrumental.reader(), offsetMs = 0.0)
+        val after = play(mixer, 4.1, RATE / 10)
+        assertTrue(error(after, 4.1) { music(it) } < 0.03)
+    }
+
+    @Test
     fun leavesOtherSongsAlone() {
         val mixer = mixer(SingSong.of(song, pcm(sound = music), offsetMs = 0.0))
         mixer.configure("b", RATE, 2, float = false)
