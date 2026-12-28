@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { Globe, ExternalLink, ChevronUp } from "lucide-react";
+import { ExternalLink, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type FooterLink = {
@@ -106,16 +106,6 @@ export function SiteFooter({ className }: SiteFooterProps) {
             <p className="text-xs leading-relaxed text-zinc-400 max-w-xs">
               Lossless music streaming with live lyrics and artist monetization.
             </p>
-            <div className="flex items-center gap-2 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 border-white/10 bg-white/5 text-xs text-zinc-300 hover:bg-white/10 hover:text-white"
-              >
-                <Globe className="mr-1.5 h-3.5 w-3.5 text-purple-400" />
-                English (US)
-              </Button>
-            </div>
           </div>
 
           {/* Nav Link Columns */}
@@ -186,7 +176,8 @@ export function SiteFooter({ className }: SiteFooterProps) {
               size="icon"
               onClick={scrollToTop}
               title="Back to top"
-              className="h-8 w-8 rounded-full border border-white/10 bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
+              aria-label="Back to top"
+              className="size-11 rounded-full border border-white/10 bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
             >
               <ChevronUp className="h-4 w-4" />
             </Button>

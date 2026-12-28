@@ -497,7 +497,7 @@ function ApplicationForm({
             type="button"
             size="sm"
             variant="ghost"
-            className="rounded-full"
+            className="h-11 rounded-full px-5"
             onClick={() =>
               setLinks((ls) => [
                 ...ls,
