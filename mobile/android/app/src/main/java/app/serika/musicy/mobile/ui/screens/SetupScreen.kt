@@ -65,6 +65,7 @@ import app.serika.musicy.mobile.ui.components.rememberGlassBackdrop
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val DEFAULT_SERVER = "https://music.serika.dev"
@@ -91,7 +92,12 @@ fun SetupScreen(onSave: (baseUrl: String, apiKey: String, userName: String?) -> 
     val context = LocalContext.current
     var art by remember { mutableStateOf<SignInArt?>(null) }
     LaunchedEffect(Unit) {
-        art = SignInArtSource.current(context)
+        // A phone that has only just found its connection gets a few chances.
+        for (wait in listOf(0L, 1_500L, 4_000L, 10_000L)) {
+            delay(wait)
+            art = SignInArtSource.current(context) ?: continue
+            break
+        }
         SignInArtSource.prepareNext(context, art)?.let { next ->
             context.imageLoader.enqueue(ImageRequest.Builder(context).data(next.url).build())
         }

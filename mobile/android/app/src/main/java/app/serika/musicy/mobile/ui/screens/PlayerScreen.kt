@@ -262,7 +262,8 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
             val clear = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             if (wide) {
                 gestures(Modifier.fillMaxWidth(0.46f).fillMaxHeight())
-                topBar(clear.fillMaxWidth().topSafePadding().padding(horizontal = 16.dp, vertical = 10.dp))
+                // Both buttons over the cover, away from the ones beside the title.
+                topBar(clear.fillMaxWidth(0.46f).topSafePadding().padding(horizontal = 16.dp, vertical = 10.dp))
             }
 
             Column(
@@ -607,7 +608,8 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                     Modifier
                         .fillMaxHeight()
                         .weight(0.4f)
-                        .padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
+                        .topSafePadding()
+                        .padding(start = 20.dp, top = 8.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -617,12 +619,14 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                         Spacer(Modifier.weight(1f))
                         SingCapsule(vm, sideways = true)
                     }
-                    Row(Modifier.weight(1f).padding(vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
+                    BoxWithConstraints(Modifier.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.BottomStart) {
+                    val side = minOf(maxHeight, maxWidth * 0.42f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Artwork(
                             url = vm.repo.resolveUrl(track.artworkUrl),
                             contentDescription = null,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxHeight().widthIn(max = 150.dp).aspectRatio(1f, matchHeightConstraintsFirst = true)
+                            modifier = Modifier.size(side)
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
@@ -635,6 +639,7 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
                     }
                     SeekBar(position, onSeek)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {

@@ -29,6 +29,7 @@ class RomajiAlignerTest {
     fun `long vowels written with a hyphen`() {
         assertEquals("正直=sho-jiki | に=ni", show("正直に", "sho-jiki ni"))
         assertEquals("もう=mo- | 君=kimi | は=wa", show("もう君は", "mo- kimi wa"))
+        assertEquals("脳みそ=no-miso | に=ni", show("脳みそに", "no-miso ni"))
     }
 
     @Test

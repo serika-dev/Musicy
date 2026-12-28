@@ -117,7 +117,7 @@ object RomajiAligner {
                         val c = text[end - 1]
                         // Long vowels may be written with a hyphen: "sho-jiki".
                         if (c != ' ' && !c.isLetter() && c != '\'' && c != '-') break
-                        if (c != ' ' && c != '-') yield(end)
+                        if (c != ' ') yield(end)
                     }
                 }
             }

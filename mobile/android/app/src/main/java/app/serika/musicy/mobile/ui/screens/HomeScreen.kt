@@ -98,7 +98,7 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
                         coverUrl = vm.repo.resolveUrl(feed?.featuredAlbum?.coverImageUrl),
                         listState = listState,
                         onOpen = { nav.album(it.id) },
-                        onPlay = { vm.play(it.tracks.orEmpty(), contextId = MusicyLibrary.albumId(it.id)) }
+                        onPlay = vm::playAlbum
                     )
                 }
 

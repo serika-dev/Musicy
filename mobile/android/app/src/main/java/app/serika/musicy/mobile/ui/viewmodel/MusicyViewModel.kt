@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import app.serika.musicy.mobile.backgroundGuard
 import app.serika.musicy.mobile.data.MusicyRepository
 import app.serika.musicy.mobile.data.downloads.DownloadNotifier
+import app.serika.musicy.mobile.data.model.Album
 import app.serika.musicy.mobile.data.model.*
 import app.serika.musicy.mobile.data.preferences.SavedQueue
 import app.serika.musicy.mobile.player.AudioEngineState
@@ -425,6 +426,15 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
     fun playMix(mix: DailyMix, startIndex: Int = 0) {
         WidgetSnapshotStore.saveLastMix(getApplication(), mix.id, mix.name)
         play(mix.tracks.orEmpty(), startIndex, MusicyLibrary.mixId(mix.id))
+    }
+
+    /** Lists of albums don't always come with their songs, so those are fetched if need be. */
+    fun playAlbum(album: Album) {
+        viewModelScope.launch(backgroundGuard) {
+            val tracks = album.tracks?.takeIf { it.isNotEmpty() }
+                ?: withContext(Dispatchers.IO) { runCatching { repo.album(album.id).tracks }.getOrNull() }.orEmpty()
+            play(tracks, contextId = MusicyLibrary.albumId(album.id))
+        }
     }
 
     fun shuffle(tracks: List<Track>, contextId: String? = null) {

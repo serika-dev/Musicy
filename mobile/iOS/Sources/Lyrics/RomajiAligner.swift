@@ -142,7 +142,7 @@ enum RomajiAligner {
                     let c = text[end - 1]
                     // Long vowels may be written with a hyphen: "sho-jiki".
                     if c != " ", !c.isLetter, c != "'", c != "-" { break }
-                    if c != " ", c != "-" { result.append(end) }
+                    if c != " " { result.append(end) }
                     end += 1
                 }
                 return result
