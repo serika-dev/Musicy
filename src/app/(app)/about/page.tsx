@@ -89,24 +89,20 @@ const ARTIST_POINTS = [
 
 export default function AboutPage() {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-16 pb-12 md:gap-20">
+    <div className="flex w-full max-w-6xl flex-col gap-10 pb-8 lg:gap-14">
       {/* Hero */}
-      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pb-10 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:mx-0 lg:mt-0 lg:rounded-3xl lg:border lg:border-border/60 lg:px-12 lg:pb-14">
+      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:-mx-8 lg:px-8 lg:pt-24">
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(120%_80%_at_0%_0%,hsl(var(--primary)/0.45),transparent_60%),radial-gradient(80%_60%_at_100%_100%,hsl(var(--primary)/0.18),transparent_70%)]"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-foreground/25 to-transparent"
+          className="absolute inset-0 bg-[radial-gradient(85%_110%_at_0%_0%,hsl(var(--primary)/0.36),transparent_72%)] [mask-image:linear-gradient(180deg,#000_35%,transparent)]"
         />
 
         <div className="relative grid gap-10 lg:grid-cols-[1.25fr_1fr] lg:items-end">
           <div className="space-y-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-foreground/70">
+            <p className="text-sm font-semibold text-primary">
               About Serika Music
             </p>
-            <h1 className="text-[2.6rem] font-black leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
+            <h1 className="text-[2.5rem] font-black leading-[1.03] tracking-tight sm:text-6xl lg:text-7xl">
               Hear the song
               <br />
               <span className="text-primary">the way it was made.</span>
@@ -120,14 +116,14 @@ export default function AboutPage() {
             <div className="flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/register"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-bold text-primary-foreground transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-bold text-primary-foreground springy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Create an account
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
                 href="/join-artist"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-foreground/20 px-7 text-sm font-bold transition-colors hover:border-foreground/40 hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-foreground/[0.12] px-7 text-sm font-bold transition-colors hover:bg-foreground/[0.18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Mic2 className="h-4 w-4" aria-hidden="true" />
                 I&apos;m an artist
@@ -157,10 +153,10 @@ export default function AboutPage() {
       {/* Features */}
       <section className="space-y-8">
         <div className="max-w-2xl space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+          <p className="text-sm font-semibold text-primary">
             What&apos;s inside
           </p>
-          <h2 className="text-3xl font-black tracking-tight sm:text-4xl">
+          <h2 className="text-[1.625rem] font-extrabold leading-tight tracking-tight sm:text-4xl">
             Everything a music app should do, done properly.
           </h2>
         </div>
@@ -172,10 +168,10 @@ export default function AboutPage() {
               <article
                 key={f.title}
                 className={[
-                  "group relative flex flex-col overflow-hidden rounded-2xl border border-border/60 p-6 transition-colors hover:border-foreground/20",
+                  "group relative flex flex-col overflow-hidden rounded-3xl p-6",
                   isFeature
                     ? "bg-[linear-gradient(160deg,hsl(var(--primary)/0.35),hsl(var(--primary)/0.08)_55%,transparent)] sm:col-span-2"
-                    : "bg-foreground/[0.04]",
+                    : "bg-foreground/[0.06]",
                   "className" in f ? f.className : "",
                 ].join(" ")}
               >
@@ -183,7 +179,7 @@ export default function AboutPage() {
                   className={
                     isFeature
                       ? "mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground"
-                      : "mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/15 text-primary"
+                      : "mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary"
                   }
                 >
                   <f.icon
@@ -223,10 +219,10 @@ export default function AboutPage() {
       {/* Two audiences */}
       <section className="space-y-8">
         <div className="max-w-2xl space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+          <p className="text-sm font-semibold text-primary">
             Who it&apos;s for
           </p>
-          <h2 className="text-3xl font-black tracking-tight sm:text-4xl">
+          <h2 className="text-[1.625rem] font-extrabold leading-tight tracking-tight sm:text-4xl">
             Two sides of the same song.
           </h2>
         </div>
@@ -249,9 +245,9 @@ export default function AboutPage() {
       </section>
 
       {/* Developers */}
-      <section className="grid grid-cols-1 items-center gap-8 rounded-2xl border border-border/60 bg-foreground/[0.03] p-6 sm:p-10 lg:grid-cols-[1fr_auto]">
+      <section className="grid grid-cols-1 items-center gap-8 rounded-3xl bg-foreground/[0.06] p-6 sm:p-10 lg:grid-cols-[1fr_auto]">
         <div className="space-y-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/15 text-primary">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
             <Code2 className="h-5 w-5" aria-hidden="true" />
           </div>
           <h2 className="text-2xl font-black tracking-tight sm:text-3xl">
@@ -266,14 +262,14 @@ export default function AboutPage() {
         <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
           <Link
             href="/developers"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-foreground px-6 text-sm font-bold text-background transition-transform hover:scale-[1.03]"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-foreground px-6 text-sm font-bold text-background springy"
           >
             Developer portal
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
           <Link
             href="/developers/docs"
-            className="inline-flex h-11 items-center justify-center rounded-full border border-foreground/20 px-6 text-sm font-bold transition-colors hover:border-foreground/40 hover:bg-foreground/5"
+            className="inline-flex h-11 items-center justify-center rounded-full bg-foreground/[0.12] px-6 text-sm font-bold transition-colors hover:bg-foreground/[0.18]"
           >
             Read the docs
           </Link>
@@ -299,7 +295,7 @@ export default function AboutPage() {
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               href="/register"
-              className="inline-flex h-12 items-center justify-center rounded-full bg-background px-7 text-sm font-bold text-foreground transition-transform hover:scale-[1.03]"
+              className="inline-flex h-12 items-center justify-center rounded-full bg-background px-7 text-sm font-bold text-foreground springy"
             >
               Create an account
             </Link>
@@ -333,13 +329,13 @@ function AudienceCard({
   return (
     <article
       className={[
-        "flex flex-col rounded-2xl border p-6 sm:p-8",
+        "flex flex-col rounded-3xl p-6 sm:p-8",
         accent
-          ? "border-primary/40 bg-[linear-gradient(200deg,hsl(var(--primary)/0.22),transparent_60%)]"
-          : "border-border/60 bg-foreground/[0.04]",
+          ? "bg-primary/[0.16]"
+          : "bg-foreground/[0.06]",
       ].join(" ")}
     >
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+      <p className="text-sm font-semibold text-muted-foreground">
         {eyebrow}
       </p>
       <h3 className="mt-2 text-2xl font-black tracking-tight">{title}</h3>

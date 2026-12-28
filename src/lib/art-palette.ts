@@ -37,6 +37,16 @@ export const DEFAULT_PALETTE: ArtPalette = {
   glass: [250, 0.15, 0.16],
 };
 
+/** Liked Songs has no cover, so it has colours of its own (as on the phones). */
+export const LIKED_PALETTE: ArtPalette = {
+  background: [329, 0.67, 0.21],
+  backgroundDeep: [326, 0.64, 0.11],
+  accent: [344, 1, 0.85],
+  onAccent: [330, 0.72, 0.17],
+  soft: [336, 0.6, 0.75],
+  glass: [330, 0.62, 0.3],
+};
+
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
 

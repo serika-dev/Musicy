@@ -67,7 +67,7 @@ export function EpisodeRow({
       {showPodcast && (
         <Link
           href={`/podcasts/${episode.podcast.id}`}
-          className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-secondary sm:h-20 sm:w-20"
+          className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-secondary sm:h-20 sm:w-20"
         >
           {episode.podcast.imageUrl && (
             <Image
@@ -91,7 +91,7 @@ export function EpisodeRow({
         )}
         <h3
           className={cn(
-            "font-semibold leading-snug",
+            "text-[1.0625rem] font-bold leading-snug",
             isCurrent ? "text-primary" : "text-foreground",
           )}
         >
@@ -117,7 +117,7 @@ export function EpisodeRow({
             aria-label={
               isCurrent && isPlaying ? "Pause" : `Play ${episode.title}`
             }
-            className="h-9 w-9 shrink-0 rounded-full hover:scale-105 hover:bg-primary"
+            className="size-11 shrink-0 rounded-full hover:bg-primary"
           >
             {isCurrent && isPlaying ? (
               <Pause className="!size-4 fill-current" />
@@ -159,7 +159,7 @@ export function EpisodeRow({
               disabled={markPlayed.isPending}
               aria-pressed={completed}
               className={cn(
-                "ml-auto h-8 gap-1.5 rounded-full px-3 text-xs",
+                "-mr-2 ml-auto h-11 gap-1.5 rounded-full px-3 text-xs",
                 completed ? "text-primary" : "text-muted-foreground",
               )}
             >

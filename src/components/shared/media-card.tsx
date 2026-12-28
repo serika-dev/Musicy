@@ -56,7 +56,7 @@ export function MediaCard({
       onContextMenu={onContextMenu}
       className={cn(
         // Spotify-style tile: the whole card lifts onto a panel on hover.
-        "group block rounded-lg p-2 -m-2 transition-colors duration-200 hover:bg-panel-hover focus:outline-none focus-visible:bg-panel-hover md:p-3 md:-m-3",
+        "group block rounded-2xl p-2 -m-2 transition-colors duration-200 hover:bg-foreground/[0.07] focus:outline-none focus-visible:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-foreground/60 md:p-3 md:-m-3",
         className,
       )}
     >
@@ -64,7 +64,7 @@ export function MediaCard({
         <div
           className={cn(
             "relative aspect-square overflow-hidden bg-secondary shadow-lg shadow-black/30",
-            rounded ? "rounded-full" : "rounded-md"
+            rounded ? "rounded-full" : "rounded-xl"
           )}
         >
           {imageUrl ? (
@@ -72,7 +72,7 @@ export function MediaCard({
             <img
               src={artworkUrl(imageUrl, 384)}
               alt={title}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
               loading="lazy"
             />
           ) : (
@@ -102,7 +102,7 @@ export function MediaCard({
         </div>
 
         <div className={cn("min-w-0", rounded && "text-center")}>
-          <h3 className="truncate text-sm font-medium leading-snug">
+          <h3 className="truncate text-[0.9375rem] font-semibold leading-snug">
             {title}
           </h3>
           {(subtitle || badge || artists) && (

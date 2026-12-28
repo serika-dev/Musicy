@@ -13,6 +13,8 @@ import { useSession } from "next-auth/react"
 import { usePathname } from "next/navigation"
 import { getTrackArtwork } from "@/components/player/player-utils"
 import { useArtPalette } from "@/hooks/useArtPalette"
+import { useNowPlayingNotice } from "@/hooks/useNowPlayingNotice"
+import { useSettings } from "@/hooks/useSettings"
 import { css, DEFAULT_PALETTE, paletteVars } from "@/lib/art-palette"
 import { usePageChrome } from "@/lib/page-chrome"
 import { cn } from "@/lib/utils"
@@ -21,12 +23,8 @@ import { useEffect, useState } from "react"
 import { ShieldAlert, Lock, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
-/** Where people listen. Admin, legal and other text pages keep the plain theme. */
-const MUSIC_PAGE =
-  /^\/($|(search|library|albums|artists|collabs|playlists|daily-mixes|tracks|liked-songs|podcasts|downloads|profile|dashboard)(\/|$))/
-
 /** Pages whose cover art runs edge to edge on phones. */
-const ART_PAGE = /^\/(albums|artists|playlists|daily-mixes)\/[^/]+\/?$/
+const ART_PAGE = /^\/((albums|artists|collabs|playlists|daily-mixes|podcasts|tracks|genres)\/[^/]+|artists\/[^/]+\/(tracks|albums)|liked-songs|profile(\/[^/]+)?)\/?$/
 
 interface AppLayoutProps {
   children: React.ReactNode
@@ -34,10 +32,10 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   const { currentTrack } = useMusicPlayer()
-  const { data: session } = useSession()
+  const { data: session, status } = useSession()
   const pathname = usePathname()
   const [publicSettings, setPublicSettings] = useState<Record<string, string>>({})
-  const { palette: pagePalette } = usePageChrome()
+  const { palette: pagePalette, ambient } = usePageChrome()
   const playingPalette = useArtPalette(getTrackArtwork(currentTrack))
   // The controls wear the page's cover; elsewhere, whatever is playing.
   const palette = pagePalette ?? playingPalette ?? DEFAULT_PALETTE
@@ -55,6 +53,23 @@ export function AppLayout({ children }: AppLayoutProps) {
   const isArtPage = ART_PAGE.test(pathname ?? "")
   // Visitors get the tabs too on a shared album, or they'd have no way back.
   const showMobileNav = showSidebar || isArtPage
+
+  // Members' home has a cover up there too, but keeps the wordmark and account.
+  const isMemberHome = pathname === "/" && status !== "unauthenticated"
+  const overArt = isArtPage
+    ? session
+      ? "hidden"
+      : "clear"
+    : isMemberHome
+      ? "clear"
+      : undefined
+
+  useNowPlayingNotice()
+  // Settings > Appearance > Reduce motion, for those whose system doesn't ask.
+  const { settings } = useSettings()
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-calm", settings.reducedMotion)
+  }, [settings.reducedMotion])
 
   // The browser's own bars follow the page.
   const pageColor = pagePalette ? css(pagePalette.background) : null
@@ -101,9 +116,9 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <ContextMenuProvider>
-    <div className="art-colors relative flex h-dvh flex-col bg-background text-foreground" data-tint={playingPalette && MUSIC_PAGE.test(pathname ?? "") ? "" : undefined} style={{ ...paletteVars(palette), "--art-tint": css((playingPalette ?? DEFAULT_PALETTE).background) } as React.CSSProperties}>
+    <div className="art-colors relative flex h-dvh flex-col bg-background text-foreground" data-tint={playingPalette && !isAdminPage ? "" : undefined} style={{ ...paletteVars(palette), "--art-tint": css((playingPalette ?? DEFAULT_PALETTE).background) } as React.CSSProperties}>
       {session && <OnboardingGate enabled={publicSettings.ONBOARDING_ENABLED !== "false"} />}
-      {!isAuthPage && <Header overArt={isArtPage ? (session ? "hidden" : "clear") : undefined} />}
+      {!isAuthPage && <Header overArt={overArt} />}
 
       {/* Desktop: library panel + main panel side by side on a near-black
           canvas (Spotify-style). Phones get a single full-bleed column. */}
@@ -126,7 +141,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             the mini player that floats above it; on desktop the player is
             docked in the layout flow, so only a normal end gap is needed. */}
         <main
-          data-art={pagePalette ? "" : undefined}
+          data-art={pagePalette ? (ambient ? "ambient" : "") : undefined}
           className={cn(
             "min-h-0 flex-1 overflow-y-auto overflow-x-hidden",
             showSidebar && "app-panel-main lg:rounded-xl",

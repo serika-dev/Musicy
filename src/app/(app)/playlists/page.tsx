@@ -1,217 +1,88 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { ListMusic, Plus, Search } from "lucide-react";
-import Link from "next/link";
+import { ListMusic, Plus } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useEffect, useState } from "react";
-import { EmptyState } from "@/components/shared/empty-state";
+import { useState } from "react";
+import { CataloguePage } from "@/components/shared/catalogue-page";
+import { Chips } from "@/components/shared/chips";
 import { MediaCard } from "@/components/shared/media-card";
-import { PageHeader } from "@/components/shared/page-header";
-import { MediaGridSkeleton } from "@/components/shared/skeletons";
-import { Pagination } from "@/components/shared/pagination";
+import { MEDIA_GRID, MediaGridSkeleton } from "@/components/shared/skeletons";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-
-interface Playlist {
-  id: string;
-  name: string;
-  description?: string;
-  coverImageUrl?: string;
-  isPublic: boolean;
-  isCollaborative: boolean;
-  createdAt: string;
-  owner: {
-    id: string;
-    username?: string;
-    displayName?: string;
-    avatarUrl?: string;
-  };
-  _count: {
-    tracks: number;
-    likes: number;
-  };
-}
-
-interface PlaylistsResponse {
-  playlists: Playlist[];
-  total: number;
-  limit: number;
-  offset: number;
-}
-
-function usePlaylists(userOnly = false, search = "", limit = 20, offset = 0) {
-  return useQuery({
-    queryKey: ["playlists", userOnly, search, limit, offset],
-    queryFn: async (): Promise<PlaylistsResponse> => {
-      const params = new URLSearchParams({
-        limit: limit.toString(),
-        offset: offset.toString(),
-      });
-
-      if (userOnly) {
-        params.append("userOnly", "true");
-      }
-
-      if (search) {
-        params.append("search", search);
-      }
-
-      const response = await fetch(`/api/playlists?${params}`);
-      if (!response.ok) {
-        throw new Error("Failed to fetch playlists");
-      }
-      return response.json();
-    },
-  });
-}
+import { useCatalogue } from "@/hooks/useCatalogue";
+import { type Playlist, useNewPlaylist } from "@/hooks/usePlaylist";
+import { usePlayPlaylist } from "@/hooks/usePlayPlaylist";
 
 export default function PlaylistsPage() {
   const { data: session } = useSession();
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [showUserOnly, setShowUserOnly] = useState(false);
-  const [page, setPage] = useState(0);
-  const limit = 20;
+  const [whose, setWhose] = useState<"all" | "mine">("all");
+  const mine = whose === "mine";
+  const catalogue = useCatalogue<"playlists", Playlist>({
+    url: "/api/playlists",
+    field: "playlists",
+    params: mine ? "userOnly=true" : "",
+  });
+  const play = usePlayPlaylist();
+  const { create, isCreating } = useNewPlaylist();
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search);
-      setPage(0);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  const { data, isLoading, error } = usePlaylists(
-    showUserOnly,
-    debouncedSearch,
-    limit,
-    page * limit,
+  const createButton = session && (
+    <Button
+      onClick={create}
+      disabled={isCreating}
+      className="h-12 gap-2 rounded-full px-6 text-[0.9375rem] font-bold"
+    >
+      <Plus className="!size-5" />
+      Create playlist
+    </Button>
   );
 
-  const totalPages = data ? Math.ceil(data.total / limit) : 0;
-
   return (
-    <div className="space-y-8">
-      <PageHeader
-        icon={<ListMusic />}
-        title="Playlists"
-        description="Discover curated collections of music"
-        actions={
-          session ? (
-            <Button asChild className="rounded-xl">
-              <Link href="/playlists/create">
-                <Plus className="h-4 w-4" />
-                Create
-              </Link>
-            </Button>
-          ) : undefined
-        }
-      />
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative w-full sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search playlists..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-10 rounded-xl bg-secondary/30"
+    <CataloguePage
+      title="Playlists"
+      noun="playlist"
+      icon={<ListMusic />}
+      catalogue={catalogue}
+      action={createButton}
+      filters={
+        session && (
+          <Chips
+            label="Whose playlists"
+            value={whose}
+            onChange={setWhose}
+            options={[
+              { value: "all", label: "Everyone's" },
+              { value: "mine", label: "Yours" },
+            ]}
           />
-        </div>
-
-        {session && (
-          <div className="flex gap-2">
-            <Button
-              variant={showUserOnly ? "default" : "outline"}
-              className="rounded-xl"
-              onClick={() => {
-                setShowUserOnly(true);
-                setPage(0);
-              }}
-            >
-              My Playlists
-            </Button>
-            <Button
-              variant={!showUserOnly ? "default" : "outline"}
-              className="rounded-xl"
-              onClick={() => {
-                setShowUserOnly(false);
-                setPage(0);
-              }}
-            >
-              All
-            </Button>
-          </div>
-        )}
+        )
+      }
+      empty={
+        mine
+          ? {
+              title: "You haven't made a playlist yet",
+              description: "Start one, then add songs from any song's menu.",
+              action: createButton,
+            }
+          : undefined
+      }
+      skeleton={<MediaGridSkeleton count={18} />}
+    >
+      <div className={MEDIA_GRID}>
+        {catalogue.items.map((p) => (
+          <MediaCard
+            key={p.id}
+            href={`/playlists/${p.id}`}
+            title={p.name}
+            subtitle={`${p._count.tracks} ${p._count.tracks === 1 ? "song" : "songs"} · ${p.owner.displayName || p.owner.username || "Unknown"}`}
+            imageUrl={p.coverImageUrl}
+            onPlay={p._count.tracks > 0 ? () => play(p.id, p.name) : undefined}
+            fallback={
+              <div className="flex h-full w-full items-center justify-center bg-foreground/[0.09]">
+                <ListMusic className="size-10 text-foreground/50" />
+              </div>
+            }
+          />
+        ))}
       </div>
-
-      {isLoading && page === 0 ? (
-        <MediaGridSkeleton count={12} />
-      ) : error ? (
-        <EmptyState
-          icon={<ListMusic />}
-          title="Couldn't load playlists"
-          description="Something went wrong. Please try again."
-        />
-      ) : !data?.playlists.length ? (
-        <EmptyState
-          icon={<ListMusic />}
-          title={
-            debouncedSearch
-              ? `No playlists for "${debouncedSearch}"`
-              : showUserOnly
-                ? "You haven't created any playlists yet"
-                : "No playlists found"
-          }
-          description="Create a playlist to start organizing your music."
-          action={
-            session ? (
-              <Button asChild className="rounded-xl">
-                <Link href="/playlists/create">
-                  <Plus className="h-4 w-4" />
-                  Create your first playlist
-                </Link>
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-            {data.playlists.map((playlist) => (
-              <MediaCard
-                key={playlist.id}
-                href={`/playlists/${playlist.id}`}
-                title={playlist.name}
-                subtitle={`by ${playlist.owner.displayName || playlist.owner.username || "Unknown"}`}
-                imageUrl={playlist.coverImageUrl}
-                badge={`Playlist · ${playlist._count.tracks}`}
-                fallback={
-                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/30 via-muted to-muted/60">
-                    <span className="text-4xl font-bold text-white/40">
-                      {playlist.name.charAt(0).toUpperCase()}
-                    </span>
-                  </div>
-                }
-              />
-            ))}
-          </div>
-
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            onPageChange={(p) => {
-              setPage(p);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          />
-
-          <p className="text-center text-sm text-muted-foreground">
-            Page {page + 1} of {totalPages} · {data.total} playlists
-          </p>
-        </>
-      )}
-    </div>
+    </CataloguePage>
   );
 }

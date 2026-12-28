@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { UserX, ShieldCheck, DatabaseZap, AlertTriangle } from "lucide-react";
 
 export const metadata = {
@@ -7,17 +8,20 @@ export const metadata = {
 
 export default function HowToDeletePage() {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
-      <section className="relative overflow-hidden rounded-lg border border-white/10 bg-[linear-gradient(135deg,rgba(124,58,237,0.28),rgba(239,68,68,0.16)_42%,rgba(255,255,255,0.05))] px-6 py-12 shadow-2xl sm:px-10">
-        <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+    <div className="flex w-full max-w-4xl flex-col gap-10 pb-8 lg:gap-14">
+      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:-mx-8 lg:px-8 lg:pt-24">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(85%_110%_at_0%_0%,hsl(var(--primary)/0.36),transparent_72%)] [mask-image:linear-gradient(180deg,#000_35%,transparent)]"
+        />
         <div className="relative space-y-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-white/60">
+          <p className="text-sm font-semibold text-primary">
             Account
           </p>
-          <h1 className="text-4xl font-black tracking-tight sm:text-6xl">
+          <h1 className="text-[2.5rem] font-black leading-[1.03] tracking-tight sm:text-6xl lg:text-7xl">
             How to Delete Your Account
           </h1>
-          <p className="max-w-2xl text-base leading-7 text-white/70">
+          <p className="max-w-2xl text-base leading-7 text-foreground/75">
             Musicy is self-hosted, so account deletion depends on your role on
             the instance. Pick the scenario that applies to you below.
           </p>
@@ -26,16 +30,16 @@ export default function HowToDeletePage() {
 
       <div className="space-y-6">
         {/* Regular user */}
-        <section className="rounded-lg border border-white/10 bg-white/5 p-6 backdrop-blur">
+        <section className="rounded-3xl bg-foreground/[0.06] p-6 ">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-black/30 text-primary">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
               <UserX className="h-5 w-5" />
             </div>
             <h2 className="text-xl font-bold text-white">
               I&apos;m a regular user
             </h2>
           </div>
-          <div className="space-y-3 text-sm leading-7 text-white/70">
+          <div className="space-y-3 text-sm leading-7 text-foreground/75">
             <p>
               If you registered on a Musicy instance that someone else hosts,
               you can&apos;t delete your own account from the settings page.
@@ -62,16 +66,16 @@ export default function HowToDeletePage() {
         </section>
 
         {/* Admin deleting a user */}
-        <section className="rounded-lg border border-white/10 bg-white/5 p-6 backdrop-blur">
+        <section className="rounded-3xl bg-foreground/[0.06] p-6 ">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-black/30 text-primary">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <h2 className="text-xl font-bold text-white">
               I&apos;m an admin deleting a user
             </h2>
           </div>
-          <div className="space-y-3 text-sm leading-7 text-white/70">
+          <div className="space-y-3 text-sm leading-7 text-foreground/75">
             <p>
               Go to{" "}
               <span className="font-semibold text-white">
@@ -90,16 +94,16 @@ export default function HowToDeletePage() {
         </section>
 
         {/* Admin deleting themselves */}
-        <section className="rounded-lg border border-red-500/30 bg-red-950/20 p-6 backdrop-blur">
+        <section className="rounded-3xl bg-red-500/[0.13] p-6">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md border border-red-500/30 bg-black/30 text-red-400">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-500/20 text-red-300">
               <AlertTriangle className="h-5 w-5" />
             </div>
             <h2 className="text-xl font-bold text-white">
               I&apos;m an admin and want to delete my own account
             </h2>
           </div>
-          <div className="space-y-3 text-sm leading-7 text-white/70">
+          <div className="space-y-3 text-sm leading-7 text-foreground/75">
             <p>
               The admin panel blocks you from deleting your own account — this
               is intentional, to prevent locking yourself out of the instance
@@ -111,8 +115,8 @@ export default function HowToDeletePage() {
               the instance</strong>. This means dropping the database and
               re-running migrations and seed:
             </p>
-            <div className="rounded-md border border-white/10 bg-black/40 p-4">
-              <pre className="overflow-x-auto text-xs text-white/80"><code>{`# 1. Drop and recreate the database
+            <div className="rounded-2xl bg-black/40 p-4">
+              <pre className="overflow-x-auto text-xs text-foreground/80"><code>{`# 1. Drop and recreate the database
 npx prisma migrate reset --force
 
 # 2. Re-seed (creates a fresh admin)
@@ -130,16 +134,16 @@ npm run build && npm start`}</code></pre>
         </section>
 
         {/* Full instance wipe */}
-        <section className="rounded-lg border border-white/10 bg-white/5 p-6 backdrop-blur">
+        <section className="rounded-3xl bg-foreground/[0.06] p-6 ">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-black/30 text-primary">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
               <DatabaseZap className="h-5 w-5" />
             </div>
             <h2 className="text-xl font-bold text-white">
               I want to wipe the entire instance
             </h2>
           </div>
-          <div className="space-y-3 text-sm leading-7 text-white/70">
+          <div className="space-y-3 text-sm leading-7 text-foreground/75">
             <p>
               If you want a completely clean slate — new database, new admin,
               no leftover data — the same <code className="text-white">prisma
@@ -155,18 +159,18 @@ npm run build && npm start`}</code></pre>
         </section>
       </div>
 
-      <section className="rounded-lg border border-white/10 bg-white/5 p-8 text-center backdrop-blur">
+      <section className="rounded-3xl bg-foreground/[0.06] p-8 text-center ">
         <h2 className="mb-3 text-2xl font-bold">Questions?</h2>
         <p className="mx-auto mb-6 max-w-xl text-sm text-muted-foreground">
           If you&apos;re unsure about any step, reach out to the instance admin
           or check the contact page.
         </p>
-        <a
+        <Link
           href="/contact"
-          className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-8 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+          className="springy inline-flex h-12 items-center justify-center rounded-full bg-primary px-8 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
         >
           Contact
-        </a>
+        </Link>
       </section>
     </div>
   );

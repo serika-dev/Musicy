@@ -339,17 +339,20 @@ const CATEGORIES: LicenseCategory[] = [
 
 export default function LicensesPage() {
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-12">
-      <section className="relative overflow-hidden rounded-lg border border-white/10 bg-[linear-gradient(135deg,rgba(124,58,237,0.28),rgba(16,185,129,0.16)_42%,rgba(255,255,255,0.05))] px-6 py-12 shadow-2xl sm:px-10">
-        <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+    <div className="flex w-full max-w-6xl flex-col gap-10 pb-8 lg:gap-14">
+      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:-mx-8 lg:px-8 lg:pt-24">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(85%_110%_at_0%_0%,hsl(var(--primary)/0.36),transparent_72%)] [mask-image:linear-gradient(180deg,#000_35%,transparent)]"
+        />
         <div className="relative space-y-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-white/60">
+          <p className="text-sm font-semibold text-primary">
             Open Source
           </p>
-          <h1 className="text-4xl font-black tracking-tight sm:text-6xl">
+          <h1 className="text-[2.5rem] font-black leading-[1.03] tracking-tight sm:text-6xl lg:text-7xl">
             Licenses &amp; Credits
           </h1>
-          <p className="max-w-2xl text-base leading-7 text-white/70">
+          <p className="max-w-2xl text-base leading-7 text-foreground/75">
             Serika is built on top of incredible open-source software and
             services. Below is a comprehensive list of every technology we use,
             along with its license type and a link to the project.
@@ -368,15 +371,15 @@ export default function LicensesPage() {
             {category.items.map((item) => (
               <div
                 key={item.name}
-                className="rounded-lg border border-white/10 bg-white/5 p-5 backdrop-blur transition-colors hover:border-white/20"
+                className="rounded-3xl bg-foreground/[0.06] p-5  transition-colors hover:bg-foreground/[0.1]"
               >
                 <div className="mb-2 flex items-start justify-between gap-3">
                   <div className="space-y-1">
                     <h3 className="text-sm font-bold text-white">{item.name}</h3>
-                    <div className="flex items-center gap-2 text-xs text-white/50">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span>v{item.version}</span>
                       <span>•</span>
-                      <span className="rounded-full border border-purple-500/30 bg-purple-500/20 px-2 py-0.5 font-medium text-purple-300">
+                      <span className="rounded-full bg-primary/20 px-2 py-0.5 font-medium text-primary">
                         {item.license}
                       </span>
                     </div>
@@ -385,7 +388,7 @@ export default function LicensesPage() {
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/30 text-white/60 transition-colors hover:text-white"
+                    className="flex -mr-2 -mt-2 size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-white"
                     title={`Visit ${item.name}`}
                   >
                     <ExternalLink className="h-4 w-4" />
@@ -400,7 +403,7 @@ export default function LicensesPage() {
         </section>
       ))}
 
-      <section className="rounded-lg border border-white/10 bg-white/5 p-8 text-center backdrop-blur">
+      <section className="rounded-3xl bg-foreground/[0.06] p-8 text-center ">
         <h2 className="mb-3 text-2xl font-bold">Grateful for open source</h2>
         <p className="mx-auto max-w-xl text-sm text-muted-foreground">
           Every library listed here is the result of countless hours of

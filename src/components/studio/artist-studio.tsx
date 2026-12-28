@@ -24,12 +24,15 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlbumUploader } from "@/components/admin/album-uploader";
+import { ArtPage } from "@/components/art-page";
+import { Chips } from "@/components/shared/chips";
 import { SingManager } from "@/components/sing/sing-manager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { albumLabel } from "@/lib/album-label";
 import { cn, formatDuration } from "@/lib/utils";
 
 interface StudioArtist {
@@ -77,14 +80,6 @@ interface StudioData {
   }[];
 }
 
-const TYPE_LABEL: Record<string, string> = {
-  ALBUM: "Album",
-  EP: "EP",
-  SINGLE: "Single",
-  COMPILATION: "Compilation",
-  MIXTAPE: "Mixtape",
-};
-
 const nf = new Intl.NumberFormat();
 
 function useStudio(artistId: string | null) {
@@ -100,7 +95,17 @@ function useStudio(artistId: string | null) {
   });
 }
 
+const TABS = [
+  { value: "overview", label: "Overview" },
+  { value: "releases", label: "Releases" },
+  { value: "sing", label: "Sing" },
+  { value: "upload", label: "Upload" },
+  { value: "profile", label: "Profile" },
+] as const;
+type StudioTab = (typeof TABS)[number]["value"];
+
 export function ArtistStudio() {
+  const [tab, setTab] = useState<StudioTab>("overview");
   const [artistId, setArtistId] = useState<string | null>(null);
   const { data, isLoading, error, refetch } = useStudio(artistId);
 
@@ -124,43 +129,43 @@ export function ArtistStudio() {
   const { artist, stats, topTracks = [], albums = [] } = data;
 
   return (
-    <div className="space-y-6 pb-8">
+    <ArtPage
+      artwork={artist.imageUrl}
+      menu={{ kind: "artist", id: artist.id }}
+      ambient
+      className="space-y-6 pb-6 lg:space-y-8"
+    >
       <StudioHeader
         artist={artist}
         artists={data.artists}
         onSwitch={(id) => setArtistId(id)}
       />
 
-      <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList className="h-auto flex-wrap justify-start gap-1 rounded-full bg-secondary/60 p-1">
-          {[
-            ["overview", "Overview"],
-            ["releases", "Releases"],
-            ["sing", "Sing"],
-            ["upload", "Upload"],
-            ["profile", "Profile"],
-          ].map(([v, label]) => (
-            <TabsTrigger
-              key={v}
-              value={v}
-              className="rounded-full px-4 data-[state=active]:bg-foreground data-[state=active]:text-background"
-            >
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as StudioTab)}
+        className="space-y-6"
+      >
+        <Chips
+          label="Artist Studio sections"
+          value={tab}
+          onChange={setTab}
+          options={TABS}
+        />
 
         <TabsContent value="overview" className="mt-0 space-y-8">
           {stats && <StatGrid stats={stats} />}
           <section className="space-y-3">
-            <h2 className="text-xl font-bold">Top songs</h2>
+            <h2 className="text-[1.375rem] font-extrabold tracking-tight sm:text-[1.625rem]">
+              Top songs
+            </h2>
             {topTracks.length === 0 ? (
               <EmptyHint
                 icon={<Music />}
                 text="No songs yet. Upload your first release to start seeing plays here."
               />
             ) : (
-              <ol className="divide-y divide-border/50 rounded-xl bg-secondary/30">
+              <ol className="overflow-hidden rounded-3xl bg-foreground/[0.06] p-2">
                 {topTracks.map((t, i) => {
                   const art = t.coverImageUrl || t.album?.coverImageUrl;
                   return (
@@ -171,7 +176,7 @@ export function ArtistStudio() {
                       <span className="w-5 text-right text-sm tabular-nums text-muted-foreground">
                         {i + 1}
                       </span>
-                      <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-secondary">
+                      <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-secondary">
                         {art ? (
                           <Image
                             src={art}
@@ -234,7 +239,7 @@ export function ArtistStudio() {
         </TabsContent>
 
         <TabsContent value="upload" className="mt-0 space-y-4">
-          <div className="rounded-xl border border-border/60 bg-secondary/30 p-4 text-sm text-muted-foreground">
+          <div className="rounded-2xl bg-foreground/[0.06] p-4 text-sm text-muted-foreground">
             Upload lossless files (FLAC or WAV) where you can. Everything you
             upload here is released as{" "}
             <span className="font-medium text-foreground">{artist.name}</span>.
@@ -255,7 +260,7 @@ export function ArtistStudio() {
           <ProfileEditor key={artist.id} artist={artist} />
         </TabsContent>
       </Tabs>
-    </div>
+    </ArtPage>
   );
 }
 
@@ -269,18 +274,18 @@ function StudioHeader({
   onSwitch: (id: string) => void;
 }) {
   return (
-    <header className="relative overflow-hidden rounded-2xl border border-white/5 bg-neutral-900">
+    <header className="relative -mx-4 -mt-4 overflow-hidden md:-mx-6 md:-mt-6 lg:-mx-8">
       {artist.bannerUrl && (
         <Image
           src={artist.bannerUrl}
           alt=""
           fill
           sizes="100vw"
-          className="object-cover opacity-40"
+          className="object-cover opacity-50 [mask-image:linear-gradient(180deg,#000_40%,transparent)]"
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-primary/20" />
-      <div className="relative flex flex-col gap-5 p-5 sm:flex-row sm:items-end sm:p-8">
+      <div className="absolute inset-0 bg-[radial-gradient(90%_110%_at_20%_0%,color-mix(in_srgb,var(--art-accent)_30%,transparent),transparent)] [mask-image:linear-gradient(180deg,#000_45%,transparent)]" />
+      <div className="relative flex flex-col gap-5 px-4 pt-6 sm:flex-row sm:items-end md:px-6 md:pt-14 lg:px-8 lg:pt-20">
         <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-full bg-secondary shadow-2xl shadow-black/50 sm:h-36 sm:w-36">
           {artist.imageUrl ? (
             <Image
@@ -295,10 +300,10 @@ function StudioHeader({
           )}
         </div>
         <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-white/70">
+          <p className="text-sm font-semibold text-[var(--art-soft)]">
             Artist Studio
           </p>
-          <h1 className="flex items-center gap-2 text-3xl font-black tracking-tight text-white sm:text-5xl">
+          <h1 className="flex items-center gap-2 text-[2.125rem] font-black leading-[1.1] tracking-tight text-white sm:text-5xl lg:text-6xl">
             <span className="truncate">{artist.name}</span>
             {artist.verified && (
               <BadgeCheck
@@ -310,9 +315,8 @@ function StudioHeader({
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button
               asChild
-              size="sm"
               variant="secondary"
-              className="rounded-full"
+              className="h-11 rounded-full bg-foreground/[0.14] px-5 hover:bg-foreground/[0.2]"
             >
               <Link href={`/artists/${artist.id}`}>
                 <ExternalLink className="h-4 w-4" />
@@ -324,7 +328,7 @@ function StudioHeader({
                 aria-label="Switch artist"
                 value={artist.id}
                 onChange={(e) => onSwitch(e.target.value)}
-                className="h-8 rounded-full border border-white/10 bg-black/40 px-3 text-sm text-white"
+                className="h-11 rounded-full border-0 bg-black/45 px-4 text-sm text-white"
               >
                 {artists.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -380,7 +384,7 @@ function StatGrid({ stats }: { stats: NonNullable<StudioData["stats"]> }) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {tiles.map((t) => (
-        <div key={t.label} className="rounded-xl bg-secondary/40 p-4">
+        <div key={t.label} className="rounded-2xl bg-foreground/[0.07] p-4">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-medium">{t.label}</span>
             <t.icon className="h-4 w-4" />
@@ -453,11 +457,11 @@ function Releases({ albums }: { albums: NonNullable<StudioData["albums"]> }) {
         return (
           <li
             key={a.id}
-            className="flex items-center gap-3 rounded-xl bg-secondary/40 p-3"
+            className="flex items-center gap-3 rounded-2xl bg-foreground/[0.07] p-3"
           >
             <Link
               href={`/albums/${a.id}`}
-              className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-secondary"
+              className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-secondary"
             >
               {a.coverImageUrl ? (
                 <Image
@@ -479,11 +483,7 @@ function Releases({ albums }: { albums: NonNullable<StudioData["albums"]> }) {
                 {a.title}
               </Link>
               <p className="truncate text-xs text-muted-foreground">
-                {[
-                  TYPE_LABEL[a.albumType] ?? "Album",
-                  year,
-                  `${a._count.tracks} songs`,
-                ]
+                {[albumLabel(a.albumType), year, `${a._count.tracks} songs`]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
@@ -586,7 +586,9 @@ function ProfileEditor({ artist }: { artist: StudioArtist }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
       <section className="space-y-4">
-        <h2 className="text-lg font-bold">Images</h2>
+        <h2 className="text-[1.375rem] font-extrabold tracking-tight">
+          Images
+        </h2>
         <div className="flex items-center gap-4">
           <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-full bg-secondary">
             {imageUrl ? (
@@ -609,7 +611,7 @@ function ProfileEditor({ artist }: { artist: StudioArtist }) {
             <Button
               size="sm"
               variant="secondary"
-              className="mt-1 rounded-full"
+              className="mt-1 h-11 rounded-full px-5"
               disabled={!!busy}
               onClick={() => imageInput.current?.click()}
             >
@@ -675,7 +677,7 @@ function ProfileEditor({ artist }: { artist: StudioArtist }) {
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-bold">About</h2>
+        <h2 className="text-[1.375rem] font-extrabold tracking-tight">About</h2>
         <div className="space-y-1.5">
           <label htmlFor="studio-bio" className="text-sm font-medium">
             Bio
@@ -712,7 +714,7 @@ function ProfileEditor({ artist }: { artist: StudioArtist }) {
           .
         </p>
         <Button
-          className="rounded-full"
+          className="h-12 rounded-full px-7 font-bold"
           disabled={!!busy}
           onClick={() => save({ bio, website }, "save")}
         >
@@ -726,7 +728,7 @@ function ProfileEditor({ artist }: { artist: StudioArtist }) {
 
 function EmptyHint({ icon, text }: { icon: React.ReactNode; text: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-secondary/30 p-5 text-sm text-muted-foreground [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0">
+    <div className="flex items-center gap-3 rounded-2xl bg-foreground/[0.07] p-5 text-sm text-muted-foreground [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0">
       {icon}
       {text}
     </div>
@@ -739,12 +741,14 @@ function NoArtistYet() {
       <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 text-primary">
         <Mic2 className="h-8 w-8" />
       </div>
-      <h1 className="text-2xl font-bold">Artist Studio</h1>
+      <h1 className="text-[2.125rem] font-black tracking-tight">
+        Artist Studio
+      </h1>
       <p className="mt-2 text-muted-foreground">
         This is where artists upload releases, see who&apos;s listening and edit
         their profile. Apply to join and we&apos;ll set you up.
       </p>
-      <Button asChild className="mt-6 rounded-full">
+      <Button asChild className="mt-6 h-12 rounded-full px-7 font-bold">
         <Link href="/join-artist#apply">Apply as an artist</Link>
       </Button>
     </div>

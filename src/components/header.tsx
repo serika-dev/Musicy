@@ -4,7 +4,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { useSession, signOut } from "next-auth/react"
 import { usePathname, useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -19,6 +19,7 @@ import {
 import { Search, User, LogOut, Settings, Shield, Mic2, Home, LayoutGrid } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 import { Logo } from "@/components/ui/logo"
+import { setSearchQuery, useSearchQuery } from "@/lib/search-query"
 import { cn } from "@/lib/utils"
 
 interface HeaderProps {
@@ -45,7 +46,7 @@ export function Header({ overArt }: HeaderProps = {}) {
   const runsArtist = (myArtists?.artists.length ?? 0) > 0
   const router = useRouter()
   const pathname = usePathname()
-  const [searchQuery, setSearchQuery] = useState("")
+  const searchQuery = useSearchQuery()
   const searchRef = useRef<HTMLInputElement>(null)
 
   // "/" or Cmd/Ctrl+K jumps to search from anywhere, as in most music apps.
@@ -70,7 +71,8 @@ export function Header({ overArt }: HeaderProps = {}) {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    if (searchQuery.trim()) {
+    // On the search page the results already follow the typing.
+    if (searchQuery.trim() && pathname !== "/search") {
       router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`)
     }
   }
@@ -84,6 +86,7 @@ export function Header({ overArt }: HeaderProps = {}) {
 
   return (
     <header
+      data-over-art={overArt}
       className={cn(
         "sticky top-0 z-50 bg-background lg:bg-transparent",
         overArt === "hidden" && "max-lg:hidden",

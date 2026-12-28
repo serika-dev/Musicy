@@ -1,5 +1,6 @@
 "use client";
 
+import { shuffled } from "@/lib/shuffle";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Clock,
@@ -178,8 +179,7 @@ export default function DailyMixPage() {
     firstTrack?.album?.coverImageUrl;
   const expiresAt = dailyMix.expiresAt ? new Date(dailyMix.expiresAt) : null;
 
-  const isMixPlaying =
-    isPlaying &&
+  const isMixCurrent =
     !!currentTrack &&
     !!dailyMix.tracks?.some((t) => t.id === currentTrack.id);
   const context = {
@@ -192,7 +192,8 @@ export default function DailyMixPage() {
     const { tracks } = dailyMix;
     if (!tracks?.length) return;
     if (!isShuffle) toggleShuffle();
-    playTrack(tracks[Math.floor(Math.random() * tracks.length)], tracks, context);
+    const order = shuffled(tracks, currentTrack?.id);
+    playTrack(order[0], order, context);
   };
 
   return (
@@ -211,10 +212,10 @@ export default function DailyMixPage() {
           formatDuration(totalDuration),
           expiresAt && `Until ${expiresAt.toLocaleDateString()}`,
         ]}
-        isPlaying={isMixPlaying}
+        isPlaying={isMixCurrent && isPlaying}
         canPlay={!!dailyMix.tracks?.length}
         onPlay={
-          isMixPlaying
+          isMixCurrent
             ? togglePlayPause
             : () => playTrack(dailyMix.tracks[0], dailyMix.tracks, context)
         }

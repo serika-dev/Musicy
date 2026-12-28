@@ -597,10 +597,44 @@ body[data-scroll-locked] {
 main[data-art] {
   background: linear-gradient(180deg, var(--art-bg), var(--art-bg-deep));
 }
+/* Phones: a top bar that stays put takes the page's colour. */
+@media (width < 64rem) {
+  .art-colors > header:not([data-over-art]):has(~ div main[data-art]) { background-color: var(--art-bg); }
+}
+/* Home isn't about one cover: full colour behind the record at the top, then
+   nearly black with a hint of its hue. The gradient scrolls with the page. */
+main[data-art="ambient"] {
+  --settled: color-mix(in srgb, var(--art-bg-deep) 40%, hsl(var(--background)));
+  --hero: min(100vw, 42dvh);
+  background: linear-gradient(
+    180deg,
+    var(--art-bg) calc(var(--hero) + 1rem),
+    var(--settled) calc(var(--hero) + 21rem),
+    color-mix(in srgb, var(--art-bg-deep) 14%, hsl(var(--background))) 100%
+  );
+  background-attachment: local;
+}
+@media (width >= 64rem) {
+  main[data-art="ambient"] { --hero: clamp(13rem, 30dvh, 20rem); }
+}
 main[data-art] > div > footer { background: hsl(0 0% 0% / 0.22); }
 
 @media (width < 64rem) {
   .art-scope[data-art] [data-track-title] { color: var(--art-accent); }
+}
+
+/* Phones: the colour sits behind the top bar and fades out down the screen. */
+@media (width < 64rem) {
+  [data-tint] > header:not([data-over-art]) {
+    background-color: color-mix(in srgb, var(--art-tint) 26%, hsl(var(--background)));
+  }
+  [data-tint] main:not([data-art]) {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--art-tint) 26%, hsl(var(--background))),
+      hsl(var(--background)) 26rem
+    );
+  }
 }
 
 /* Desktop: the shell takes a little of the playing cover's colour. Little
@@ -744,6 +778,16 @@ main[data-art] > div > footer { background: hsl(0 0% 0% / 0.22); }
     }
     @keyframes melt-parallax { to { transform: translateY(10rem); } }
   }
+}
+
+/* The same, chosen in Settings. */
+:is(html[data-calm], html[data-calm] *),
+html[data-calm] *::before,
+html[data-calm] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

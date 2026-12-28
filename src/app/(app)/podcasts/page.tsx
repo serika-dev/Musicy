@@ -1,145 +1,133 @@
 "use client";
 
-import { Mic, Search } from "lucide-react";
+import { Mic } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { EpisodeRow } from "@/components/podcasts/episode-row";
 import { Carousel, CarouselSlide } from "@/components/shared/carousel";
 import { EmptyState } from "@/components/shared/empty-state";
 import { MediaCard } from "@/components/shared/media-card";
+import { PageHeader } from "@/components/shared/page-header";
+import { SearchField } from "@/components/shared/search-field";
 import { SectionHeader } from "@/components/shared/section-header";
-import { Input } from "@/components/ui/input";
+import { MEDIA_GRID, MediaGridSkeleton } from "@/components/shared/skeletons";
+import { Button } from "@/components/ui/button";
 import { usePodcastLibrary, usePodcasts } from "@/hooks/usePodcasts";
-import type { PodcastCard } from "@/lib/podcast-track";
+import type { PodcastCard, PodcastEpisodeItem } from "@/lib/podcast-track";
 
-function podcastSubtitle(p: PodcastCard) {
-  return p.author || `${p._count.episodes} episodes`;
+function ShowCard({ show }: { show: PodcastCard }) {
+  return (
+    <MediaCard
+      href={`/podcasts/${show.id}`}
+      title={show.title}
+      subtitle={show.author || `${show._count.episodes} episodes`}
+      imageUrl={show.imageUrl}
+      fallback={<Mic className="m-auto size-10 text-muted-foreground" />}
+    />
+  );
+}
+
+function Episodes({
+  title,
+  subtitle,
+  episodes,
+}: {
+  title: string;
+  subtitle?: string;
+  episodes: PodcastEpisodeItem[];
+}) {
+  if (episodes.length === 0) return null;
+  return (
+    <section>
+      <SectionHeader title={title} subtitle={subtitle} />
+      <div className="grid gap-x-10 xl:grid-cols-2">
+        {episodes.map((ep) => (
+          <EpisodeRow key={ep.id} episode={ep} showPodcast signedIn />
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export default function PodcastsPage() {
   const { data: session } = useSession();
   const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
+  const [settled, setSettled] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(query.trim()), 250);
+    const t = setTimeout(() => setSettled(query.trim()), 220);
     return () => clearTimeout(t);
   }, [query]);
 
   const { data: library } = usePodcastLibrary(!!session);
-  const { data: browse, isLoading } = usePodcasts(debounced);
-
-  const subscriptions = library?.subscriptions ?? [];
-  const continueListening = library?.continueListening ?? [];
-  const latest = (library?.latestEpisodes ?? []).slice(0, 10);
-  const all = browse?.podcasts ?? [];
+  const { data: browse, isLoading, isError, refetch } = usePodcasts(settled);
+  const mine = settled ? undefined : library;
+  const shows = browse?.podcasts ?? [];
 
   return (
-    <div className="space-y-9 pb-6 md:space-y-11">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
-          Podcasts
-        </h1>
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
+    <div className="space-y-8 pb-6 lg:space-y-12">
+      <PageHeader
+        title="Podcasts"
+        actions={
+          <SearchField
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search podcasts"
-            aria-label="Search podcasts"
-            className="h-10 rounded-full bg-secondary pl-9"
+            onChange={setQuery}
+            label="Search podcasts"
+            className="md:w-80"
           />
-        </div>
-      </header>
+        }
+      />
 
-      {!debounced && continueListening.length > 0 && (
-        <section className="space-y-2">
-          <SectionHeader title="Continue listening" />
-          <div>
-            {continueListening.slice(0, 4).map((ep) => (
-              <EpisodeRow
-                key={ep.id}
-                episode={ep}
-                showPodcast
-                signedIn={!!session}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      <Episodes
+        title="Continue listening"
+        episodes={(mine?.continueListening ?? []).slice(0, 4)}
+      />
 
-      {!debounced && subscriptions.length > 0 && (
-        <section className="space-y-4 md:space-y-6">
+      {!!mine?.subscriptions.length && (
+        <section className="space-y-4">
           <SectionHeader title="Your shows" />
           <Carousel>
-            {subscriptions.map((p) => (
-              <CarouselSlide key={p.id}>
-                <MediaCard
-                  href={`/podcasts/${p.id}`}
-                  title={p.title}
-                  subtitle={podcastSubtitle(p)}
-                  imageUrl={p.imageUrl}
-                  fallback={<Mic className="h-10 w-10 text-muted-foreground" />}
-                />
+            {mine.subscriptions.map((show) => (
+              <CarouselSlide key={show.id}>
+                <ShowCard show={show} />
               </CarouselSlide>
             ))}
           </Carousel>
         </section>
       )}
 
-      {!debounced && latest.length > 0 && (
-        <section className="space-y-2">
-          <SectionHeader
-            title="New episodes"
-            subtitle="From the shows you follow"
-          />
-          <div>
-            {latest.map((ep) => (
-              <EpisodeRow
-                key={ep.id}
-                episode={ep}
-                showPodcast
-                signedIn={!!session}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      <Episodes
+        title="New episodes"
+        subtitle="From the shows you follow"
+        episodes={(mine?.latestEpisodes ?? []).slice(0, 10)}
+      />
 
-      <section className="space-y-4 md:space-y-6">
+      <section className="space-y-4">
         <SectionHeader
-          title={debounced ? `Results for “${debounced}”` : "All podcasts"}
+          title={settled ? `Results for “${settled}”` : "All shows"}
         />
         {isLoading ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: static skeletons
-              <div key={i} className="animate-pulse space-y-2">
-                <div className="aspect-square rounded-lg bg-muted" />
-                <div className="h-4 w-3/4 rounded bg-muted" />
-              </div>
-            ))}
-          </div>
-        ) : all.length === 0 ? (
+          <MediaGridSkeleton count={12} />
+        ) : isError ? (
           <EmptyState
             icon={<Mic />}
-            title={debounced ? "No podcasts match that" : "No podcasts yet"}
+            title="Couldn't load podcasts"
+            description="Check your connection and try again."
+            action={<Button onClick={() => refetch()}>Try again</Button>}
+          />
+        ) : shows.length === 0 ? (
+          <EmptyState
+            icon={<Mic />}
+            title={settled ? "No podcasts match that" : "No podcasts yet"}
             description={
-              debounced
+              settled
                 ? "Try another name."
                 : "Podcasts added by the Musicy team will show up here."
             }
           />
         ) : (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {all.map((p) => (
-              <MediaCard
-                key={p.id}
-                href={`/podcasts/${p.id}`}
-                title={p.title}
-                subtitle={podcastSubtitle(p)}
-                imageUrl={p.imageUrl}
-                fallback={<Mic className="h-10 w-10 text-muted-foreground" />}
-              />
+          <div className={MEDIA_GRID}>
+            {shows.map((show) => (
+              <ShowCard key={show.id} show={show} />
             ))}
           </div>
         )}

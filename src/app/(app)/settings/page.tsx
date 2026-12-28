@@ -1,34 +1,44 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
   Check,
+  Crown,
   Globe,
   Languages,
   Laptop,
   Link2,
+  Loader2,
   Music,
   Palette,
   Play,
   Radio,
   RotateCcw,
   Shield,
-  Speaker,
-  Trash2,
-  Unlink,
-  Crown,
-  Loader2,
   Sparkles,
+  Speaker,
+  Unlink,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { toast } from "sonner";
-import { useSearchParams } from "next/navigation";
 import { InterfaceSizeControl } from "@/components/interface-size-control";
+import { ChangePasswordDialog } from "@/components/profile/change-password-dialog";
+import { Chips } from "@/components/shared/chips";
+import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
+  Card as BaseCard,
   CardContent,
   CardDescription,
   CardHeader,
@@ -39,24 +49,61 @@ import { SaveButton } from "@/components/ui/save-button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
-import { resetPreferences } from "@/lib/settings-defaults";
-import { cn } from "@/lib/utils";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { useSaveState } from "@/hooks/useSaveState";
 import { type UserSettings, useSettings } from "@/hooks/useSettings";
+import { resetPreferences } from "@/lib/settings-defaults";
+import { cn } from "@/lib/utils";
 
 const SECTIONS = [
-  { value: "audio", label: "Audio", icon: Music, description: "Streaming quality, volume and crossfade." },
-  { value: "playback", label: "Playback", icon: Play, description: "What happens between and after songs." },
-  { value: "taste", label: "Your taste", icon: Sparkles, description: "What your home and mixes are built around." },
-  { value: "lyrics", label: "Lyrics", icon: Languages, description: "Romanization for Japanese, Korean and Hindi lyrics." },
-  { value: "appearance", label: "Appearance", icon: Palette, description: "Interface size, theme, motion and density." },
-  { value: "notifications", label: "Notifications", icon: Bell, description: "What we tell you about, and when." },
-  { value: "devices", label: "Devices", icon: Radio, description: "Where you're signed in and playing." },
-  { value: "privacy", label: "Privacy", icon: Shield, description: "Listening history, scrobbling and your account." },
-  { value: "account", label: "Serika Account", icon: Link2, description: "Link your Serika Account for premium sync." },
+  {
+    value: "audio",
+    label: "Audio",
+    icon: Music,
+    description: "Streaming quality, volume and what plays next.",
+  },
+  {
+    value: "taste",
+    label: "Your taste",
+    icon: Sparkles,
+    description: "What your home and mixes are built around.",
+  },
+  {
+    value: "lyrics",
+    label: "Lyrics",
+    icon: Languages,
+    description: "Romanization for Japanese, Korean and Hindi lyrics.",
+  },
+  {
+    value: "appearance",
+    label: "Appearance",
+    icon: Palette,
+    description: "Interface size and motion.",
+  },
+  {
+    value: "notifications",
+    label: "Notifications",
+    icon: Bell,
+    description: "What we tell you about.",
+  },
+  {
+    value: "devices",
+    label: "Devices",
+    icon: Radio,
+    description: "Where you're signed in and playing.",
+  },
+  {
+    value: "privacy",
+    label: "Privacy",
+    icon: Shield,
+    description: "Listening history, password and your account.",
+  },
+  {
+    value: "account",
+    label: "Serika Account",
+    icon: Link2,
+    description: "Link your Serika Account for premium sync.",
+  },
 ] as const;
 type SectionValue = (typeof SECTIONS)[number]["value"];
 
@@ -70,17 +117,19 @@ function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="inline-flex items-center rounded-lg bg-muted p-1 gap-1">
+    <div className="flex items-center gap-0.5 rounded-full bg-foreground/[0.09] p-0.5 max-sm:w-full">
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
+          aria-pressed={value === opt.value}
           onClick={() => onChange(opt.value)}
-          className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+          className={cn(
+            "h-11 cursor-pointer rounded-full px-3.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary max-sm:flex-1 max-sm:px-1",
             value === opt.value
-              ? "bg-background text-foreground shadow-sm font-medium"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
+              ? "bg-foreground font-semibold text-background"
+              : "text-muted-foreground hover:text-foreground",
+          )}
         >
           {opt.label}
         </button>
@@ -137,7 +186,7 @@ function DevicesPanel() {
       <CardContent className="space-y-3">
         {/* Tab info banner */}
         {tabCount > 1 && (
-          <div className="p-3 bg-muted/50 border border-border rounded-lg flex items-center gap-3">
+          <div className="rounded-2xl bg-foreground/[0.06] p-4 flex items-center gap-3">
             <div
               className={`p-1.5 rounded ${isLeader ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"}`}
             >
@@ -171,8 +220,8 @@ function DevicesPanel() {
           return (
             <div
               key={d.id}
-              className={`flex items-center justify-between gap-3 p-4 border rounded-lg transition-colors ${
-                isActive ? "border-primary/60 bg-primary/5" : "border-border"
+              className={`flex items-center justify-between gap-3 p-4 rounded-2xl transition-colors ${
+                isActive ? "bg-primary/15" : "bg-foreground/[0.06]"
               }`}
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -246,29 +295,49 @@ function sameValue(a: unknown, b: unknown) {
 }
 
 function SettingRow({
-  icon,
   title,
   description,
+  stack = false,
   children,
 }: {
-  icon?: React.ReactNode;
+  /** Put a wide control under its text on phones. */
+  stack?: boolean;
   title: string;
   description?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-6 py-4">
-      <div className="flex items-start gap-3 flex-1 min-w-0">
-        {icon && <div className="text-muted-foreground mt-0.5">{icon}</div>}
-        <div className="flex-1 min-w-0">
-          <Label className="text-sm font-medium">{title}</Label>
-          {description && (
-            <p className="text-xs text-muted-foreground mt-1">{description}</p>
-          )}
-        </div>
+    <div
+      className={cn(
+        "flex min-h-[4.5rem] items-center justify-between gap-x-6 gap-y-3 py-4",
+        stack && "max-sm:flex-col max-sm:items-stretch",
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-[0.9375rem] font-semibold">{title}</p>
+        {description && (
+          <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        )}
       </div>
-      <div className="flex-shrink-0">{children}</div>
+      <div className="shrink-0">
+        {/* The switch is named after its row. */}
+        {isValidElement<{ "aria-label"?: string }>(children)
+          ? cloneElement(children, { "aria-label": title })
+          : children}
+      </div>
     </div>
+  );
+}
+
+/** A group of settings on the page's quiet raised surface. */
+function Card({ className, ...props }: React.ComponentProps<typeof BaseCard>) {
+  return (
+    <BaseCard
+      className={cn("rounded-3xl bg-foreground/[0.06]", className)}
+      {...props}
+    />
   );
 }
 
@@ -287,7 +356,8 @@ export default function SettingsPage() {
   const [section, setSectionState] = useState<SectionValue>("audio");
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("section");
-    if (q && SECTIONS.some((x) => x.value === q)) setSectionState(q as SectionValue);
+    if (q && SECTIONS.some((x) => x.value === q))
+      setSectionState(q as SectionValue);
   }, []);
   const setSection = useCallback((value: string) => {
     setSectionState(value as SectionValue);
@@ -333,8 +403,8 @@ export default function SettingsPage() {
     [draft, savedSettings],
   );
   const defaults = useMemo(() => resetPreferences(draft), [draft]);
-  const atDefaults = (Object.keys(defaults) as Array<keyof UserSettings>).every((k) =>
-    sameValue(draft[k], defaults[k]),
+  const atDefaults = (Object.keys(defaults) as Array<keyof UserSettings>).every(
+    (k) => sameValue(draft[k], defaults[k]),
   );
   const dirty = changedKeys.length > 0;
 
@@ -349,31 +419,13 @@ export default function SettingsPage() {
   const [testText, setTestText] = useState("困っちまうこれは誰かのせい");
   const [testResult, setTestResult] = useState<string>("");
   const [testing, setTesting] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   useEffect(() => {
     if (status === "unauthenticated") {
       router.push("/login");
     }
   }, [status, router]);
-
-  // Apply theme setting
-  useEffect(() => {
-    if (!hydrated) return;
-    const root = document.documentElement;
-    if (settings.theme === "dark") {
-      root.classList.add("dark");
-      root.classList.remove("light");
-    } else if (settings.theme === "light") {
-      root.classList.add("light");
-      root.classList.remove("dark");
-    } else {
-      const prefersDark = window.matchMedia(
-        "(prefers-color-scheme: dark)",
-      ).matches;
-      root.classList.toggle("dark", prefersDark);
-      root.classList.toggle("light", !prefersDark);
-    }
-  }, [settings.theme, hydrated]);
 
   const handleTestRomanize = async () => {
     if (!testText.trim()) return;
@@ -449,7 +501,9 @@ export default function SettingsPage() {
       } else if (result === "userinfo_failed") {
         toast.error("Failed to get account info");
       } else if (result === "account_suspended") {
-        toast.error("That Serika Account is suspended. See accounts.serika.dev/standing for details.");
+        toast.error(
+          "That Serika Account is suspended. See accounts.serika.dev/standing for details.",
+        );
       } else if (result === "error") {
         toast.error("An error occurred during linking");
       }
@@ -465,7 +519,10 @@ export default function SettingsPage() {
   };
 
   const handleUnlinkSerika = async () => {
-    if (!confirm("Unlink your Serika Account? You will lose premium status sync.")) return;
+    if (
+      !confirm("Unlink your Serika Account? You will lose premium status sync.")
+    )
+      return;
     setUnlinking(true);
     try {
       const res = await fetch("/api/serika-account/link", { method: "DELETE" });
@@ -482,25 +539,6 @@ export default function SettingsPage() {
     }
   };
 
-  const handleDeleteAccount = async () => {
-    if (!confirm("Are you absolutely sure? This cannot be undone.")) return;
-    if (!confirm("Really delete your account permanently?")) return;
-    try {
-      const res = await fetch("/api/user/profile", { method: "DELETE" });
-      if (res.ok) {
-        toast.success("Account deleted");
-        router.push("/login");
-      } else if (res.status === 405 || res.status === 404) {
-        toast.error("Account deletion is not yet available. Contact an admin.");
-      } else {
-        const data = await res.json().catch(() => ({}));
-        toast.error(data.message || "Failed to delete account");
-      }
-    } catch {
-      toast.error("Network error");
-    }
-  };
-
   if (status === "loading" || !hydrated) {
     return (
       <div className="flex items-center justify-center min-h-[25rem]">
@@ -514,45 +552,39 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <div className="space-y-6">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {SECTIONS.find((x) => x.value === section)?.description}
-            </p>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setDraft(defaults)}
-            disabled={atDefaults}
-            className="rounded-full text-muted-foreground"
-          >
-            <RotateCcw className="w-4 h-4 mr-2" />
-            Restore defaults
-          </Button>
-        </div>
+        <PageHeader
+          title="Settings"
+          description={SECTIONS.find((x) => x.value === section)?.description}
+          actions={
+            !atDefaults && (
+              <Button
+                variant="ghost"
+                onClick={() => setDraft(defaults)}
+                className="h-11 rounded-full text-muted-foreground max-md:-ml-4"
+              >
+                <RotateCcw className="mr-1 size-4" />
+                Restore defaults
+              </Button>
+            )
+          }
+        />
 
         <Tabs
           value={section}
           onValueChange={setSection}
-          className="w-full lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-8"
+          className="w-full lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-8"
         >
-          <nav aria-label="Settings sections" className="-mx-4 lg:sticky lg:top-0 lg:mx-0">
-            <div className="flex gap-2 overflow-x-auto px-4 pb-1 no-scrollbar lg:hidden">
-              {SECTIONS.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  className="chip"
-                  data-active={section === item.value}
-                  aria-current={section === item.value ? "page" : undefined}
-                  onClick={() => setSection(item.value)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+          <nav
+            aria-label="Settings sections"
+            className="-mx-4 md:-mx-6 lg:sticky lg:top-4 lg:mx-0"
+          >
+            <Chips
+              label="Settings sections"
+              value={section}
+              onChange={setSection}
+              options={SECTIONS}
+              className="mx-0 md:mx-0 lg:hidden"
+            />
             <ul className="hidden space-y-0.5 lg:block">
               {SECTIONS.map((item) => {
                 const on = section === item.value;
@@ -563,8 +595,10 @@ export default function SettingsPage() {
                       onClick={() => setSection(item.value)}
                       aria-current={on ? "page" : undefined}
                       className={cn(
-                        "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
-                        on ? "bg-accent font-semibold text-foreground" : "text-muted-foreground hover:bg-panel-hover hover:text-foreground",
+                        "flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 text-[0.9375rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/60",
+                        on
+                          ? "bg-foreground/[0.12] font-semibold text-foreground"
+                          : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
                       )}
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
@@ -577,573 +611,501 @@ export default function SettingsPage() {
           </nav>
 
           <div className="min-w-0">
-          {/* YOUR TASTE */}
-          <TabsContent value="taste" className="mt-4 space-y-4 lg:mt-0">
-            <Card>
-              <CardHeader>
-                <CardTitle>Favourite genres</CardTitle>
-                <CardDescription>
-                  Seeds recommendations and discovery until your likes and history
-                  take over. Pick as many as you like.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  {genresQuery.isLoading &&
-                    Array.from({ length: 8 }).map((_, i) => (
-                      <span key={i} className="h-9 w-24 animate-pulse rounded-full bg-secondary" />
-                    ))}
-                  {[
-                    ...new Set([
-                      ...(genresQuery.data?.genres.map((g) => g.name) ?? []),
-                      ...settings.favoriteGenres,
-                    ]),
-                  ].map((name) => {
-                    const on = settings.favoriteGenres.includes(name);
-                    return (
-                      <button
-                        key={name}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() =>
-                          set({
-                            favoriteGenres: on
-                              ? settings.favoriteGenres.filter((g) => g !== name)
-                              : [...settings.favoriteGenres, name],
-                          })
-                        }
-                        className={cn(
-                          "inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors",
-                          on
-                            ? "border-foreground bg-foreground text-background"
-                            : "border-border hover:border-foreground/40",
-                        )}
-                      >
-                        {on && <Check className="h-3.5 w-3.5" />}
-                        {name}
-                      </button>
-                    );
-                  })}
-                  {genresQuery.data?.genres.length === 0 && settings.favoriteGenres.length === 0 && (
-                    <p className="text-sm text-muted-foreground">No genres in the catalogue yet.</p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h3 className="text-sm font-medium">Retune from scratch</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Run the welcome flow again to pick genres, artists to follow and
-                    your listening quality.
-                  </p>
-                </div>
-                <Button asChild variant="secondary" className="shrink-0 rounded-full">
-                  <Link href="/welcome">
-                    <Sparkles className="h-4 w-4" />
-                    Open welcome flow
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* LYRICS */}
-          <TabsContent value="lyrics" className="mt-4 space-y-4 lg:mt-0">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Globe className="w-5 h-5" /> Romanization
-                </CardTitle>
-                <CardDescription>
-                  Automatic — converts Japanese, Korean, and Hindi lyrics to
-                  romanized text using{" "}
-                  <span className="font-mono">serika-romanizer</span>. No AI is
-                  involved, so results may contain mistakes.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y divide-border">
-                <SettingRow
-                  title="Auto-romanize lyrics"
-                  description="Automatically romanize lyrics in supported languages while playing"
-                >
-                  <Switch
-                    checked={settings.autoRomanizeLyrics}
-                    onCheckedChange={(v) => set({ autoRomanizeLyrics: v })}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  title="Show original alongside romanization"
-                  description="Display both original and romanized lyrics simultaneously"
-                >
-                  <Switch
-                    checked={settings.showRomanizationAlongside}
-                    onCheckedChange={(v) =>
-                      set({ showRomanizationAlongside: v })
-                    }
-                    disabled={!settings.autoRomanizeLyrics}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  title="Language detection"
-                  description="Choose automatic detection or force a specific language"
-                >
-                  <SegmentedControl
-                    value={settings.romanizeLanguage}
-                    onChange={(v) => set({ romanizeLanguage: v })}
-                    options={[
-                      { value: "auto", label: "Auto" },
-                      { value: "ja", label: "JP" },
-                      { value: "ko", label: "KR" },
-                      { value: "hi", label: "HI" },
-                    ]}
-                  />
-                </SettingRow>
-
-                {/* Test Section */}
-                <div className="pt-4 space-y-3">
-                  <Label className="text-sm font-medium">
-                    Test romanization
-                  </Label>
-                  <textarea
-                    value={testText}
-                    onChange={(e) => setTestText(e.target.value)}
-                    placeholder="Enter Japanese, Korean, or Hindi text..."
-                    className="w-full min-h-[5rem] p-3 border border-input rounded-md bg-background text-sm resize-none"
-                  />
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      onClick={handleTestRomanize}
-                      disabled={testing || !testText.trim()}
-                    >
-                      {testing ? "Romanizing..." : "Romanize"}
-                    </Button>
-                    {testResult && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          setTestText("");
-                          setTestResult("");
-                        }}
-                      >
-                        Clear
-                      </Button>
-                    )}
+            {/* YOUR TASTE */}
+            <TabsContent value="taste" className="mt-4 space-y-4 lg:mt-0">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Favourite genres</CardTitle>
+                  <CardDescription>
+                    Seeds recommendations and discovery until your likes and
+                    history take over. Pick as many as you like.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex flex-wrap gap-2">
+                    {genresQuery.isLoading &&
+                      Array.from({ length: 8 }).map((_, i) => (
+                        <span
+                          key={i}
+                          className="h-11 w-28 animate-pulse rounded-full bg-foreground/[0.09]"
+                        />
+                      ))}
+                    {[
+                      ...new Set([
+                        ...(genresQuery.data?.genres.map((g) => g.name) ?? []),
+                        ...settings.favoriteGenres,
+                      ]),
+                    ].map((name) => {
+                      const on = settings.favoriteGenres.includes(name);
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() =>
+                            set({
+                              favoriteGenres: on
+                                ? settings.favoriteGenres.filter(
+                                    (g) => g !== name,
+                                  )
+                                : [...settings.favoriteGenres, name],
+                            })
+                          }
+                          className={cn(
+                            "springy inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full px-5 text-[0.9375rem] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                            on
+                              ? "bg-foreground text-background"
+                              : "bg-foreground/[0.09] hover:bg-foreground/[0.15]",
+                          )}
+                        >
+                          {on && <Check className="h-3.5 w-3.5" />}
+                          {name}
+                        </button>
+                      );
+                    })}
+                    {genresQuery.data?.genres.length === 0 &&
+                      settings.favoriteGenres.length === 0 && (
+                        <p className="text-sm text-muted-foreground">
+                          No genres in the catalogue yet.
+                        </p>
+                      )}
                   </div>
-                  {testResult && (
-                    <div className="p-3 bg-muted rounded-md border border-border">
-                      <div className="text-xs text-muted-foreground mb-1">
-                        Romanized:
-                      </div>
-                      <div className="text-sm font-mono">{testResult}</div>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
+                </CardContent>
+              </Card>
 
-          {/* AUDIO */}
-          <TabsContent value="audio" className="mt-4 space-y-4 lg:mt-0">
-            <Card>
-              <CardHeader>
-                <CardTitle>Audio Quality</CardTitle>
-                <CardDescription>
-                  Control streaming quality and audio processing
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y divide-border">
-                <SettingRow
-                  title="Streaming quality"
-                  description="Low 128 · Med 192 · High 320 kbps MP3 · Lossless FLAC. Higher quality uses more bandwidth."
-                >
-                  <SegmentedControl
-                    value={settings.audioQuality}
-                    onChange={(v) => set({ audioQuality: v })}
-                    options={[
-                      { value: "auto", label: "Auto" },
-                      { value: "low", label: "Low" },
-                      { value: "medium", label: "Med" },
-                      { value: "high", label: "High" },
-                      { value: "lossless", label: "Lossless" },
-                    ]}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  title="Volume normalization"
-                  description="Level volume across all tracks for consistent loudness"
-                >
-                  <Switch
-                    checked={settings.normalizeVolume}
-                    onCheckedChange={(v) => set({ normalizeVolume: v })}
-                  />
-                </SettingRow>
-
-                <div className="py-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <div>
-                      <Label className="text-sm font-medium">
-                        Default volume
-                      </Label>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Starting volume level when opening the app
-                      </p>
-                    </div>
-                    <span className="text-sm tabular-nums font-medium">
-                      {Math.round(settings.defaultVolume * 100)}%
-                    </span>
-                  </div>
-                  <Slider
-                    value={[settings.defaultVolume * 100]}
-                    onValueChange={(v) => set({ defaultVolume: v[0] / 100 })}
-                    max={100}
-                    step={5}
-                  />
-                </div>
-
-                <div className="py-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <div>
-                      <Label className="text-sm font-medium">Crossfade</Label>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Smoothly blend tracks. Set to 0 to disable.
-                      </p>
-                    </div>
-                    <span className="text-sm tabular-nums font-medium">
-                      {settings.crossfadeSeconds === 0
-                        ? "Off"
-                        : `${settings.crossfadeSeconds}s`}
-                    </span>
-                  </div>
-                  <Slider
-                    value={[settings.crossfadeSeconds]}
-                    onValueChange={(v) => set({ crossfadeSeconds: v[0] })}
-                    max={12}
-                    step={1}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* PLAYBACK */}
-          <TabsContent value="playback" className="mt-4 space-y-4 lg:mt-0">
-            <Card>
-              <CardHeader>
-                <CardTitle>Playback</CardTitle>
-                <CardDescription>Manage playback behavior</CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y divide-border">
-                <SettingRow
-                  title="Autoplay recommendations"
-                  description="Automatically queue similar tracks when your queue ends"
-                >
-                  <Switch
-                    checked={settings.autoplayRecommendations}
-                    onCheckedChange={(v) => set({ autoplayRecommendations: v })}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  title="Gapless playback"
-                  description="Remove silence between tracks for continuous listening"
-                >
-                  <Switch
-                    checked={settings.gaplessPlayback}
-                    onCheckedChange={(v) => set({ gaplessPlayback: v })}
-                  />
-                </SettingRow>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* DEVICES */}
-          <TabsContent value="devices" className="mt-4 space-y-4 lg:mt-0">
-            <DevicesPanel />
-          </TabsContent>
-
-          {/* APPEARANCE */}
-          <TabsContent value="appearance" className="mt-4 space-y-4 lg:mt-0">
-            <Card>
-              <CardHeader>
-                <CardTitle>Appearance</CardTitle>
-                <CardDescription>Customize the look and feel</CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y divide-border">
-                <InterfaceSizeControl />
-
-                <SettingRow
-                  title="Theme"
-                  description="Choose your preferred color scheme"
-                >
-                  <SegmentedControl
-                    value={settings.theme}
-                    onChange={(v) => set({ theme: v })}
-                    options={[
-                      { value: "dark", label: "Dark" },
-                      { value: "light", label: "Light" },
-                      { value: "system", label: "System" },
-                    ]}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  title="Reduce motion"
-                  description="Minimize animations and transitions"
-                >
-                  <Switch
-                    checked={settings.reducedMotion}
-                    onCheckedChange={(v) => set({ reducedMotion: v })}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  title="Compact mode"
-                  description="Use a denser UI with smaller padding"
-                >
-                  <Switch
-                    checked={settings.compactMode}
-                    onCheckedChange={(v) => set({ compactMode: v })}
-                  />
-                </SettingRow>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* PRIVACY */}
-          <TabsContent value="privacy" className="mt-4 space-y-4 lg:mt-0">
-            <Card>
-              <CardHeader>
-                <CardTitle>Privacy & Security</CardTitle>
-                <CardDescription>
-                  Control your data and visibility
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y divide-border">
-                <SettingRow
-                  title="Private session"
-                  description="Don't record listening activity while enabled"
-                >
-                  <Switch
-                    checked={settings.privateSession}
-                    onCheckedChange={(v) => set({ privateSession: v })}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  title="Allow scrobbling"
-                  description="Share playback with external scrobbling services (Last.fm, etc.)"
-                >
-                  <Switch
-                    checked={settings.allowScrobbling}
-                    onCheckedChange={(v) => set({ allowScrobbling: v })}
-                  />
-                </SettingRow>
-
-                <div className="pt-4">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => router.push("/profile")}
-                  >
-                    <Shield className="w-4 h-4 mr-2" />
-                    Change Password
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-destructive/30">
-              <CardHeader>
-                <CardTitle className="text-destructive">Danger Zone</CardTitle>
-                <CardDescription>Irreversible actions</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center justify-between">
+              <Card>
+                <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h3 className="font-medium text-sm">Delete Account</h3>
-                    <p className="text-xs text-muted-foreground">
-                      Permanently delete your account and all data
+                    <h3 className="text-sm font-medium">Retune from scratch</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Run the welcome flow again to pick genres, artists to
+                      follow and your listening quality.
                     </p>
                   </div>
                   <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={handleDeleteAccount}
+                    asChild
+                    variant="secondary"
+                    className="shrink-0 rounded-full"
                   >
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    Delete Account
+                    <Link href="/welcome">
+                      <Sparkles className="h-4 w-4" />
+                      Open welcome flow
+                    </Link>
                   </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
+                </CardContent>
+              </Card>
+            </TabsContent>
 
-          {/* SERIKA ACCOUNT */}
-          <TabsContent value="account" className="mt-4 space-y-4 lg:mt-0">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Link2 className="w-5 h-5" /> Serika Account
-                </CardTitle>
-                <CardDescription>
-                  Link your Serika Account to sync premium status and enable
-                  cross-platform features.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {linkLoading ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                  </div>
-                ) : serikaLink?.linked ? (
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-3 p-4 border border-border rounded-lg bg-muted/30">
-                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">
-                        {serikaLink.username?.[0]?.toUpperCase() || "?"}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium truncate">
-                          {serikaLink.username || "Linked"}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          Serika Account ID: {serikaLink.accountId}
-                        </div>
-                      </div>
-                      {serikaLink.isPremium && (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-500/15 text-amber-600 text-xs font-semibold">
-                          <Crown className="w-3.5 h-3.5" />
-                          Premium
-                        </span>
+            {/* LYRICS */}
+            <TabsContent value="lyrics" className="mt-4 space-y-4 lg:mt-0">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Globe className="w-5 h-5" /> Romanization
+                  </CardTitle>
+                  <CardDescription>
+                    Automatic — converts Japanese, Korean, and Hindi lyrics to
+                    romanized text using{" "}
+                    <span className="font-mono">serika-romanizer</span>. No AI
+                    is involved, so results may contain mistakes.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="divide-y divide-border">
+                  <SettingRow
+                    title="Auto-romanize lyrics"
+                    description="Automatically romanize lyrics in supported languages while playing"
+                  >
+                    <Switch
+                      checked={settings.autoRomanizeLyrics}
+                      onCheckedChange={(v) => set({ autoRomanizeLyrics: v })}
+                    />
+                  </SettingRow>
+
+                  <SettingRow
+                    title="Show original alongside romanization"
+                    description="Display both original and romanized lyrics simultaneously"
+                  >
+                    <Switch
+                      checked={settings.showRomanizationAlongside}
+                      onCheckedChange={(v) =>
+                        set({ showRomanizationAlongside: v })
+                      }
+                      disabled={!settings.autoRomanizeLyrics}
+                    />
+                  </SettingRow>
+
+                  <SettingRow
+                    stack
+                    title="Language detection"
+                    description="Choose automatic detection or force a specific language"
+                  >
+                    <SegmentedControl
+                      value={settings.romanizeLanguage}
+                      onChange={(v) => set({ romanizeLanguage: v })}
+                      options={[
+                        { value: "auto", label: "Auto" },
+                        { value: "ja", label: "JP" },
+                        { value: "ko", label: "KR" },
+                        { value: "hi", label: "HI" },
+                      ]}
+                    />
+                  </SettingRow>
+
+                  {/* Test Section */}
+                  <div className="pt-4 space-y-3">
+                    <Label className="text-sm font-medium">
+                      Test romanization
+                    </Label>
+                    <textarea
+                      value={testText}
+                      onChange={(e) => setTestText(e.target.value)}
+                      placeholder="Enter Japanese, Korean, or Hindi text..."
+                      aria-label="Text to romanize"
+                      className="min-h-[5rem] w-full resize-none rounded-2xl bg-foreground/[0.08] p-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 sm:text-[0.9375rem]"
+                    />
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        onClick={handleTestRomanize}
+                        disabled={testing || !testText.trim()}
+                      >
+                        {testing ? "Romanizing..." : "Romanize"}
+                      </Button>
+                      {testResult && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setTestText("");
+                            setTestResult("");
+                          }}
+                        >
+                          Clear
+                        </Button>
                       )}
                     </div>
-
-                    <div className="flex items-center justify-between p-3 border border-border rounded-lg">
-                      <div className="flex items-center gap-2">
-                        <Crown className="w-4 h-4 text-amber-500" />
-                        <div>
-                          <div className="text-sm font-medium">Premium Status</div>
-                          <div className="text-xs text-muted-foreground">
-                            {serikaLink.isPremium
-                              ? "Active — synced from Serika Accounts"
-                              : "Not active — subscribe via accounts.serika.dev"}
-                          </div>
+                    {testResult && (
+                      <div className="rounded-2xl bg-foreground/[0.08] p-4">
+                        <div className="text-xs text-muted-foreground mb-1">
+                          Romanized:
                         </div>
+                        <div className="text-sm font-mono">{testResult}</div>
                       </div>
-                      <span
-                        className={`text-xs font-semibold px-2 py-1 rounded ${
-                          serikaLink.isPremium
-                            ? "bg-green-500/15 text-green-600"
-                            : "bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        {serikaLink.isPremium ? "Active" : "Inactive"}
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* AUDIO */}
+            <TabsContent value="audio" className="mt-4 space-y-4 lg:mt-0">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Audio Quality</CardTitle>
+                  <CardDescription>
+                    Control streaming quality and audio processing
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="divide-y divide-border">
+                  <SettingRow
+                    stack
+                    title="Streaming quality"
+                    description="Low 128 · Med 192 · High 320 kbps MP3 · Lossless FLAC. Higher quality uses more bandwidth."
+                  >
+                    <SegmentedControl
+                      value={settings.audioQuality}
+                      onChange={(v) => set({ audioQuality: v })}
+                      options={[
+                        { value: "auto", label: "Auto" },
+                        { value: "low", label: "Low" },
+                        { value: "medium", label: "Med" },
+                        { value: "high", label: "High" },
+                        { value: "lossless", label: "Lossless" },
+                      ]}
+                    />
+                  </SettingRow>
+
+                  <div className="py-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <Label className="text-sm font-medium">
+                          Default volume
+                        </Label>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Starting volume level when opening the app
+                        </p>
+                      </div>
+                      <span className="text-sm tabular-nums font-medium">
+                        {Math.round(settings.defaultVolume * 100)}%
                       </span>
                     </div>
-
-                    <Button
-                      variant="outline"
-                      onClick={handleUnlinkSerika}
-                      disabled={unlinking}
-                      className="w-full"
-                    >
-                      {unlinking ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Unlink className="w-4 h-4 mr-2" />
-                      )}
-                      Unlink Serika Account
-                    </Button>
+                    <Slider
+                      value={[settings.defaultVolume * 100]}
+                      onValueChange={(v) => set({ defaultVolume: v[0] / 100 })}
+                      max={100}
+                      step={5}
+                    />
                   </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="text-sm text-muted-foreground">
-                      Linking your Serika Account enables:
-                    </div>
-                    <ul className="space-y-2 text-sm">
-                      <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-green-500" />
-                        Premium status sync from Serika Accounts
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-green-500" />
-                        Future cross-platform music syncing
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-green-500" />
-                        Unified login across Serika products
-                      </li>
-                    </ul>
-                    <Button onClick={handleLinkSerika} className="w-full">
-                      <Link2 className="w-4 h-4 mr-2" />
-                      Link Serika Account
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* NOTIFICATIONS */}
-          <TabsContent value="notifications" className="mt-4 space-y-4 lg:mt-0">
-            <Card>
-              <CardHeader>
-                <CardTitle>Notifications</CardTitle>
-                <CardDescription>
-                  Manage notification preferences
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y divide-border">
-                <SettingRow
-                  title="Now playing notifications"
-                  description="Show a browser notification when a new track starts"
-                >
-                  <Switch
-                    checked={settings.showNowPlayingNotifications}
-                    onCheckedChange={async (v) => {
-                      if (
-                        v &&
-                        "Notification" in window &&
-                        Notification.permission !== "granted"
-                      ) {
-                        const perm = await Notification.requestPermission();
-                        if (perm !== "granted") {
-                          toast.error("Notification permission denied");
-                          return;
-                        }
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>In the Android app</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <SettingRow
+                    title="Autoplay recommendations"
+                    description="Keep playing similar songs when your queue ends."
+                  >
+                    <Switch
+                      checked={settings.autoplayRecommendations}
+                      onCheckedChange={(v) =>
+                        set({ autoplayRecommendations: v })
                       }
-                      set({ showNowPlayingNotifications: v });
-                    }}
-                  />
-                </SettingRow>
+                    />
+                  </SettingRow>
+                </CardContent>
+              </Card>
+            </TabsContent>
 
-                <SettingRow
-                  title="New releases"
-                  description="Get notified when followed artists release new music"
-                >
-                  <Switch
-                    checked={settings.notifyOnNewReleases}
-                    onCheckedChange={(v) => set({ notifyOnNewReleases: v })}
-                  />
-                </SettingRow>
-              </CardContent>
-            </Card>
-          </TabsContent>
+            {/* DEVICES */}
+            <TabsContent value="devices" className="mt-4 space-y-4 lg:mt-0">
+              <DevicesPanel />
+            </TabsContent>
+
+            {/* APPEARANCE */}
+            <TabsContent value="appearance" className="mt-4 space-y-4 lg:mt-0">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Appearance</CardTitle>
+                  <CardDescription>Customize the look and feel</CardDescription>
+                </CardHeader>
+                <CardContent className="divide-y divide-border">
+                  <InterfaceSizeControl />
+
+                  <SettingRow
+                    title="Reduce motion"
+                    description="Minimize animations and transitions"
+                  >
+                    <Switch
+                      checked={settings.reducedMotion}
+                      onCheckedChange={(v) => set({ reducedMotion: v })}
+                    />
+                  </SettingRow>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* PRIVACY */}
+            <TabsContent value="privacy" className="mt-4 space-y-4 lg:mt-0">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Privacy & Security</CardTitle>
+                  <CardDescription>
+                    Control your data and visibility
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="divide-y divide-border">
+                  <SettingRow
+                    title="Private session"
+                    description="Songs you play aren't added to your history or used for recommendations."
+                  >
+                    <Switch
+                      checked={settings.privateSession}
+                      onCheckedChange={(v) => set({ privateSession: v })}
+                    />
+                  </SettingRow>
+
+                  <SettingRow
+                    title="Password"
+                    description="You'll need your current one."
+                  >
+                    <Button
+                      variant="secondary"
+                      className="h-11 rounded-full bg-foreground/[0.12] px-5 hover:bg-foreground/[0.18]"
+                      onClick={() => setPasswordOpen(true)}
+                    >
+                      Change
+                    </Button>
+                  </SettingRow>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="pt-6">
+                  <SettingRow
+                    title="Delete your account"
+                    description="Removes your account and everything in it. This page explains how to ask for it."
+                  >
+                    <Button
+                      asChild
+                      variant="secondary"
+                      className="h-11 rounded-full bg-foreground/[0.12] px-5 hover:bg-foreground/[0.18]"
+                    >
+                      <Link href="/how-to-delete">How to delete</Link>
+                    </Button>
+                  </SettingRow>
+                </CardContent>
+              </Card>
+              <ChangePasswordDialog
+                open={passwordOpen}
+                onOpenChange={setPasswordOpen}
+              />
+            </TabsContent>
+
+            {/* SERIKA ACCOUNT */}
+            <TabsContent value="account" className="mt-4 space-y-4 lg:mt-0">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Link2 className="w-5 h-5" /> Serika Account
+                  </CardTitle>
+                  <CardDescription>
+                    Link your Serika Account to sync premium status and enable
+                    cross-platform features.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {linkLoading ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                    </div>
+                  ) : serikaLink?.linked ? (
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-3 p-4 rounded-2xl bg-foreground/[0.06]">
+                        <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">
+                          {serikaLink.username?.[0]?.toUpperCase() || "?"}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium truncate">
+                            {serikaLink.username || "Linked"}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            Serika Account ID: {serikaLink.accountId}
+                          </div>
+                        </div>
+                        {serikaLink.isPremium && (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-500/15 text-amber-600 text-xs font-semibold">
+                            <Crown className="w-3.5 h-3.5" />
+                            Premium
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between rounded-2xl bg-foreground/[0.06] p-4">
+                        <div className="flex items-center gap-2">
+                          <Crown className="w-4 h-4 text-amber-500" />
+                          <div>
+                            <div className="text-sm font-medium">
+                              Premium Status
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {serikaLink.isPremium
+                                ? "Active — synced from Serika Accounts"
+                                : "Not active — subscribe via accounts.serika.dev"}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-xs font-semibold px-2 py-1 rounded ${
+                            serikaLink.isPremium
+                              ? "bg-green-500/15 text-green-600"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          {serikaLink.isPremium ? "Active" : "Inactive"}
+                        </span>
+                      </div>
+
+                      <Button
+                        variant="outline"
+                        onClick={handleUnlinkSerika}
+                        disabled={unlinking}
+                        className="w-full"
+                      >
+                        {unlinking ? (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        ) : (
+                          <Unlink className="w-4 h-4 mr-2" />
+                        )}
+                        Unlink Serika Account
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="text-sm text-muted-foreground">
+                        Linking your Serika Account enables:
+                      </div>
+                      <ul className="space-y-2 text-sm">
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-green-500" />
+                          Premium status sync from Serika Accounts
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-green-500" />
+                          Future cross-platform music syncing
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-green-500" />
+                          Unified login across Serika products
+                        </li>
+                      </ul>
+                      <Button onClick={handleLinkSerika} className="w-full">
+                        <Link2 className="w-4 h-4 mr-2" />
+                        Link Serika Account
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* NOTIFICATIONS */}
+            <TabsContent
+              value="notifications"
+              className="mt-4 space-y-4 lg:mt-0"
+            >
+              <Card>
+                <CardHeader>
+                  <CardTitle>Notifications</CardTitle>
+                  <CardDescription>
+                    Manage notification preferences
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="divide-y divide-border">
+                  <SettingRow
+                    title="Now playing notifications"
+                    description="When a new song starts while Musicy is in the background."
+                  >
+                    <Switch
+                      checked={settings.showNowPlayingNotifications}
+                      onCheckedChange={async (v) => {
+                        if (
+                          v &&
+                          "Notification" in window &&
+                          Notification.permission !== "granted"
+                        ) {
+                          const perm = await Notification.requestPermission();
+                          if (perm !== "granted") {
+                            toast.error("Notification permission denied");
+                            return;
+                          }
+                        }
+                        set({ showNowPlayingNotifications: v });
+                      }}
+                    />
+                  </SettingRow>
+                </CardContent>
+              </Card>
+            </TabsContent>
           </div>
         </Tabs>
 
         {/* Save bar — only appears when there's something to act on, so it
             isn't sitting in the way the rest of the time. */}
         {(dirty || save.status !== "idle" || isSaving) && (
-          <div className="sticky bottom-0 z-30 -mx-4 px-4 pb-2 pt-3 bg-gradient-to-t from-background via-background to-transparent lg:from-card lg:via-card animate-in slide-in-from-bottom-3 fade-in duration-300">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/90 backdrop-blur-xl px-4 py-3 shadow-lg">
+          <div className="sticky bottom-3 z-30 animate-in slide-in-from-bottom-3 fade-in duration-300">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-border bg-popover px-5 py-3 shadow-2xl shadow-black/50">
               <p
                 className="text-xs text-muted-foreground min-w-0"
                 role="status"

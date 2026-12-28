@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LifeBuoy, Music, Download, User, CreditCard, Bug } from "lucide-react";
 
 export const metadata = {
@@ -64,17 +65,20 @@ const RESOURCES = [
 
 export default function SupportPage() {
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-12">
-      <section className="relative overflow-hidden rounded-lg border border-white/10 bg-[linear-gradient(135deg,rgba(124,58,237,0.28),rgba(16,185,129,0.16)_42%,rgba(255,255,255,0.05))] px-6 py-12 shadow-2xl sm:px-10">
-        <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+    <div className="flex w-full max-w-6xl flex-col gap-10 pb-8 lg:gap-14">
+      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:-mx-8 lg:px-8 lg:pt-24">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(85%_110%_at_0%_0%,hsl(var(--primary)/0.36),transparent_72%)] [mask-image:linear-gradient(180deg,#000_35%,transparent)]"
+        />
         <div className="relative space-y-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-white/60">
+          <p className="text-sm font-semibold text-primary">
             Support
           </p>
-          <h1 className="text-4xl font-black tracking-tight sm:text-6xl">
+          <h1 className="text-[2.5rem] font-black leading-[1.03] tracking-tight sm:text-6xl lg:text-7xl">
             How can we help?
           </h1>
-          <p className="max-w-2xl text-base leading-7 text-white/70">
+          <p className="max-w-2xl text-base leading-7 text-foreground/75">
             Browse common questions below or reach out directly if you need more
             help.
           </p>
@@ -85,9 +89,9 @@ export default function SupportPage() {
         {TOPICS.map((topic) => (
           <div
             key={topic.title}
-            className="rounded-lg border border-white/10 bg-white/5 p-6 backdrop-blur"
+            className="rounded-3xl bg-foreground/[0.06] p-6 "
           >
-            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-black/30 text-primary">
+            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
               <topic.icon className="h-5 w-5" />
             </div>
             <h2 className="mb-3 text-lg font-bold">{topic.title}</h2>
@@ -107,14 +111,14 @@ export default function SupportPage() {
 
       <section className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         {RESOURCES.map((resource) => (
-          <a
+          <Link
             key={resource.title}
             href={resource.href}
             target={resource.external ? "_blank" : undefined}
             rel={resource.external ? "noopener noreferrer" : undefined}
-            className="group rounded-lg border border-white/10 bg-white/5 p-6 backdrop-blur transition-colors hover:border-white/20 hover:bg-white/10"
+            className="group rounded-3xl bg-foreground/[0.06] p-6  transition-colors hover:bg-foreground/[0.1]"
           >
-            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-black/30 text-primary">
+            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
               <resource.icon className="h-5 w-5" />
             </div>
             <h2 className="mb-2 text-lg font-bold">{resource.title}</h2>
@@ -124,7 +128,7 @@ export default function SupportPage() {
             <span className="text-sm font-semibold text-primary group-hover:underline">
               {resource.label}
             </span>
-          </a>
+          </Link>
         ))}
       </section>
     </div>

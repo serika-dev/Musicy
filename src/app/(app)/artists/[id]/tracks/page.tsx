@@ -1,127 +1,91 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, Music } from "lucide-react";
+import { Music } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArtistImage } from "@/components/artist-image";
+import { ArtHero, ArtHeroSkeleton, ArtPage } from "@/components/art-page";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TrackListSkeleton } from "@/components/shared/skeletons";
-import { TrackListItem } from "@/components/track-list-item";
+import { TrackRows } from "@/components/shared/track-rows";
 import { Button } from "@/components/ui/button";
-import { useMusicPlayer } from "@/contexts/music-player-context";
-import { type Artist, useArtist } from "@/hooks/useArtists";
-import { Track } from "@/types/track";
+import { useAllPages } from "@/hooks/useAllPages";
+import { useArtist } from "@/hooks/useArtists";
+import { useCollection } from "@/hooks/useCollection";
+import type { Track } from "@/types/track";
 
 export default function ArtistTracksPage() {
-  const params = useParams();
-  const artistId = params.id as string;
+  const { id } = useParams<{ id: string }>();
+  const { data: artist } = useArtist(id);
+  const {
+    items: tracks,
+    total,
+    isLoading,
+    failed,
+    retry,
+  } = useAllPages<"tracks", Track>(
+    ["artist-tracks", id],
+    `/api/artists/${id}/tracks`,
+    "tracks",
+  );
+  const name = artist?.name ?? "Artist";
+  const context = { type: "standalone", name: `${name} - All songs` } as const;
+  const { playing, play, shuffle } = useCollection(tracks, context);
 
-  const { data: artist } = useArtist(artistId);
-  const { playTrack, isCurrentTrack, isPlaying } = useMusicPlayer();
-
-  const { data, isLoading } = useQuery<{
-    tracks: Track[];
-    total: number;
-    hasMore: boolean;
-  }>({
-    queryKey: ["artist-tracks", artistId],
-    queryFn: async () => {
-      const res = await fetch(`/api/artists/${artistId}/tracks?limit=100`);
-      if (!res.ok) throw new Error("Failed to fetch tracks");
-      return res.json();
-    },
-    enabled: !!artistId,
-  });
-
-  const tracks = data?.tracks || [];
-
-  if (isLoading) {
+  if (isLoading || (!artist && !failed && tracks.length > 0)) {
     return (
-      <div className="space-y-8">
+      <div className="space-y-6">
+        <ArtHeroSkeleton />
         <TrackListSkeleton count={10} />
       </div>
     );
   }
 
-  if (!tracks.length) {
+  if (failed || tracks.length === 0) {
     return (
       <EmptyState
         icon={<Music />}
-        title="No tracks found"
-        description="This artist has no public tracks yet."
+        title={failed ? "Couldn't load these songs" : "No songs yet"}
+        description={
+          failed
+            ? "Check your connection and try again."
+            : "This artist has no public songs yet."
+        }
         action={
-          <Button asChild>
-            <Link href={`/artists/${artistId}`}>Back to artist</Link>
-          </Button>
+          failed ? (
+            <Button onClick={retry}>Try again</Button>
+          ) : (
+            <Button asChild>
+              <Link href={`/artists/${id}`}>Back to artist</Link>
+            </Button>
+          )
         }
       />
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Back link + header */}
-      <div className="flex items-center gap-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          asChild
-        >
-          <Link href={`/artists/${artistId}`}>
-            <ChevronLeft className="h-5 w-5" />
-          </Link>
-        </Button>
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-full overflow-hidden flex-shrink-0">
-            <ArtistImage
-              artistId={artistId}
-              artistImageUrl={artist?.imageUrl}
-              artistName={artist?.name || "Artist"}
-              className="w-full h-full object-cover"
-              fallbackClassName="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-400 to-orange-600"
-            />
-          </div>
-          <div>
-            <h1 className="text-xl font-black tracking-tight">
-              {artist?.name || "Artist"}
-            </h1>
-            <p className="text-xs text-muted-foreground font-medium">
-              {data?.total || 0} {data?.total === 1 ? "track" : "tracks"}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Track list */}
-      <div className="space-y-1">
-        {tracks.map((track, index) => (
-          <div
-            key={track.id}
-            className="flex items-center group/item hover:bg-white/5 rounded-xl transition-colors pr-2"
-          >
-            <div className="w-10 text-center text-xs font-bold text-muted-foreground group-hover/item:text-foreground transition-colors shrink-0">
-              {index + 1}
-            </div>
-            <div className="flex-1 overflow-hidden">
-              <TrackListItem
-                track={track}
-                isCurrentTrack={isCurrentTrack(track.id)}
-                isPlaying={isCurrentTrack(track.id) && isPlaying}
-                onPlay={() =>
-                  playTrack(track, tracks, {
-                    type: "standalone",
-                    name: `${artist?.name || "Artist"} - All Tracks`,
-                  })
-                }
-                showAddButton={true}
-                className="bg-transparent hover:bg-transparent border-none"
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    <ArtPage
+      artwork={artist?.imageUrl}
+      menu={{ kind: "artist", id }}
+      className="space-y-6"
+    >
+      <ArtHero
+        heading
+        title="All songs"
+        artwork={artist?.imageUrl}
+        artist={{
+          name,
+          imageUrl: artist?.imageUrl,
+          verified: artist?.verified,
+          href: `/artists/${id}`,
+        }}
+        meta={[`${total.toLocaleString()} ${total === 1 ? "song" : "songs"}`]}
+        isPlaying={playing}
+        canPlay
+        onPlay={play}
+        onShuffle={shuffle}
+      />
+      <TrackRows tracks={tracks} context={context} numbered />
+    </ArtPage>
   );
 }

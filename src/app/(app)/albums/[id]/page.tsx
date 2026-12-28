@@ -1,5 +1,6 @@
 "use client";
 
+import { shuffled } from "@/lib/shuffle";
 import { useQuery } from "@tanstack/react-query";
 import {
   Clock,
@@ -128,8 +129,8 @@ export default function AlbumPage() {
   const handleShuffle = () => {
     if (allTracks.length === 0) return;
     if (!isShuffle) toggleShuffle();
-    const start = allTracks[Math.floor(Math.random() * allTracks.length)];
-    playTrack(start, allTracks, {
+    const order = shuffled(allTracks, currentTrack?.id);
+    playTrack(order[0], order, {
       type: "album",
       id: album.id,
       name: album.title,
@@ -154,10 +155,9 @@ export default function AlbumPage() {
     .sort((a, b) => b.count - a.count);
   const heroArtistNames = performers.slice(0, 3).map((p) => p.name);
   const isMultiPerformer = performers.length > 1;
-  const isAlbumPlaying =
-    isPlaying &&
+  const isAlbumCurrent =
     !!currentTrack &&
-    album.tracks?.some((t) => t.id === currentTrack.id);
+    !!album.tracks?.some((t) => t.id === currentTrack.id);
   const allTracks = [...(album.tracks || [])].sort(
     (a, b) => (a.trackNumber || 0) - (b.trackNumber || 0),
   );
@@ -193,9 +193,9 @@ export default function AlbumPage() {
           formatDuration(totalDuration),
           losslessLabel(allTracks),
         ]}
-        isPlaying={isAlbumPlaying}
+        isPlaying={isAlbumCurrent && isPlaying}
         canPlay={allTracks.length > 0}
-        onPlay={isAlbumPlaying ? togglePlayPause : handlePlayAll}
+        onPlay={isAlbumCurrent ? togglePlayPause : handlePlayAll}
         onShuffle={handleShuffle}
         actions={
           <>

@@ -12,7 +12,7 @@ import {
 import type { MenuTarget } from "@/components/context-menu/types";
 import { GlassButton } from "@/components/glass-button";
 import { useArtPalette } from "@/hooks/useArtPalette";
-import { paletteVars } from "@/lib/art-palette";
+import { type ArtPalette, paletteVars } from "@/lib/art-palette";
 import { artworkUrl } from "@/lib/image-url";
 import { useClaimChrome } from "@/lib/page-chrome";
 import { cn } from "@/lib/utils";
@@ -23,17 +23,24 @@ import { cn } from "@/lib/utils";
  */
 export function ArtPage({
   artwork,
+  palette: fixed,
   menu,
+  ambient,
   className,
   children,
 }: {
   artwork: string | null | undefined;
+  /** For a page with colours of its own instead of a cover. */
+  palette?: ArtPalette;
   menu: MenuTarget | null;
+  /** For pages that only open with a cover: the colour settles below it. */
+  ambient?: boolean;
   className?: string;
   children: ReactNode;
 }) {
-  const palette = useArtPalette(artwork);
-  useClaimChrome(palette, menu);
+  const fromCover = useArtPalette(fixed ? null : artwork);
+  const palette = fixed ?? fromCover;
+  useClaimChrome(palette, menu, ambient);
   return (
     <div
       className={cn("art-scope", className)}
@@ -53,10 +60,13 @@ const ART_HEIGHT = "h-[min(130vw,52dvh)]";
 /** The cover, out of focus towards its lower edge and dissolving into the page. */
 export function MeltingArtwork({
   src,
+  emblem,
   className,
   parallax = false,
 }: {
   src: string | null | undefined;
+  /** Stands in for a missing cover. */
+  emblem?: ReactNode;
   className?: string;
   parallax?: boolean;
 }) {
@@ -81,8 +91,20 @@ export function MeltingArtwork({
             />
           </>
         ) : (
-          <div className="flex h-full items-center justify-center bg-[linear-gradient(180deg,color-mix(in_srgb,var(--art-accent)_45%,transparent),transparent)]">
-            <Music2 className="size-20 text-white/40" />
+          <div className="relative flex h-full items-center justify-center">
+            <span
+              className={cn(
+                "absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--art-accent)_45%,transparent),transparent)]",
+                emblem && "saturate-[2.4]",
+              )}
+            />
+            {emblem ? (
+              <span className="relative [&_svg]:size-32 [&_svg]:text-white">
+                {emblem}
+              </span>
+            ) : (
+              <Music2 className="size-20 text-white/40" />
+            )}
           </div>
         )}
       </div>
@@ -95,8 +117,22 @@ export function MeltingArtwork({
  * On desktop the header is far wider than a cover, so the sharp cover sits on
  * the right and its own colours, out of focus, carry on across the rest.
  */
-function WideArtwork({ src }: { src: string | null | undefined }) {
-  if (!src) return null;
+export function WideArtwork({
+  src,
+  emblem,
+}: {
+  src: string | null | undefined;
+  emblem?: ReactNode;
+}) {
+  if (!src)
+    return emblem ? (
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 hidden items-center justify-end overflow-hidden bg-[radial-gradient(70%_120%_at_85%_30%,color-mix(in_srgb,var(--art-accent)_34%,var(--art-glass)),transparent)] pr-[9%] [mask-image:linear-gradient(180deg,#000_60%,transparent)] lg:flex [&_svg]:size-64 [&_svg]:text-white"
+      >
+        {emblem}
+      </div>
+    ) : null;
   return (
     <div
       aria-hidden="true"
@@ -124,6 +160,8 @@ function WideArtwork({ src }: { src: string | null | undefined }) {
 interface ArtHeroProps {
   title: string;
   artwork: string | null | undefined;
+  /** An icon in place of a cover, for pages that have none. */
+  emblem?: ReactNode;
   /** Small outlined labels: "Single", "J-Pop". */
   tags?: (string | null | undefined | false)[];
   artist?: {
@@ -136,9 +174,10 @@ interface ArtHeroProps {
   subtitle?: string | null;
   /** Joined with dots: "12 Oct 2022", "1 track", "Lossless". */
   meta: (string | null | undefined | false)[];
-  isPlaying: boolean;
-  canPlay: boolean;
-  onPlay: () => void;
+  isPlaying?: boolean;
+  canPlay?: boolean;
+  /** Leave out on a page with nothing to play. */
+  onPlay?: () => void;
   /** Left out for a single song: there is nothing to shuffle. */
   onShuffle?: () => void;
   /** Set where the page has no other h1. */
@@ -151,12 +190,13 @@ interface ArtHeroProps {
 export function ArtHero({
   title,
   artwork,
+  emblem,
   tags = [],
   artist,
   subtitle,
   meta,
-  isPlaying,
-  canPlay,
+  isPlaying = false,
+  canPlay = false,
   onPlay,
   onShuffle,
   heading = false,
@@ -205,22 +245,23 @@ export function ArtHero({
   const artistClass =
     "flex min-h-11 w-fit max-w-full lg:max-w-[60%] items-center gap-2 text-[0.9375rem] lg:text-base font-semibold text-[var(--art-accent)]";
 
-  const playButton = (className: string, hidden = false) => (
-    <GlassButton
-      filled
-      onClick={onPlay}
-      disabled={!canPlay}
-      tabIndex={hidden ? -1 : undefined}
-      aria-label={isPlaying ? "Pause" : `Play ${title}`}
-      className={className}
-    >
-      {isPlaying ? (
-        <Pause className="fill-current" />
-      ) : (
-        <Play className="ml-1 fill-current" />
-      )}
-    </GlassButton>
-  );
+  const playButton = (className: string, hidden = false) =>
+    onPlay && (
+      <GlassButton
+        filled
+        onClick={onPlay}
+        disabled={!canPlay}
+        tabIndex={hidden ? -1 : undefined}
+        aria-label={isPlaying ? "Pause" : `Play ${title}`}
+        className={className}
+      >
+        {isPlaying ? (
+          <Pause className="fill-current" />
+        ) : (
+          <Play className="ml-1 fill-current" />
+        )}
+      </GlassButton>
+    );
 
   return (
     <>
@@ -243,10 +284,11 @@ export function ArtHero({
       <div className={cn("relative", BLEED)}>
         <MeltingArtwork
           src={artwork}
+          emblem={emblem}
           parallax
           className={cn("absolute inset-x-0 top-0 lg:hidden", ART_HEIGHT)}
         />
-        <WideArtwork src={artwork} />
+        <WideArtwork src={artwork} emblem={emblem} />
 
         <div className="relative px-4 pt-[calc(min(130vw,52dvh)-5.75rem)] md:px-6 lg:flex lg:min-h-[clamp(22rem,52dvh,34rem)] lg:flex-col lg:justify-end lg:px-8 lg:pt-20">
           <div ref={titleRef} className="lg:max-w-[min(64%,60rem)]">

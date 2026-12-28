@@ -5,7 +5,6 @@ import {
   EyeOff,
   FolderUp,
   Languages,
-  MonitorSmartphone,
 } from "lucide-react";
 import Link from "next/link";
 import { ArtistApplication } from "@/components/studio/artist-application";
@@ -85,16 +84,18 @@ const FAQ = [
 
 export default function JoinArtistPage() {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-16 pb-10">
+    <div className="flex w-full max-w-6xl flex-col gap-14 pb-8 lg:gap-20">
       {/* Hero */}
-      <section className="relative -mx-4 -mt-4 overflow-hidden px-6 pb-12 pt-16 md:-mx-6 md:-mt-6 md:px-10 lg:-mx-8 lg:-mt-6 lg:rounded-b-3xl">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,hsl(var(--primary)/0.45),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(236,72,153,0.25),transparent_50%)]" />
-        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-background" />
+      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pt-14 md:-mx-6 md:-mt-6 md:px-6 md:pt-20 lg:-mx-8 lg:px-8 lg:pt-28">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(90%_120%_at_0%_0%,hsl(var(--primary)/0.42),transparent_70%)] [mask-image:linear-gradient(180deg,#000_40%,transparent)]"
+        />
         <div className="relative max-w-3xl space-y-6">
-          <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white/80">
-            <MonitorSmartphone className="h-3.5 w-3.5" /> Musicy for Artists
+          <p className="text-sm font-semibold text-primary">
+            Musicy for Artists
           </p>
-          <h1 className="text-4xl font-black leading-[1.05] tracking-tight sm:text-6xl">
+          <h1 className="text-[2.5rem] font-black leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
             Your music, in full quality, on your terms.
           </h1>
           <p className="max-w-2xl text-base leading-7 text-white/75 sm:text-lg">
@@ -105,13 +106,13 @@ export default function JoinArtistPage() {
           <div className="flex flex-wrap gap-3">
             <a
               href="#apply"
-              className="inline-flex h-11 items-center rounded-full bg-primary px-7 text-sm font-bold text-primary-foreground transition-transform hover:scale-[1.03]"
+              className="springy inline-flex h-12 items-center rounded-full bg-primary px-7 text-sm font-bold text-primary-foreground"
             >
               Apply now
             </a>
             <Link
               href="/studio"
-              className="inline-flex h-11 items-center rounded-full border border-white/15 bg-white/5 px-7 text-sm font-bold text-white transition-colors hover:bg-white/10"
+              className="springy inline-flex h-12 items-center rounded-full bg-white/10 px-7 text-sm font-bold text-white transition-colors hover:bg-white/20"
             >
               Open Artist Studio
             </Link>
@@ -121,7 +122,7 @@ export default function JoinArtistPage() {
 
       {/* What you get */}
       <section className="space-y-6">
-        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        <h2 className="text-[1.625rem] font-extrabold tracking-tight sm:text-4xl">
           What you get
         </h2>
         <div className="grid grid-cols-1 gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
@@ -139,14 +140,14 @@ export default function JoinArtistPage() {
 
       {/* How it works */}
       <section className="space-y-6">
-        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        <h2 className="text-[1.625rem] font-extrabold tracking-tight sm:text-4xl">
           How joining works
         </h2>
         <ol className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {STEPS.map((s, i) => (
             <li
               key={s.title}
-              className="relative rounded-2xl bg-secondary/40 p-5"
+              className="relative rounded-3xl bg-foreground/[0.06] p-6"
             >
               <span className="text-5xl font-black text-primary/30">
                 {i + 1}
@@ -163,7 +164,7 @@ export default function JoinArtistPage() {
       {/* Apply */}
       <section id="apply" className="scroll-mt-6 space-y-6">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          <h2 className="text-[1.625rem] font-extrabold tracking-tight sm:text-4xl">
             Apply to join
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -175,10 +176,10 @@ export default function JoinArtistPage() {
 
       {/* FAQ */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        <h2 className="text-[1.625rem] font-extrabold tracking-tight sm:text-4xl">
           Questions
         </h2>
-        <div className="divide-y divide-border/60 rounded-2xl bg-secondary/30">
+        <div className="divide-y divide-border/60 rounded-3xl bg-foreground/[0.06]">
           {FAQ.map((item) => (
             <details
               key={item.q}

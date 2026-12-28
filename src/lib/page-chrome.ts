@@ -8,9 +8,11 @@ interface PageChrome {
   palette: ArtPalette | null;
   /** What the "more" button is about; null hides it. */
   menu: MenuTarget | null;
+  /** Full colour at the top only, nearly black below. */
+  ambient: boolean;
 }
 
-const NONE: PageChrome = { palette: null, menu: null };
+const NONE: PageChrome = { palette: null, menu: null, ambient: false };
 let current = NONE;
 let owner: object | null = null;
 const listeners = new Set<() => void>();
@@ -42,6 +44,7 @@ export const usePageChrome = () =>
 export function useClaimChrome(
   palette: ArtPalette | null,
   menu: MenuTarget | null,
+  ambient = false,
 ) {
   const kind = menu?.kind;
   const id = menu && "id" in menu ? menu.id : undefined;
@@ -49,11 +52,11 @@ export function useClaimChrome(
   useEffect(() => {
     const me = {};
     owner = me;
-    set({ palette, menu });
+    set({ palette, menu, ambient });
     return () => {
       if (owner !== me) return;
       owner = null;
       set(NONE);
     };
-  }, [palette, kind, id]);
+  }, [palette, kind, id, ambient]);
 }

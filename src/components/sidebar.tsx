@@ -10,7 +10,6 @@ import {
 import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   DropdownMenu,
@@ -45,12 +44,11 @@ import {
   Pin,
   PinOff,
   Plus,
-  Search,
   Sparkles,
   Volume2,
   X,
 } from "lucide-react"
-import { usePlaylists, useCreatePlaylist } from "@/hooks/usePlaylist"
+import { usePlaylists, useNewPlaylist } from "@/hooks/usePlaylist"
 import { useFollowedArtists } from "@/hooks/useFollowedArtists"
 import { useDailyMixes } from "@/hooks/useDailyMixes"
 import { usePodcastLibrary } from "@/hooks/usePodcasts"
@@ -63,6 +61,8 @@ import {
   type LibraryLayout,
   type LibrarySort,
 } from "@/lib/settings-defaults"
+import { Chips } from "@/components/shared/chips"
+import { SearchField } from "@/components/shared/search-field"
 import { cn } from "@/lib/utils"
 
 interface SidebarProps {
@@ -205,11 +205,12 @@ function LibraryRow({
         })
       }}
       className={cn(
-        "absolute flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100",
+        "absolute flex items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100",
         grid
           ? "right-4 top-4 bg-black/60 text-white backdrop-blur-sm hover:bg-black/80"
           : "right-2 top-1/2 -translate-y-1/2 hover:bg-accent",
-        roomy && "pointer-coarse:opacity-100",
+        roomy ? "size-11 pointer-coarse:opacity-100" : "h-7 w-7",
+        roomy && (grid ? "right-3 top-3 md:right-4 md:top-4" : "right-0"),
       )}
     >
       <MoreHorizontal className="h-4 w-4" />
@@ -262,21 +263,23 @@ function LibraryRow({
           aria-current={active ? "page" : undefined}
           draggable={false}
           className={cn(
-            "block rounded-lg p-2 transition-colors md:p-3",
-            active ? "bg-accent" : "hover:bg-panel-hover",
+            "block rounded-2xl p-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/60 md:p-3",
+            active ? "bg-accent" : "hover:bg-foreground/[0.07]",
           )}
         >
           <div
             className={cn(
               "relative aspect-square overflow-hidden shadow-lg shadow-black/30",
-              item.round ? "rounded-full" : "rounded-md",
+              item.round ? "rounded-full" : "rounded-xl",
+              // The icons stand in for a cover here.
+              "[&_svg]:size-16",
             )}
           >
             {item.art("(max-width: 640px) 45vw, 200px")}
           </div>
           <p
             className={cn(
-              "mt-2.5 truncate text-sm font-medium",
+              "mt-2.5 truncate text-[0.9375rem] font-semibold",
               item.playing ? "text-primary" : "text-foreground",
               item.round && "text-center",
             )}
@@ -299,23 +302,25 @@ function LibraryRow({
           aria-current={active ? "page" : undefined}
           draggable={false}
           className={cn(
-            "flex min-w-0 items-center gap-3 rounded-md p-2 pr-10 transition-colors",
-            active ? "bg-accent" : "hover:bg-panel-hover",
+            "flex min-w-0 items-center gap-3 rounded-xl p-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/60",
+            roomy ? "pr-12" : "pr-10",
+            active ? "bg-accent" : "hover:bg-foreground/[0.07]",
           )}
         >
           <div
             className={cn(
               "relative shrink-0 overflow-hidden",
-              roomy ? "h-14 w-14" : "h-12 w-12",
+              roomy ? "size-16" : "h-12 w-12",
+              item.round ? "rounded-full" : roomy ? "rounded-xl" : "rounded-lg",
             )}
           >
-            {item.art(roomy ? "56px" : "48px")}
+            {item.art(roomy ? "64px" : "48px")}
           </div>
           <div className="min-w-0 flex-1">
             <p
               className={cn(
                 "truncate leading-tight",
-                roomy ? "text-base" : "text-[0.9375rem]",
+                roomy ? "text-[1.0625rem] font-semibold" : "text-[0.9375rem]",
                 item.playing ? "text-primary" : "text-foreground",
               )}
             >
@@ -388,20 +393,13 @@ export function LibraryView({
   const [dragKey, setDragKey] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ key: string; pos: DropPosition } | null>(null)
   const { data: playlistsData } = usePlaylists(true, 50, 0)
-  const { data: followedArtistsData } = useFollowedArtists(20, 0)
+  const { data: followedArtistsData } = useFollowedArtists(page ? 200 : 20, 0)
   const { data: dailyMixesData } = useDailyMixes()
   const { data: podcastLibrary } = usePodcastLibrary(!!session)
   const { data: savedAlbumsData } = useSavedAlbums(!!session)
   const { settings, updateSettings } = useSettings()
-  const { mutate: createPlaylist, isPending: isCreating } = useCreatePlaylist()
+  const { create: handleCreatePlaylist, isCreating } = useNewPlaylist()
   const { playbackContext, currentTrack } = useMusicPlayer()
-
-  const handleCreatePlaylist = () => {
-    createPlaylist({
-      name: `My Playlist #${(playlistsData?.total || 0) + 1}`,
-      isPublic: true,
-    })
-  }
 
   const isActive = (path: string) => pathname === path
   // The row whose collection is feeding the queue gets a speaker glyph.
@@ -435,7 +433,7 @@ export function LibraryView({
         </>
       ),
       art: () => (
-        <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-indigo-600 via-violet-500 to-fuchsia-300">
+        <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-[#ff8fab] to-[#8a1f52]">
           <Heart className="h-5 w-5 fill-white text-white" />
         </div>
       ),
@@ -449,7 +447,7 @@ export function LibraryView({
       creator: "",
       subtitle: "Offline library",
       art: () => (
-        <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-emerald-600 to-teal-300">
+        <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-[#6fdcb0] to-[#14664a]">
           <Download className="h-5 w-5 text-white" />
         </div>
       ),
@@ -518,7 +516,7 @@ export function LibraryView({
             subtitle: "Browse and follow shows",
             subtitleText: "Browse and follow shows",
             art: () => (
-              <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-teal-600 to-cyan-300">
+              <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-[#6fd6e0] to-[#155e6b]">
                 <Mic className="h-5 w-5 text-white" />
               </div>
             ),
@@ -709,9 +707,9 @@ export function LibraryView({
     <Button
       onClick={handleCreatePlaylist}
       disabled={isCreating}
-      className="h-9 shrink-0 gap-1.5 rounded-full bg-foreground px-4 font-semibold text-background hover:bg-foreground/90"
+      className="h-12 shrink-0 gap-1.5 rounded-full px-5 font-semibold max-sm:w-12 max-sm:px-0"
     >
-      <Plus className="h-4 w-4" />
+      <Plus className="!size-5" />
       <span className="max-sm:sr-only">Create playlist</span>
     </Button>
   ) : (
@@ -738,7 +736,10 @@ export function LibraryView({
         <button
           type="button"
           aria-label={`Sort library: ${sortLabel}`}
-          className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] text-muted-foreground transition-colors hover:text-foreground"
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 rounded-full text-muted-foreground transition-colors hover:text-foreground",
+            page ? "h-11 px-3 text-sm font-medium" : "px-2 py-1 text-[0.8125rem]",
+          )}
         >
           {sortLabel}
           <ArrowUpDown className="h-3.5 w-3.5" />
@@ -791,7 +792,7 @@ export function LibraryView({
   )
 
   const emptyHint = nothingToShow && (q || filter !== "all") && (
-    <div className={cn("mt-2 rounded-lg bg-secondary/60 p-4", page ? "max-w-md" : "mx-2")}>
+    <div className={cn("mt-2 rounded-2xl bg-foreground/[0.07] p-4", page ? "max-w-md" : "mx-2")}>
       <p className="text-sm font-semibold">
         {q
           ? `Nothing in Your Library matches "${query.trim()}"`
@@ -860,27 +861,37 @@ export function LibraryView({
 
   if (page) {
     return (
-      <div className={cn("space-y-4", className)}>
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Your Library</h1>
+      <div className={cn("space-y-5 pb-6 lg:space-y-6", className)}>
+        <div className="flex items-end justify-between gap-3 pt-2 lg:pt-8">
+          <h1 className="text-[2.125rem] font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+            Your Library
+          </h1>
           {createButton}
         </div>
-        {chips}
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 max-w-xs flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search in Your Library"
-              aria-label="Search in Your Library"
-              className="h-9 rounded-full border-0 bg-secondary/60 pl-9"
-            />
-          </div>
-          <div className="ml-auto flex items-center gap-1">
+        <Chips
+          label="Show"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "All" },
+            ...FILTERS.map((f) => ({ value: f.id, label: f.label })),
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            label="Search in Your Library"
+            className="sm:max-w-sm"
+          />
+          <div className="ml-auto flex items-center gap-1 max-sm:-ml-3 max-sm:w-[calc(100%+0.75rem)] max-sm:justify-between">
             {sortMenu}
-            <div className="flex items-center rounded-full bg-secondary/60 p-0.5">
+            {/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons, not a form */}
+            <div
+              role="group"
+              aria-label="Layout"
+              className="flex items-center rounded-full bg-foreground/[0.09]"
+            >
               {(
                 [
                   { id: "list", label: "List view", Icon: List },
@@ -894,19 +905,19 @@ export function LibraryView({
                   aria-pressed={view === id}
                   onClick={() => chooseView(id)}
                   className={cn(
-                    "flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+                    "flex size-11 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
                     view === id
                       ? "bg-foreground text-background"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="size-5" />
                 </button>
               ))}
             </div>
           </div>
         </div>
-        <div className="-mx-2">{items$}</div>
+        <div className="-mx-2 md:-mx-3">{items$}</div>
         {emptyHint}
       </div>
     )

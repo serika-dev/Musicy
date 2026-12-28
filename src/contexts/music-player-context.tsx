@@ -1597,6 +1597,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     if (!currentTrack || !isPlaying) return;
     if (!session?.user?.id) return;
     if (currentTrack.podcast) return; // episodes save progress instead
+    if (settings.privateSession) return; // asked not to be recorded
     if (lastRecordedTrackIdRef.current === currentTrack.id) return;
 
     lastRecordedTrackIdRef.current = currentTrack.id;
@@ -1610,7 +1611,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
         context: playbackContext,
       }),
     }).catch((err) => console.error("Failed to record play:", err));
-  }, [currentTrack, isPlaying, session?.user?.id, playbackContext]);
+  }, [currentTrack, isPlaying, session?.user?.id, playbackContext, settings.privateSession]);
 
   useNativePlayback({
     currentTrack,

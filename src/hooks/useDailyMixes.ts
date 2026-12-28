@@ -1,25 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import type { Track } from '@/types/track'
 
-interface DailyMix {
+export interface DailyMix {
   id: string
   name: string
   description: string
-  coverImageUrl?: string
-  tracks: Array<{
-    id: string
-    title: string
-    duration: number
-    artist: {
-      id: string
-      name: string
-      verified: boolean
-    }
-    album?: {
-      id: string
-      title: string
-      coverImageUrl?: string
-    }
-  }>
+  coverImageUrl?: string | null
+  tracks: Track[]
 }
 
 export function useDailyMixes() {

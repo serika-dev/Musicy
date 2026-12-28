@@ -1,419 +1,353 @@
 "use client";
 
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
-  Headphones,
+  Disc3,
+  ListMusic,
   Mic,
+  Mic2,
   Music,
   Search,
-  TrendingUp,
-  User,
+  Sparkles,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { ArtistCard } from "@/components/shared/artist-card";
+import { Chips } from "@/components/shared/chips";
 import { EmptyState } from "@/components/shared/empty-state";
+import { GenreTile } from "@/components/shared/genre-tile";
 import { MediaCard } from "@/components/shared/media-card";
-import { TrackListSkeleton } from "@/components/shared/skeletons";
-import { TrackListItem } from "@/components/track-list-item";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useMusicPlayer } from "@/contexts/music-player-context";
+import { SearchField } from "@/components/shared/search-field";
+import { SectionHeader } from "@/components/shared/section-header";
+import { MEDIA_GRID, TrackListSkeleton } from "@/components/shared/skeletons";
+import { TrackRows } from "@/components/shared/track-rows";
+import { Button } from "@/components/ui/button";
+import { useGenres } from "@/hooks/useGenres";
+import { usePlayAlbum } from "@/hooks/usePlayAlbum";
+import { usePlayPlaylist } from "@/hooks/usePlayPlaylist";
+import { albumLabel } from "@/lib/album-label";
+import type { PodcastCard } from "@/lib/podcast-track";
+import { setSearchQuery, useSearchQuery } from "@/lib/search-query";
+import { cn } from "@/lib/utils";
 import type { Track } from "@/types/track";
 
-interface SearchArtist {
-  id: string;
-  name: string;
-  imageUrl?: string;
-}
-
-interface SearchAlbum {
-  id: string;
-  title: string;
-  coverImageUrl?: string;
-  artist?: { id: string; name: string };
-}
-
-interface SearchPlaylist {
-  id: string;
-  name: string;
-  coverImageUrl?: string;
-  description?: string;
-}
-
-interface SearchResults {
+interface Results {
   tracks: Track[];
-  artists: SearchArtist[];
-  albums: SearchAlbum[];
-  playlists: SearchPlaylist[];
+  artists: { id: string; name: string; imageUrl?: string }[];
+  albums: {
+    id: string;
+    title: string;
+    albumType?: string;
+    coverImageUrl?: string;
+    artist?: { id: string; name: string };
+  }[];
+  playlists: { id: string; name: string; coverImageUrl?: string }[];
+  podcasts: PodcastCard[];
 }
 
-const STATIC_CATEGORIES = [
-  { name: "New Releases", color: "from-rose-600 to-rose-900", icon: TrendingUp, href: "/tracks" },
-  { name: "Albums", color: "from-purple-600 to-purple-900", icon: Music, href: "/albums" },
-  { name: "Artists", color: "from-indigo-600 to-indigo-900", icon: User, href: "/artists" },
-  { name: "Playlists", color: "from-emerald-600 to-emerald-900", icon: Music, href: "/playlists" },
-  { name: "Daily Mixes", color: "from-violet-600 to-violet-900", icon: Music, href: "/daily-mixes" },
-  { name: "Podcasts", color: "from-teal-600 to-teal-900", icon: Mic, href: "/podcasts" },
+const SOURCES: [keyof Results, string][] = [
+  ["tracks", "/api/tracks?limit=20&search="],
+  ["artists", "/api/artists?limit=12&search="],
+  ["albums", "/api/albums?limit=12&search="],
+  ["playlists", "/api/playlists?limit=12&search="],
+  ["podcasts", "/api/podcasts?limit=12&q="],
 ];
 
-const GENRE_COLORS = [
-  "from-pink-600 to-rose-900",
-  "from-amber-600 to-amber-900",
-  "from-sky-600 to-sky-900",
-  "from-teal-600 to-teal-900",
-  "from-orange-600 to-orange-900",
-  "from-cyan-600 to-cyan-900",
-  "from-fuchsia-600 to-fuchsia-900",
-  "from-lime-600 to-lime-900",
-  "from-red-600 to-red-900",
-  "from-blue-600 to-blue-900",
-  "from-green-600 to-green-900",
-  "from-yellow-600 to-yellow-900",
+function useResults(query: string) {
+  return useQuery({
+    queryKey: ["search", query],
+    queryFn: async ({ signal }): Promise<Results> => {
+      const found = await Promise.all(
+        SOURCES.map(async ([key, url]) => {
+          const res = await fetch(url + encodeURIComponent(query), { signal });
+          return res.ok ? ((await res.json())[key] ?? []) : null;
+        }),
+      );
+      if (found.every((f) => f === null)) throw new Error("Search failed");
+      return Object.fromEntries(
+        SOURCES.map(([key], i) => [key, found[i] ?? []]),
+      ) as unknown as Results;
+    },
+    enabled: !!query,
+    staleTime: 60_000,
+    // The last results stay up while the next ones load.
+    placeholderData: keepPreviousData,
+  });
+}
+
+function useDebounced(value: string, ms: number) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+const DESTINATIONS = [
+  { name: "New songs", icon: Sparkles, href: "/tracks" },
+  { name: "Albums", icon: Disc3, href: "/albums" },
+  { name: "Artists", icon: Mic2, href: "/artists" },
+  { name: "Playlists", icon: ListMusic, href: "/playlists" },
+  { name: "Daily mixes", icon: Music, href: "/daily-mixes" },
+  { name: "Podcasts", icon: Mic, href: "/podcasts" },
 ];
+
+function Browse() {
+  const { data: genres, isLoading } = useGenres();
+  return (
+    <div className="space-y-8">
+      <nav aria-label="Browse the library">
+        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+          {DESTINATIONS.map((d) => (
+            <li key={d.href}>
+              <Link
+                href={d.href}
+                className="springy flex h-14 items-center gap-3 rounded-2xl bg-foreground/[0.09] px-4 text-[0.9375rem] font-bold outline-none transition-colors hover:bg-foreground/[0.15] focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <d.icon aria-hidden="true" className="size-5 text-primary" />
+                {d.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {(isLoading || !!genres?.length) && (
+        <section className="space-y-4">
+          <SectionHeader title="Categories" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4 2xl:grid-cols-5">
+            {isLoading
+              ? Array.from({ length: 12 }, (_, i) => (
+                  <div
+                    // biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholders
+                    key={i}
+                    className={cn(
+                      "animate-pulse rounded-[1.375rem] bg-foreground/[0.07]",
+                      i === 0
+                        ? "col-span-2 aspect-[2/1] sm:row-span-2 sm:aspect-auto"
+                        : "aspect-[4/3]",
+                    )}
+                  />
+                ))
+              : genres?.map((genre, i) => (
+                  <GenreTile
+                    key={genre.name}
+                    genre={genre}
+                    large={i === 0}
+                    className={i === 0 ? "col-span-2 sm:row-span-2" : undefined}
+                  />
+                ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+type Kind = "all" | keyof Results;
+
+const KINDS: { value: keyof Results; label: string }[] = [
+  { value: "tracks", label: "Songs" },
+  { value: "artists", label: "Artists" },
+  { value: "albums", label: "Albums" },
+  { value: "playlists", label: "Playlists" },
+  { value: "podcasts", label: "Podcasts" },
+];
+
+function ResultList({ results, query }: { results: Results; query: string }) {
+  const [picked, setPicked] = useState<Kind>("all");
+  const playAlbum = usePlayAlbum();
+  const playPlaylist = usePlayPlaylist();
+  const available = KINDS.filter((k) => results[k.value].length > 0);
+  // The chosen kind may have nothing for the next words typed.
+  const kind = available.some((k) => k.value === picked) ? picked : "all";
+  const all = kind === "all";
+
+  const shown: Record<keyof Results, ReactNode> = {
+    tracks: (
+      <TrackRows
+        tracks={results.tracks}
+        limit={all ? 5 : undefined}
+        context={{ type: "standalone", name: `Search: ${query}` }}
+      />
+    ),
+    artists: (
+      <div className="grid grid-cols-3 gap-x-4 gap-y-5 sm:grid-cols-4 lg:grid-cols-6 lg:gap-x-6">
+        {results.artists.slice(0, all ? 6 : undefined).map((a) => (
+          <ArtistCard
+            key={a.id}
+            id={a.id}
+            name={a.name}
+            imageUrl={a.imageUrl}
+            subtitle=""
+          />
+        ))}
+      </div>
+    ),
+    albums: (
+      <div className={MEDIA_GRID}>
+        {results.albums.slice(0, all ? 6 : undefined).map((a) => (
+          <MediaCard
+            key={a.id}
+            href={`/albums/${a.id}`}
+            title={a.title}
+            badge={albumLabel(a.albumType)}
+            subtitle={a.artist?.name}
+            artists={a.artist ? a : undefined}
+            imageUrl={a.coverImageUrl}
+            onPlay={() => playAlbum(a.id)}
+          />
+        ))}
+      </div>
+    ),
+    playlists: (
+      <div className={MEDIA_GRID}>
+        {results.playlists.slice(0, all ? 6 : undefined).map((p) => (
+          <MediaCard
+            key={p.id}
+            href={`/playlists/${p.id}`}
+            title={p.name}
+            subtitle="Playlist"
+            imageUrl={p.coverImageUrl}
+            onPlay={() => playPlaylist(p.id, p.name)}
+          />
+        ))}
+      </div>
+    ),
+    podcasts: (
+      <div className={MEDIA_GRID}>
+        {results.podcasts.slice(0, all ? 6 : undefined).map((p) => (
+          <MediaCard
+            key={p.id}
+            href={`/podcasts/${p.id}`}
+            title={p.title}
+            subtitle={p.author || "Podcast"}
+            imageUrl={p.imageUrl}
+          />
+        ))}
+      </div>
+    ),
+  };
+
+  return (
+    <div className="space-y-8">
+      <Chips
+        label="Kind of result"
+        value={kind}
+        onChange={setPicked}
+        options={[{ value: "all", label: "All" }, ...available]}
+      />
+      {available
+        .filter((k) => all || k.value === kind)
+        .map((k) => (
+          <section key={k.value} className="space-y-3">
+            <SectionHeader
+              title={k.label}
+              action={
+                all &&
+                results[k.value].length > (k.value === "tracks" ? 5 : 6) && (
+                  <button
+                    type="button"
+                    onClick={() => setPicked(k.value)}
+                    aria-label={`Show all ${k.label.toLowerCase()}`}
+                    className="-my-2 min-h-11 shrink-0 cursor-pointer rounded text-sm font-semibold text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-foreground/70"
+                  >
+                    Show all
+                  </button>
+                )
+              }
+            />
+            {shown[k.value]}
+          </section>
+        ))}
+    </div>
+  );
+}
 
 function SearchPageContent() {
   const { data: session, status } = useSession();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [query, setQuery] = useState(searchParams.get("q") || "");
-  const [results, setResults] = useState<SearchResults>({
-    tracks: [],
-    artists: [],
-    albums: [],
-    playlists: [],
-  });
-  const [isLoading, setIsLoading] = useState(false);
-  const [genres, setGenres] = useState<{ name: string; count: number }[]>([]);
-  const { playTrack, isCurrentTrack, isPlaying } = useMusicPlayer();
+  const inAddress = useSearchParams().get("q") ?? "";
+  const typed = useSearchQuery();
+  const query = useDebounced(typed.trim(), 180);
+  const { data, isError, refetch } = useResults(query);
+  const written = useRef<string | null>(null);
 
   useEffect(() => {
-    if (status === "unauthenticated") {
-      router.push("/login");
-    }
+    if (status === "unauthenticated") router.push("/login");
   }, [status, router]);
 
+  // Opened with, or gone back to, a search in the address.
   useEffect(() => {
-    fetch("/api/genres")
-      .then((res) => res.json())
-      .then((data) => setGenres(data.genres || []))
-      .catch(() => {});
-  }, []);
-
-  const performSearch = useCallback(async (searchQuery: string) => {
-    if (!searchQuery.trim()) return;
-
-    setIsLoading(true);
-    try {
-      const [tracksRes, artistsRes, albumsRes, playlistsRes] =
-        await Promise.all([
-          fetch(
-            `/api/tracks?search=${encodeURIComponent(searchQuery)}&limit=20`,
-          ),
-          fetch(
-            `/api/artists?search=${encodeURIComponent(searchQuery)}&limit=12`,
-          ),
-          fetch(
-            `/api/albums?search=${encodeURIComponent(searchQuery)}&limit=12`,
-          ),
-          fetch(
-            `/api/playlists?search=${encodeURIComponent(searchQuery)}&limit=12`,
-          ),
-        ]);
-
-      const [tracksData, artistsData, albumsData, playlistsData] =
-        await Promise.all([
-          tracksRes.ok ? tracksRes.json() : { tracks: [] },
-          artistsRes.ok ? artistsRes.json() : { artists: [] },
-          albumsRes.ok ? albumsRes.json() : { albums: [] },
-          playlistsRes.ok ? playlistsRes.json() : { playlists: [] },
-        ]);
-
-      setResults({
-        tracks: tracksData.tracks || [],
-        artists: artistsData.artists || [],
-        albums: albumsData.albums || [],
-        playlists: playlistsData.playlists || [],
-      });
-    } catch (error) {
-      console.error("Search error:", error);
-      setResults({ tracks: [], artists: [], albums: [], playlists: [] });
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
+    if (inAddress === written.current) return;
+    written.current = inAddress;
+    setSearchQuery(inAddress);
+  }, [inAddress]);
+  // And the address follows the typing, without a history entry per letter.
   useEffect(() => {
-    const q = searchParams.get("q");
-    if (q) {
-      setQuery(q);
-      performSearch(q);
-    }
-  }, [searchParams, performSearch]);
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (query.trim()) {
-      router.push(`/search?q=${encodeURIComponent(query)}`);
-    }
-  };
-
-  if (status === "loading") {
-    return (
-      <div className="flex min-h-[25rem] items-center justify-center">
-        <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
-      </div>
+    if (written.current === null || written.current === query) return;
+    written.current = query;
+    window.history.replaceState(
+      null,
+      "",
+      query ? `/search?q=${encodeURIComponent(query)}` : "/search",
     );
-  }
+  }, [query]);
+  useEffect(
+    () => () => {
+      written.current = null;
+      setSearchQuery("");
+    },
+    [],
+  );
 
-  if (!session) {
+  if (status === "unauthenticated" || (!session && status !== "loading"))
     return null;
-  }
 
-  const totalResults =
-    results.tracks.length +
-    results.artists.length +
-    results.albums.length +
-    results.playlists.length;
-
-  const hasTracks = results.tracks.length > 0;
-  const hasArtists = results.artists.length > 0;
-  const hasAlbums = results.albums.length > 0;
-  const hasPlaylists = results.playlists.length > 0;
+  const found =
+    data && Object.values(data).some((list: unknown[]) => list.length > 0);
 
   return (
-    <div className="space-y-6 pb-6">
-      {/* Search bar */}
-      <div className="space-y-4 pt-2 lg:pt-0">
-        <h1 className="text-2xl font-black tracking-tight lg:hidden">Search</h1>
-        <form onSubmit={handleSearch} className="relative w-full lg:max-w-xl">
-          <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Artists, songs, albums, or playlists"
-            className="h-12 rounded-xl border-0 bg-muted/40 pl-12 text-base focus-visible:ring-primary/20 md:h-14"
-          />
-        </form>
+    <div className="space-y-6 pb-6 lg:space-y-8">
+      <div className="space-y-4">
+        <h1 className="pt-2 text-[2.125rem] font-black leading-[1.05] tracking-tight sm:text-5xl lg:pt-8 lg:text-6xl">
+          Search
+        </h1>
+        {/* From tablets up the same box is in the top bar. */}
+        <SearchField
+          value={typed}
+          onChange={setSearchQuery}
+          label="Songs, artists, albums, podcasts"
+          className="md:hidden"
+        />
       </div>
 
-      {/* Results */}
-      {query && (
-        <div className="space-y-6">
-          {isLoading ? (
-            <TrackListSkeleton count={8} />
-          ) : totalResults > 0 ? (
-            <Tabs defaultValue="all" className="w-full">
-              <TabsList className="mb-6 flex w-full justify-start gap-1 overflow-x-auto no-scrollbar sm:w-auto">
-                <TabsTrigger value="all">All</TabsTrigger>
-                {hasTracks && <TabsTrigger value="tracks">Songs ({results.tracks.length})</TabsTrigger>}
-                {hasArtists && <TabsTrigger value="artists">Artists ({results.artists.length})</TabsTrigger>}
-                {hasAlbums && <TabsTrigger value="albums">Albums ({results.albums.length})</TabsTrigger>}
-                {hasPlaylists && <TabsTrigger value="playlists">Playlists ({results.playlists.length})</TabsTrigger>}
-              </TabsList>
+      <div aria-live="polite" className="sr-only">
+        {query && data && (found ? "Results updated" : "No results")}
+      </div>
 
-              <TabsContent value="all" className="space-y-8">
-                {/* Top songs */}
-                {hasTracks && (
-                  <section className="space-y-3">
-                    <h2 className="text-lg font-bold tracking-tight md:text-xl">Songs</h2>
-                    <div className="space-y-1">
-                      {results.tracks.slice(0, 5).map((track) => (
-                        <TrackListItem
-                          key={track.id}
-                          track={track}
-                          isPlaying={isPlaying}
-                          isCurrentTrack={isCurrentTrack(track.id)}
-                          onPlay={() => playTrack(track)}
-                          showAlbum={true}
-                          showAddButton={false}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {/* Artists */}
-                {hasArtists && (
-                  <section className="space-y-3">
-                    <h2 className="text-lg font-bold tracking-tight md:text-xl">Artists</h2>
-                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:gap-4 lg:grid-cols-6">
-                      {results.artists.slice(0, 6).map((artist) => (
-                        <MediaCard
-                          key={artist.id}
-                          href={`/artists/${artist.id}`}
-                          title={artist.name}
-                          subtitle="Artist"
-                          imageUrl={artist.imageUrl}
-                          rounded
-                          fallback={
-                            <div className="flex h-full w-full items-center justify-center bg-secondary/30">
-                              <User className="h-8 w-8 text-muted-foreground" />
-                            </div>
-                          }
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {/* Albums */}
-                {hasAlbums && (
-                  <section className="space-y-3">
-                    <h2 className="text-lg font-bold tracking-tight md:text-xl">Albums</h2>
-                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:gap-4 lg:grid-cols-6">
-                      {results.albums.slice(0, 6).map((album) => (
-                        <MediaCard
-                          key={album.id}
-                          href={`/albums/${album.id}`}
-                          title={album.title}
-                          subtitle={album.artist?.name || "Album"}
-                          artists={album.artist ? album : undefined}
-                          subtitleHref={album.artist ? `/artists/${album.artist.id}` : undefined}
-                          imageUrl={album.coverImageUrl}
-                          badge="Album"
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {/* Playlists */}
-                {hasPlaylists && (
-                  <section className="space-y-3">
-                    <h2 className="text-lg font-bold tracking-tight md:text-xl">Playlists</h2>
-                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:gap-4 lg:grid-cols-6">
-                      {results.playlists.slice(0, 6).map((playlist) => (
-                        <MediaCard
-                          key={playlist.id}
-                          href={`/playlists/${playlist.id}`}
-                          title={playlist.name}
-                          subtitle="Playlist"
-                          imageUrl={playlist.coverImageUrl}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </TabsContent>
-
-              <TabsContent value="tracks">
-                <div className="space-y-1">
-                  {results.tracks.map((track) => (
-                    <TrackListItem
-                      key={track.id}
-                      track={track}
-                      isPlaying={isPlaying}
-                      isCurrentTrack={isCurrentTrack(track.id)}
-                      onPlay={() => playTrack(track)}
-                      showAlbum={true}
-                      showAddButton={true}
-                    />
-                  ))}
-                </div>
-              </TabsContent>
-
-              <TabsContent value="artists">
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:gap-4 lg:grid-cols-6">
-                  {results.artists.map((artist) => (
-                    <MediaCard
-                      key={artist.id}
-                      href={`/artists/${artist.id}`}
-                      title={artist.name}
-                      subtitle="Artist"
-                      imageUrl={artist.imageUrl}
-                      rounded
-                      fallback={
-                        <div className="flex h-full w-full items-center justify-center bg-secondary/30">
-                          <User className="h-8 w-8 text-muted-foreground" />
-                        </div>
-                      }
-                    />
-                  ))}
-                </div>
-              </TabsContent>
-
-              <TabsContent value="albums">
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:gap-4 lg:grid-cols-6">
-                  {results.albums.map((album) => (
-                    <MediaCard
-                      key={album.id}
-                      href={`/albums/${album.id}`}
-                      title={album.title}
-                      subtitle={album.artist?.name || "Album"}
-                          artists={album.artist ? album : undefined}
-                      subtitleHref={album.artist ? `/artists/${album.artist.id}` : undefined}
-                      imageUrl={album.coverImageUrl}
-                      badge="Album"
-                    />
-                  ))}
-                </div>
-              </TabsContent>
-
-              <TabsContent value="playlists">
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:gap-4 lg:grid-cols-6">
-                  {results.playlists.map((playlist) => (
-                    <MediaCard
-                      key={playlist.id}
-                      href={`/playlists/${playlist.id}`}
-                      title={playlist.name}
-                      subtitle="Playlist"
-                      imageUrl={playlist.coverImageUrl}
-                    />
-                  ))}
-                </div>
-              </TabsContent>
-            </Tabs>
-          ) : (
-            <EmptyState
-              icon={<Search />}
-              title={`No results for "${query}"`}
-              description="Try searching for something else or check your spelling."
-            />
-          )}
-        </div>
-      )}
-
-      {/* Browse */}
-      {!query && (
-        <div className="animate-in fade-in slide-in-from-bottom-4 space-y-4 duration-700">
-          <h2 className="text-xl font-black tracking-tight md:text-2xl">
-            Browse all
-          </h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {STATIC_CATEGORIES.map((category) => (
-              <Link
-                key={category.name}
-                href={category.href}
-                className={`group relative aspect-[16/10] overflow-hidden rounded-xl bg-gradient-to-br ${category.color} shadow-lg transition-all active:scale-95 hover:shadow-xl`}
-              >
-                <div className="relative z-10 flex h-full flex-col justify-between p-4">
-                  <h3 className="text-base font-black leading-none tracking-tight text-white md:text-lg">
-                    {category.name}
-                  </h3>
-                  <category.icon className="absolute -bottom-2 -right-2 h-12 w-12 -rotate-12 text-white/20 transition-transform duration-500 group-hover:rotate-0 group-hover:scale-110 md:h-16 md:w-16" />
-                </div>
-                <div className="absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/10" />
-              </Link>
-            ))}
-            {genres.map((genre, i) => (
-              <Link
-                key={genre.name}
-                href={`/tracks?genre=${encodeURIComponent(genre.name)}`}
-                className={`group relative aspect-[16/10] overflow-hidden rounded-xl bg-gradient-to-br ${GENRE_COLORS[i % GENRE_COLORS.length]} shadow-lg transition-all active:scale-95 hover:shadow-xl`}
-              >
-                <div className="relative z-10 flex h-full flex-col justify-between p-4">
-                  <h3 className="text-base font-black leading-none tracking-tight text-white md:text-lg">
-                    {genre.name}
-                  </h3>
-                  <span className="text-xs font-medium text-white/60">{genre.count} tracks</span>
-                  <Headphones className="absolute -bottom-2 -right-2 h-12 w-12 -rotate-12 text-white/20 transition-transform duration-500 group-hover:rotate-0 group-hover:scale-110 md:h-16 md:w-16" />
-                </div>
-                <div className="absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/10" />
-              </Link>
-            ))}
-          </div>
-        </div>
+      {!typed.trim() ? (
+        <Browse />
+      ) : isError ? (
+        <EmptyState
+          icon={<Search />}
+          title="Search isn't answering"
+          description="Check your connection and try again."
+          action={<Button onClick={() => refetch()}>Try again</Button>}
+        />
+      ) : !data ? (
+        <TrackListSkeleton count={8} />
+      ) : found ? (
+        <ResultList results={data} query={query} />
+      ) : (
+        <EmptyState
+          icon={<Search />}
+          title={`Nothing found for “${query || typed.trim()}”`}
+          description="Check the spelling, or try fewer words."
+        />
       )}
     </div>
   );
@@ -421,13 +355,7 @@ function SearchPageContent() {
 
 export default function SearchPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-[25rem] items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />
-        </div>
-      }
-    >
+    <Suspense fallback={<TrackListSkeleton count={8} />}>
       <SearchPageContent />
     </Suspense>
   );

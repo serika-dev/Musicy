@@ -141,18 +141,18 @@ const INCLUDE = [
 
 export default function ContactPage() {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-14 pb-12 md:gap-16">
+    <div className="flex w-full max-w-6xl flex-col gap-10 pb-8 lg:gap-14">
       {/* Hero */}
-      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pb-8 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:mx-0 lg:mt-0 lg:rounded-3xl lg:border lg:border-border/60 lg:px-12 lg:pb-12">
+      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:-mx-8 lg:px-8 lg:pt-24">
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(110%_90%_at_100%_0%,hsl(var(--primary)/0.4),transparent_60%)]"
+          className="absolute inset-0 bg-[radial-gradient(85%_110%_at_0%_0%,hsl(var(--primary)/0.36),transparent_72%)] [mask-image:linear-gradient(180deg,#000_35%,transparent)]"
         />
         <div className="relative max-w-2xl space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-foreground/70">
+          <p className="text-sm font-semibold text-primary">
             Contact
           </p>
-          <h1 className="text-[2.6rem] font-black leading-[0.95] tracking-tight sm:text-6xl">
+          <h1 className="text-[2.5rem] font-black leading-[1.03] tracking-tight sm:text-6xl lg:text-7xl">
             How can we help?
           </h1>
           <p className="text-base leading-7 text-foreground/75 sm:text-lg">
@@ -169,7 +169,7 @@ export default function ContactPage() {
         </h2>
 
         {/* Email: the main channel */}
-        <article className="grid gap-6 rounded-2xl border border-primary/40 bg-[linear-gradient(135deg,hsl(var(--primary)/0.22),transparent_65%)] p-6 sm:p-8 lg:grid-cols-[1.4fr_1fr]">
+        <article className="grid gap-6 rounded-3xl bg-primary/[0.14] p-6 sm:p-8 lg:grid-cols-[1.4fr_1fr]">
           <div className="space-y-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Mail className="h-5 w-5" aria-hidden="true" />
@@ -184,15 +184,15 @@ export default function ContactPage() {
             <div className="flex flex-wrap items-center gap-2 pt-2">
               <a
                 href={`mailto:${SUPPORT_EMAIL}`}
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground springy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {SUPPORT_EMAIL}
               </a>
               <CopyButton value={SUPPORT_EMAIL} label="Copy email address" />
             </div>
           </div>
-          <div className="rounded-xl border border-border/60 bg-background/60 p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+          <div className="rounded-2xl bg-background/50 p-5">
+            <p className="text-sm font-semibold text-muted-foreground">
               Help us help you faster
             </p>
             <ul className="mt-3 space-y-2">
@@ -216,9 +216,9 @@ export default function ContactPage() {
           {CHANNELS.map((c) => (
             <article
               key={c.title}
-              className="flex flex-col rounded-2xl border border-border/60 bg-foreground/[0.03] p-6 transition-colors hover:border-foreground/20"
+              className="flex flex-col rounded-3xl bg-foreground/[0.06] p-6 transition-colors hover:bg-foreground/[0.09]"
             >
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
                 <c.icon className="h-5 w-5" aria-hidden="true" />
               </div>
               <h3 className="text-lg font-bold">{c.title}</h3>
@@ -240,7 +240,7 @@ export default function ContactPage() {
         className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_2fr] lg:gap-12"
       >
         <div className="space-y-3 lg:sticky lg:top-24 lg:self-start">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+          <p className="text-sm font-semibold text-primary">
             Before you write
           </p>
           <h2 id="faq" className="text-3xl font-black tracking-tight">

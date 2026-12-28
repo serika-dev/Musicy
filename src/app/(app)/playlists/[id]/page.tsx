@@ -1,5 +1,6 @@
 "use client";
 
+import { shuffled } from "@/lib/shuffle";
 import {
   Edit,
   ImageUp,
@@ -228,13 +229,14 @@ export default function PlaylistPage() {
   };
 
   const trackList = playlist.tracks?.map((pt) => pt.track) ?? [];
-  const isPlaylistPlaying =
-    isPlaying && !!currentTrack && trackList.some((t) => t.id === currentTrack.id);
+  const isPlaylistCurrent =
+    !!currentTrack && trackList.some((t) => t.id === currentTrack.id);
 
   const handleShuffle = () => {
     if (trackList.length === 0) return;
     if (!isShuffle) toggleShuffle();
-    playTrack(trackList[Math.floor(Math.random() * trackList.length)], trackList, {
+    const order = shuffled(trackList, currentTrack?.id);
+    playTrack(order[0], order, {
       type: "playlist",
       id: playlist.id,
       name: playlist.name,
@@ -287,9 +289,9 @@ export default function PlaylistPage() {
           `${playlist._count.tracks} ${playlist._count.tracks === 1 ? "track" : "tracks"}`,
           formatDuration(totalDuration),
         ]}
-        isPlaying={isPlaylistPlaying}
+        isPlaying={isPlaylistCurrent && isPlaying}
         canPlay={trackList.length > 0}
-        onPlay={isPlaylistPlaying ? togglePlayPause : handlePlayAll}
+        onPlay={isPlaylistCurrent ? togglePlayPause : handlePlayAll}
         onShuffle={handleShuffle}
         actions={
           <>

@@ -23,7 +23,7 @@ export function SectionHeader({
   return (
     <div className={cn("flex items-end justify-between gap-4", className)}>
       <div className="min-w-0">
-        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+        <h2 className="text-[1.375rem] font-extrabold leading-tight tracking-tight sm:text-[1.625rem]">
           {href ? (
             <Link href={href} className="hover:underline underline-offset-4">
               {title}
@@ -41,7 +41,7 @@ export function SectionHeader({
         : href && (
             <Link
               href={href}
-              className="shrink-0 pb-1 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground hover:underline underline-offset-4"
+              className="-my-2 flex min-h-11 shrink-0 items-center text-sm font-semibold text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
             >
               {actionLabel}
             </Link>

@@ -1,10 +1,14 @@
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
+/** Every grid of covers. */
+export const MEDIA_GRID =
+  "grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:gap-x-6 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+
 export function MediaCardSkeleton({ rounded = false }: { rounded?: boolean }) {
   return (
     <div className="space-y-2.5">
-      <Skeleton className={cn("aspect-square w-full", rounded ? "rounded-full" : "rounded-md")} />
+      <Skeleton className={cn("aspect-square w-full", rounded ? "rounded-full" : "rounded-xl")} />
       <div className={cn("space-y-2", rounded && "flex flex-col items-center")}>
         <Skeleton className="h-3.5 w-3/4" />
         <Skeleton className="h-3 w-1/2" />
@@ -25,7 +29,7 @@ export function MediaGridSkeleton({
   return (
     <div
       className={cn(
-        "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6",
+        MEDIA_GRID,
         className
       )}
     >

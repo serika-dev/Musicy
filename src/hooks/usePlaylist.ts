@@ -1,4 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from 'next/navigation'
+import { useSession } from 'next-auth/react'
+import { toast } from 'sonner'
 import { Track } from '@/types/track'
 
 export interface PlaylistTrack {
@@ -239,4 +242,25 @@ export function useRemoveFromPlaylist() {
       queryClient.invalidateQueries({ queryKey: ['playlists'] })
     },
   })
+}
+
+/** The "Create playlist" button: makes one and opens it, ready to be named. */
+export function useNewPlaylist() {
+  const router = useRouter()
+  const { data: session } = useSession()
+  const { data } = usePlaylists(true, 50, 0, !!session)
+  const { mutate, isPending } = useCreatePlaylist()
+  return {
+    isCreating: isPending,
+    create: () =>
+      mutate(
+        { name: `My Playlist #${(data?.total ?? 0) + 1}`, isPublic: true },
+        {
+          onSuccess: (playlist: { id?: string }) => {
+            if (playlist?.id) router.push(`/playlists/${playlist.id}`)
+          },
+          onError: () => toast.error("Couldn't create a playlist"),
+        },
+      ),
+  }
 }

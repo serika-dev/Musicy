@@ -1,49 +1,43 @@
-import type * as React from "react"
-
-import { cn } from "@/lib/utils"
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 interface PageHeaderProps {
-  title: React.ReactNode
-  description?: React.ReactNode
-  icon?: React.ReactNode
-  actions?: React.ReactNode
-  className?: string
+  title: ReactNode;
+  description?: ReactNode;
+  /** The page's one main action, or its search box. */
+  actions?: ReactNode;
+  className?: string;
 }
 
+/** The top of a page that isn't about one cover: a big title that scrolls away. */
 export function PageHeader({
   title,
   description,
-  icon,
   actions,
   className,
 }: PageHeaderProps) {
   return (
-    <div
+    <header
       className={cn(
-        "flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between",
-        className
+        "flex flex-col gap-5 pt-4 md:flex-row md:items-end md:justify-between md:gap-8 lg:pt-8",
+        className,
       )}
     >
-      <div className="flex items-center gap-4 min-w-0">
-        {icon && (
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary/12 text-primary [&_svg]:h-6 [&_svg]:w-6">
-            {icon}
-          </div>
+      <div className="min-w-0">
+        <h1 className="break-words text-[2.125rem] font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+          {title}
+        </h1>
+        {description && (
+          <p className="mt-2 text-[0.9375rem] text-muted-foreground lg:text-base">
+            {description}
+          </p>
         )}
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl text-gradient">
-            {title}
-          </h1>
-          {description && (
-            <p className="mt-1 text-sm text-muted-foreground sm:text-base">
-              {description}
-            </p>
-          )}
-        </div>
       </div>
       {actions && (
-        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+        <div className="flex w-full shrink-0 items-center gap-2.5 md:w-auto">
+          {actions}
+        </div>
       )}
-    </div>
-  )
+    </header>
+  );
 }

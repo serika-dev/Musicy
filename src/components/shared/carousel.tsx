@@ -59,9 +59,9 @@ export function Carousel({
 
   return (
     <div className={cn("group/carousel relative", className)}>
-      {/* Viewport padding matches MediaCard's hover-panel bleed so the panel
+      {/* Phones: slides run to the edge of the screen. Viewport padding matches MediaCard's hover-panel bleed so the panel
           isn't clipped on the first and last slides. */}
-      <div ref={emblaRef} className="-m-2 overflow-hidden p-2 md:-m-3 md:p-3">
+      <div ref={emblaRef} className="-mx-4 -my-2 overflow-hidden px-4 py-2 md:-m-3 md:p-3">
         <div className={cn("flex gap-4 md:gap-6", slidesClassName)}>
           {children}
         </div>

@@ -4,25 +4,26 @@ import { useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
-  ChevronRight,
   ExternalLink,
   Music,
   Share,
-  User,
   UserPlus,
 } from "lucide-react";
-import Link from "next/link";
-import { artworkUrl } from "@/lib/image-url";
 import { useParams, useRouter } from "next/navigation";
 import { ArtPage, ArtHero, ArtHeroSkeleton } from "@/components/art-page";
 import { GlassButton } from "@/components/glass-button";
 import { ShareMenu } from "@/components/share-menu";
 import { EmptyState } from "@/components/shared/empty-state";
-import { TrackListSkeleton } from "@/components/shared/skeletons";
-import { TrackListItem } from "@/components/track-list-item";
+import { MediaCard } from "@/components/shared/media-card";
+import { MoreText } from "@/components/shared/more-text";
+import { SectionHeader } from "@/components/shared/section-header";
+import { MEDIA_GRID, TrackListSkeleton } from "@/components/shared/skeletons";
+import { TrackRows } from "@/components/shared/track-rows";
 import { Button } from "@/components/ui/button";
-import { useMusicPlayer } from "@/contexts/music-player-context";
 import { type Artist, useArtist } from "@/hooks/useArtists";
+import { useCollection } from "@/hooks/useCollection";
+import { usePlayAlbum } from "@/hooks/usePlayAlbum";
+import { albumMeta } from "@/lib/album-label";
 
 export default function ArtistPage() {
   const params = useParams();
@@ -30,15 +31,13 @@ export default function ArtistPage() {
 
   const queryClient = useQueryClient();
   const { data: artist, isLoading, error } = useArtist(artistId);
-  const {
-    playTrack,
-    isCurrentTrack,
-    isPlaying,
-    currentTrack,
-    togglePlayPause,
-    isShuffle,
-    toggleShuffle,
-  } = useMusicPlayer();
+  const playAlbum = usePlayAlbum();
+  const tracks = artist?.tracks ?? [];
+  const context = {
+    type: "standalone",
+    name: `${artist?.name ?? "Artist"} - Top Tracks`,
+  } as const;
+  const { playing, play, shuffle } = useCollection(tracks, context);
   const router = useRouter();
 
   // Optimistic follow/unfollow
@@ -134,45 +133,19 @@ export default function ArtistPage() {
 
   if (artist.isCollab) {
     return (
-      <div className="space-y-8">
-        <div className="h-[40vh] w-full animate-pulse rounded-3xl bg-muted lg:h-[45vh]" />
-      </div>
+      <ArtHeroSkeleton />
     );
   }
 
-  const topTracks = (artist.tracks || []).slice(0, 5);
-  const topAlbums = (artist.albums || []).slice(0, 5);
-  const hasMoreTracks = (artist._count.tracks || 0) > 5;
-  const hasMoreAlbums = (artist._count.albums || 0) > 5;
-
-  const handlePlayAll = () => {
-    if (topTracks.length > 0) {
-      playTrack(topTracks[0], topTracks, {
-        type: "standalone",
-        name: `${artist.name} - Top Tracks`,
-      });
-    }
-  };
-
-  const isArtistPlaying =
-    isPlaying &&
-    !!currentTrack &&
-    !!artist.tracks?.some((t) => t.id === currentTrack.id);
-
-  const handleShuffle = () => {
-    if (topTracks.length === 0) return;
-    if (!isShuffle) toggleShuffle();
-    playTrack(topTracks[Math.floor(Math.random() * topTracks.length)], topTracks, {
-      type: "standalone",
-      name: `${artist.name} - Top Tracks`,
-    });
-  };
+  const albums = (artist.albums ?? []).slice(0, 6);
+  const featured = artist.featuredInTracks ?? [];
+  const hasMoreAlbums = artist._count.albums > albums.length;
 
   return (
     <ArtPage
       artwork={artist.imageUrl}
       menu={{ kind: "artist", id: artist.id }}
-      className="relative flex flex-col space-y-6"
+      className="space-y-8 lg:space-y-12"
     >
       <ArtHero
         title={artist.name}
@@ -182,10 +155,10 @@ export default function ArtistPage() {
           `${artist._count.followers.toLocaleString()} ${artist._count.followers === 1 ? "follower" : "followers"}`,
           `${artist._count.tracks} ${artist._count.tracks === 1 ? "track" : "tracks"}`,
         ]}
-        isPlaying={isArtistPlaying}
-        canPlay={topTracks.length > 0}
-        onPlay={isArtistPlaying ? togglePlayPause : handlePlayAll}
-        onShuffle={handleShuffle}
+        isPlaying={playing}
+        canPlay={tracks.length > 0}
+        onPlay={play}
+        onShuffle={shuffle}
         actions={
           <>
             <GlassButton
@@ -229,195 +202,81 @@ export default function ArtistPage() {
         }
       />
 
-      <div className="lg:py-4">
-        <div className="grid grid-cols-1 gap-12 xl:grid-cols-3">
-          {/* Popular Tracks + Bio */}
-          <div className="xl:col-span-2 space-y-6">
-            {/* Popular Tracks - Top 5 */}
-            {topTracks.length > 0 && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between px-1">
-                  <h2 className="text-2xl font-black tracking-tight">Popular</h2>
-                  {hasMoreTracks && (
-                    <Link
-                      href={`/artists/${artist.id}/tracks`}
-                      className="flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-primary transition-colors"
-                    >
-                      Show all {artist._count.tracks}
-                      <ChevronRight className="h-3 w-3" />
-                    </Link>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  {topTracks.map((track, index) => (
-                    <div
-                      key={track.id}
-                      className="flex items-center group/item hover:bg-white/5 rounded-xl transition-colors pr-2"
-                    >
-                      <div className="w-10 text-center text-xs font-bold text-muted-foreground group-hover/item:text-foreground transition-colors shrink-0">
-                        {index + 1}
-                      </div>
-                      <div className="flex-1 overflow-hidden">
-                        <TrackListItem
-                          track={track}
-                          isCurrentTrack={isCurrentTrack(track.id)}
-                          isPlaying={isCurrentTrack(track.id) && isPlaying}
-                          onPlay={() =>
-                            playTrack(track, topTracks, {
-                              type: "standalone",
-                              name: `${artist.name} - Top Tracks`,
-                            })
-                          }
-                          showAddButton={true}
-                          className="bg-transparent hover:bg-transparent border-none"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+      {tracks.length > 0 && (
+        <section className="space-y-3">
+          <SectionHeader
+            title="Popular"
+            href={
+              artist._count.tracks > 5
+                ? `/artists/${artist.id}/tracks`
+                : undefined
+            }
+            actionLabel={`Show all ${artist._count.tracks}`}
+          />
+          <TrackRows tracks={tracks} context={context} limit={5} numbered />
+        </section>
+      )}
 
-            {/* Appears On - Featured Tracks (Top 5) */}
-            {artist.featuredInTracks && artist.featuredInTracks.length > 0 && (
-              <div className="mt-8 space-y-4">
-                <h2 className="text-2xl font-black tracking-tight px-1">Appears On</h2>
-                <div className="space-y-1">
-                  {artist.featuredInTracks.slice(0, 5).map((track, index) => (
-                    <div
-                      key={track.id}
-                      className="flex items-center group/item hover:bg-white/5 rounded-xl transition-colors pr-2"
-                    >
-                      <div className="w-10 text-center text-xs font-bold text-muted-foreground group-hover/item:text-foreground transition-colors shrink-0">
-                        {index + 1}
-                      </div>
-                      <div className="flex-1 overflow-hidden">
-                        <TrackListItem
-                          track={track}
-                          isCurrentTrack={isCurrentTrack(track.id)}
-                          isPlaying={isCurrentTrack(track.id) && isPlaying}
-                          onPlay={() =>
-                            playTrack(track, artist.featuredInTracks!, {
-                              type: "standalone",
-                              name: `${artist.name} - Appears On`,
-                            })
-                          }
-                          showAddButton={true}
-                          className="bg-transparent hover:bg-transparent border-none"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Collaborations */}
-            {artist.collaborations && artist.collaborations.length > 0 && (
-              <div className="mt-8 space-y-4">
-                <h2 className="text-2xl font-black tracking-tight px-1">Collaborations</h2>
-                <div className="flex flex-wrap gap-3">
-                  {artist.collaborations.map((collab) => (
-                    <Link
-                      key={collab.id}
-                      href={`/collabs/${collab.id}`}
-                      className="group flex items-center gap-3 p-3 pr-5 rounded-2xl bg-card/20 border border-white/5 hover:bg-card/40 hover:border-primary/20 transition-all"
-                    >
-                      <div className="w-12 h-12 rounded-xl overflow-hidden bg-muted flex-shrink-0">
-                        {collab.imageUrl ? (
-                          <img
-                            src={artworkUrl(collab.imageUrl, 256)}
-                            alt={collab.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary/30 to-primary/10">
-                            <User className="h-5 w-5 text-primary/60" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="font-bold text-sm group-hover:text-primary transition-colors">
-                          {collab.name}
-                        </span>
-                        {collab.bio && (
-                          <span className="text-[0.6875rem] text-muted-foreground/70 font-medium line-clamp-1 max-w-[12.5rem]">
-                            {collab.bio}
-                          </span>
-                        )}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Bio Section - Clean */}
-            {artist.bio && (
-              <div className="mt-8 p-6 lg:p-8 bg-card/20 rounded-2xl border border-white/5">
-                <h3 className="text-lg font-black tracking-tight mb-3">About {artist.name}</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed line-clamp-4 hover:line-clamp-none transition-all cursor-pointer">
-                  {artist.bio}
-                </p>
-              </div>
-            )}
+      {albums.length > 0 && (
+        <section className="space-y-4">
+          <SectionHeader
+            title="Albums"
+            href={hasMoreAlbums ? `/artists/${artist.id}/albums` : undefined}
+            actionLabel={`Show all ${artist._count.albums}`}
+          />
+          <div className={MEDIA_GRID}>
+            {albums.map((album) => (
+              <MediaCard
+                key={album.id}
+                href={`/albums/${album.id}`}
+                title={album.title}
+                subtitle={albumMeta(album)}
+                imageUrl={album.coverImageUrl}
+                onPlay={() => playAlbum(album.id)}
+              />
+            ))}
           </div>
+        </section>
+      )}
 
-          {/* Albums & Side Content */}
-          <div className="space-y-12">
-            <section className="space-y-6">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-2xl font-black tracking-tight">Albums</h2>
-                {hasMoreAlbums && (
-                  <Link
-                    href={`/artists/${artist.id}/albums`}
-                    className="flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-primary transition-colors"
-                  >
-                    Show all {artist._count.albums}
-                    <ChevronRight className="h-3 w-3" />
-                  </Link>
-                )}
-              </div>
-              <div className="grid grid-cols-1 gap-4">
-                {topAlbums.map((album) => (
-                  <Link
-                    key={album.id}
-                    href={`/albums/${album.id}`}
-                    className="group"
-                  >
-                    <div className="flex items-center gap-4 p-3 rounded-2xl bg-card/20 border border-white/5 group-hover:bg-card/40 transition-all">
-                      <div className="w-16 h-16 lg:w-20 lg:h-20 bg-muted rounded-xl flex-shrink-0 relative overflow-hidden shadow-lg group-hover:scale-105 transition-transform">
-                        {album.coverImageUrl ? (
-                          <img
-                            src={artworkUrl(album.coverImageUrl, 384)}
-                            alt={album.title}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center">
-                            <Music className="h-8 w-8 text-primary/40" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h4 className="font-bold text-sm lg:text-base truncate group-hover:text-primary transition-colors">
-                          {album.title}
-                        </h4>
-                        <p className="text-[0.6875rem] lg:text-xs text-muted-foreground/80 font-medium">
-                          {album.releaseDate
-                            ? new Date(album.releaseDate).getFullYear()
-                            : "N/A"}{" "}
-                          • {album.albumType}
-                        </p>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </section>
+      {featured.length > 0 && (
+        <section className="space-y-3">
+          <SectionHeader title="Appears on" />
+          <TrackRows
+            tracks={featured}
+            context={{
+              type: "standalone",
+              name: `${artist.name} - Appears On`,
+            }}
+            limit={5}
+          />
+        </section>
+      )}
+
+      {artist.collaborations && artist.collaborations.length > 0 && (
+        <section className="space-y-4">
+          <SectionHeader title="Collaborations" />
+          <div className={MEDIA_GRID}>
+            {artist.collaborations.map((collab) => (
+              <MediaCard
+                key={collab.id}
+                href={`/collabs/${collab.id}`}
+                title={collab.name}
+                subtitle={collab.bio || "Collaboration"}
+                imageUrl={collab.imageUrl}
+                rounded
+              />
+            ))}
           </div>
-        </div>
-      </div>
+        </section>
+      )}
+
+      {artist.bio && (
+        <section className="space-y-2">
+          <SectionHeader title={`About ${artist.name}`} />
+          <MoreText>{artist.bio}</MoreText>
+        </section>
+      )}
     </ArtPage>
   );
 }

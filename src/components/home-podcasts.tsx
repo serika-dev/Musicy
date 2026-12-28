@@ -1,77 +1,10 @@
 "use client";
 
 import { Mic } from "lucide-react";
-import { useContextMenu } from "@/components/context-menu/context-menu-provider";
 import { Carousel, CarouselSlide } from "@/components/shared/carousel";
 import { MediaCard } from "@/components/shared/media-card";
 import { SectionHeader } from "@/components/shared/section-header";
-import { useMusicPlayer } from "@/contexts/music-player-context";
 import { usePodcastLibrary, usePodcasts } from "@/hooks/usePodcasts";
-import {
-  episodeToTrack,
-  formatEpisodeDuration,
-  type PodcastEpisodeItem,
-} from "@/lib/podcast-track";
-
-/** Episodes the listener is partway through. */
-export function HomeContinueEpisodes() {
-  const { data } = usePodcastLibrary();
-  const { playTrack } = useMusicPlayer();
-  const { openMenu } = useContextMenu();
-  const episodes = data?.continueListening ?? [];
-  if (episodes.length === 0) return null;
-
-  const play = (ep: PodcastEpisodeItem) => {
-    const track = episodeToTrack(ep);
-    playTrack(track, [track], {
-      type: "podcast",
-      id: ep.podcast.id,
-      name: ep.podcast.title,
-    });
-  };
-
-  return (
-    <section className="space-y-4 md:space-y-6">
-      <SectionHeader title="Continue listening" href="/podcasts" />
-      <Carousel>
-        {episodes.map((ep) => {
-          const left =
-            ep.progress && ep.duration > 0
-              ? ep.duration - ep.progress.position
-              : 0;
-          return (
-            <CarouselSlide key={ep.id}>
-              <MediaCard
-                href={`/podcasts/${ep.podcast.id}`}
-                title={ep.title}
-                badge="Episode"
-                subtitle={
-                  left > 60
-                    ? `${formatEpisodeDuration(left)} left`
-                    : ep.podcast.title
-                }
-                imageUrl={ep.podcast.imageUrl}
-                fallback={<Mic className="h-10 w-10 text-muted-foreground" />}
-                onPlay={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  play(ep);
-                }}
-                onContextMenu={(e) =>
-                  openMenu(
-                    e,
-                    { kind: "episode", episode: ep },
-                    { continueListening: true },
-                  )
-                }
-              />
-            </CarouselSlide>
-          );
-        })}
-      </Carousel>
-    </section>
-  );
-}
 
 /** Shows the listener follows first, then the rest of the catalogue. */
 export function HomePodcasts() {
@@ -86,7 +19,7 @@ export function HomePodcasts() {
   if (shows.length === 0) return null;
 
   return (
-    <section className="space-y-4 md:space-y-6">
+    <section className="space-y-3 lg:space-y-4">
       <SectionHeader
         title={followed.length > 0 ? "Your podcasts" : "Podcasts"}
         subtitle={followed.length > 0 ? undefined : "Shows to listen to"}
@@ -101,7 +34,7 @@ export function HomePodcasts() {
               badge="Podcast"
               subtitle={p.author || `${p._count.episodes} episodes`}
               imageUrl={p.imageUrl}
-              fallback={<Mic className="h-10 w-10 text-muted-foreground" />}
+              fallback={<Mic className="m-auto size-10 text-muted-foreground" />}
             />
           </CarouselSlide>
         ))}

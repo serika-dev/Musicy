@@ -19,6 +19,8 @@ import { ArtistImage } from "@/components/artist-image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/ui/logo";
+import type { Genre } from "@/hooks/useGenres";
+import { artworkUrl } from "@/lib/image-url";
 import type { UserSettings } from "@/lib/settings-defaults";
 import { cn } from "@/lib/utils";
 
@@ -96,7 +98,7 @@ export default function WelcomePage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const genresQuery = useQuery<{ genres: { name: string; count: number }[] }>({
+  const genresQuery = useQuery<{ genres: Genre[] }>({
     queryKey: ["onboarding", "genres"],
     queryFn: async () => {
       const r = await fetch("/api/genres");
@@ -238,7 +240,7 @@ export default function WelcomePage() {
               size="icon"
               onClick={back}
               aria-label="Back"
-              className="-ml-2 rounded-full"
+              className="-ml-3 size-11 rounded-full"
             >
               <ChevronLeft className="!size-6" />
             </Button>
@@ -267,7 +269,7 @@ export default function WelcomePage() {
               type="button"
               onClick={() => finish(true)}
               disabled={saving}
-              className="text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
+              className="-mr-3 h-11 rounded-full px-3 text-[0.9375rem] font-semibold text-muted-foreground transition-colors hover:text-foreground"
             >
               Skip
             </button>
@@ -282,23 +284,30 @@ export default function WelcomePage() {
       >
         {step === "welcome" && (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <div className="mb-8 flex -space-x-3">
-              {[
-                "from-indigo-500 to-fuchsia-400",
-                "from-emerald-500 to-cyan-300",
-                "from-amber-500 to-rose-400",
-              ].map((g, i) => (
-                <span
-                  key={g}
-                  className={cn(
-                    "h-16 w-16 rounded-full border-4 border-background bg-gradient-to-br shadow-xl animate-float",
-                    g,
-                  )}
-                  style={{ animationDelay: `${i * 0.4}s` }}
-                />
-              ))}
+            {/* Real covers from the library, once they're here. */}
+            <div
+              className="mb-9 flex h-28 items-center md:h-36"
+              aria-hidden="true"
+            >
+              {genresQuery.data?.genres
+                .flatMap((g) => g.covers?.[0] ?? [])
+                .slice(0, 3)
+                .map((cover, i) => (
+                  // biome-ignore lint/performance/noImgElement: already the optimizer's URL
+                  <img
+                    key={cover}
+                    src={artworkUrl(cover, 384)}
+                    alt=""
+                    className={cn(
+                      "size-24 rounded-3xl object-cover shadow-2xl shadow-black/60 animate-fade-in md:size-32",
+                      i === 0 && "-mr-6 -rotate-6",
+                      i === 1 && "z-10 scale-110",
+                      i === 2 && "-ml-6 rotate-6",
+                    )}
+                  />
+                ))}
             </div>
-            <h1 className="text-4xl font-black leading-[1.05] tracking-tight md:text-6xl">
+            <h1 className="text-[2.75rem] font-black leading-[1.05] tracking-tight md:text-7xl">
               Welcome{firstName ? `, ${firstName}` : ""}.
             </h1>
             <p className="mt-4 max-w-md text-base text-muted-foreground md:text-lg">
@@ -311,31 +320,18 @@ export default function WelcomePage() {
 
         {step === "genres" && (
           <div>
-            <h1 className="text-3xl font-black tracking-tight md:text-5xl">
+            <h1 className="text-[2.125rem] font-black leading-[1.05] tracking-tight md:text-6xl">
               What do you listen to?
             </h1>
             <p className="mt-2 text-muted-foreground">
               Pick as many as you like.
             </p>
-            <div className="mt-8 flex flex-wrap gap-2.5">
+            <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {genresQuery.isLoading &&
-                [
-                  "a",
-                  "b",
-                  "c",
-                  "d",
-                  "e",
-                  "f",
-                  "g",
-                  "h",
-                  "i",
-                  "j",
-                  "k",
-                  "l",
-                ].map((k) => (
+                ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((k) => (
                   <span
                     key={k}
-                    className="h-11 w-28 animate-pulse rounded-full bg-secondary"
+                    className="aspect-[16/10] animate-pulse rounded-3xl bg-foreground/[0.08]"
                   />
                 ))}
               {genresQuery.data?.genres.map((g) => {
@@ -347,14 +343,31 @@ export default function WelcomePage() {
                     aria-pressed={on}
                     onClick={() => toggleGenre(g.name)}
                     className={cn(
-                      "inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[0.9375rem] font-semibold transition-all active:scale-95",
-                      on
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-border bg-secondary/60 hover:border-foreground/40",
+                      "springy relative isolate flex aspect-[16/10] cursor-pointer items-end overflow-hidden rounded-3xl bg-foreground/[0.1] p-4 text-left outline-none ring-offset-4 ring-offset-background focus-visible:ring-2 focus-visible:ring-primary",
+                      on && "ring-2 ring-foreground",
                     )}
                   >
-                    {on && <Check className="h-4 w-4" />}
-                    {g.name}
+                    {g.covers?.[0] && (
+                      // biome-ignore lint/performance/noImgElement: already the optimizer's URL
+                      <img
+                        src={artworkUrl(g.covers[0], 384)}
+                        alt=""
+                        loading="lazy"
+                        className="absolute inset-0 -z-10 h-full w-full object-cover"
+                      />
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/30 to-black/10"
+                    />
+                    <span className="line-clamp-2 text-lg font-extrabold leading-tight tracking-tight text-white">
+                      {g.name}
+                    </span>
+                    {on && (
+                      <span className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-white text-black animate-pop-in">
+                        <Check className="size-5" strokeWidth={3} />
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -369,7 +382,7 @@ export default function WelcomePage() {
 
         {step === "artists" && (
           <div>
-            <h1 className="text-3xl font-black tracking-tight md:text-5xl">
+            <h1 className="text-[2.125rem] font-black leading-[1.05] tracking-tight md:text-6xl">
               Choose {required > 1 ? `${required} or more` : "some"} artists you
               like.
             </h1>
@@ -383,7 +396,7 @@ export default function WelcomePage() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search artists"
                 aria-label="Search artists"
-                className="h-12 rounded-full border-transparent bg-secondary pl-12 text-[0.9375rem] focus-visible:border-foreground/60 focus-visible:ring-0 focus-visible:ring-offset-0"
+                className="h-12 rounded-full border-transparent bg-foreground/[0.09] pl-12 text-base focus-visible:border-foreground/60 focus-visible:ring-0 focus-visible:ring-offset-0"
               />
             </div>
             <div className="mt-8 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 md:grid-cols-5">
@@ -450,7 +463,7 @@ export default function WelcomePage() {
 
         {step === "quality" && (
           <div>
-            <h1 className="text-3xl font-black tracking-tight md:text-5xl">
+            <h1 className="text-[2.125rem] font-black leading-[1.05] tracking-tight md:text-6xl">
               How should it sound?
             </h1>
             <p className="mt-2 text-muted-foreground">
@@ -466,10 +479,10 @@ export default function WelcomePage() {
                     aria-pressed={on}
                     onClick={() => setQuality(q.value)}
                     className={cn(
-                      "relative flex items-start gap-4 rounded-xl border p-5 text-left transition-all active:scale-[0.98]",
+                      "springy relative flex cursor-pointer items-start gap-4 rounded-3xl p-5 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary",
                       on
-                        ? "border-foreground bg-foreground/[0.06]"
-                        : "border-border hover:border-foreground/40",
+                        ? "bg-foreground/[0.14] ring-2 ring-foreground"
+                        : "bg-foreground/[0.06] hover:bg-foreground/[0.1]",
                     )}
                   >
                     <span

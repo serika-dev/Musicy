@@ -80,22 +80,18 @@ export function LegalPage({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 pb-12 md:gap-14">
+    <div className="flex w-full max-w-6xl flex-col gap-10 pb-8 lg:gap-14">
       {/* Hero */}
-      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pb-8 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:mx-0 lg:mt-0 lg:rounded-3xl lg:border lg:border-border/60 lg:px-12 lg:pb-12">
+      <section className="relative -mx-4 -mt-4 overflow-hidden px-4 pt-12 md:-mx-6 md:-mt-6 md:px-6 md:pt-16 lg:-mx-8 lg:px-8 lg:pt-24">
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(110%_90%_at_0%_0%,hsl(var(--primary)/0.38),transparent_60%),radial-gradient(70%_60%_at_100%_100%,hsl(var(--primary)/0.14),transparent_70%)]"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-foreground/25 to-transparent"
+          className="absolute inset-0 bg-[radial-gradient(85%_110%_at_0%_0%,hsl(var(--primary)/0.36),transparent_72%)] [mask-image:linear-gradient(180deg,#000_35%,transparent)]"
         />
         <div className="relative max-w-3xl space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-foreground/70">
+          <p className="text-sm font-semibold text-primary">
             {eyebrow}
           </p>
-          <h1 className="text-[2.6rem] font-black leading-[0.95] tracking-tight sm:text-6xl">
+          <h1 className="text-[2.5rem] font-black leading-[1.03] tracking-tight sm:text-6xl lg:text-7xl">
             {title}
           </h1>
           <div className="max-w-2xl text-base leading-7 text-foreground/75 sm:text-lg">
@@ -112,7 +108,7 @@ export function LegalPage({
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[14rem_minmax(0,1fr)] xl:gap-16">
         {/* Table of contents */}
         <aside className="lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
-          <details className="group rounded-2xl border border-border/60 bg-foreground/[0.03] lg:hidden">
+          <details className="group rounded-3xl bg-foreground/[0.06] lg:hidden">
             <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-bold [&::-webkit-details-marker]:hidden">
               On this page
               <span className="text-xs font-normal text-muted-foreground group-open:hidden">
@@ -124,7 +120,7 @@ export function LegalPage({
             </div>
           </details>
           <nav aria-label="On this page" className="hidden lg:block">
-            <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+            <p className="mb-3 px-3 text-sm font-semibold text-muted-foreground">
               On this page
             </p>
             <TocList toc={toc} />
@@ -135,11 +131,11 @@ export function LegalPage({
           {summary && (
             <section
               aria-labelledby="short-version"
-              className="rounded-2xl border border-primary/40 bg-[linear-gradient(135deg,hsl(var(--primary)/0.18),transparent_65%)] p-6 sm:p-8"
+              className="rounded-3xl bg-primary/[0.14] p-6 sm:p-8"
             >
               <p
                 id="short-version"
-                className="text-xs font-semibold uppercase tracking-[0.2em] text-primary"
+                className="text-sm font-semibold text-primary"
               >
                 The short version
               </p>
@@ -387,8 +383,8 @@ export function InfoCard({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-border/60 bg-foreground/[0.03] p-5">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+    <div className="rounded-2xl bg-foreground/[0.06] p-5">
+      <p className="text-sm font-semibold text-muted-foreground">
         {label}
       </p>
       <div className="mt-2 space-y-2 text-sm leading-6 text-foreground/85">
@@ -413,7 +409,7 @@ function RelatedLegal({ current }: { current: LegalHref }) {
           <li key={p.href}>
             <Link
               href={p.href}
-              className="group flex h-full flex-col rounded-xl border border-border/60 bg-foreground/[0.03] p-4 transition-colors hover:border-foreground/20 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex h-full flex-col rounded-2xl bg-foreground/[0.06] p-4 transition-colors hover:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex items-center justify-between gap-2 text-sm font-bold">
                 {p.title}

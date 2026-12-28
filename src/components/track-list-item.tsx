@@ -57,7 +57,7 @@ export function TrackListItem({
   return (
     <div 
       className={cn(
-        "group flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-foreground/[0.07] focus-visible:bg-foreground/[0.07] sm:gap-4 sm:px-3",
+        "group flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-foreground/[0.07] focus-visible:bg-foreground/[0.07] sm:gap-4 sm:px-3",
         active && "bg-foreground/[0.05]",
         className
       )}
@@ -108,7 +108,7 @@ export function TrackListItem({
 
       {/* Album Cover / Artist Image */}
       {showArtwork && (
-      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded bg-secondary sm:h-11 sm:w-11">
+      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary max-sm:size-12 sm:h-11 sm:w-11">
         {(() => {
           // Explicitly prioritize track-specific artwork
           const isCompilation = (track.album as any)?.albumType === 'COMPILATION' || (track.album as any)?.type === 'COMPILATION'
@@ -123,7 +123,7 @@ export function TrackListItem({
               alt={track.title}
               fill
               className="object-cover"
-              sizes="(max-width: 640px) 40px, 44px"
+              sizes="(max-width: 640px) 48px, 44px"
             />
           )
           
@@ -211,10 +211,11 @@ export function TrackListItem({
           )}
           {showAlbum && track.album && track.album.id && (
             <>
-              <span aria-hidden="true">·</span>
+              {/* On a phone the artist needs all the room there is. */}
+              <span aria-hidden="true" className="max-sm:hidden">·</span>
               <Link 
                 href={`/albums/${track.album.id}`}
-                className="hover:text-foreground hover:underline truncate"
+                className="truncate hover:text-foreground hover:underline max-sm:hidden"
                 onClick={(e) => e.stopPropagation()}
               >
                 {track.album.title}
@@ -231,7 +232,7 @@ export function TrackListItem({
         )}
         {track.format && (
           <span className="rounded border border-border px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-wide">
-            {track.format}
+            {/layer 3/i.test(track.format) ? "MP3" : track.format}
           </span>
         )}
       </div>
@@ -245,7 +246,7 @@ export function TrackListItem({
           )}
           onClick={(e) => e.stopPropagation()}
         >
-          <LikeButton trackId={track.id} />
+          <LikeButton trackId={track.id} className="max-sm:size-11" />
         </div>
         <div
           className={cn(
@@ -266,7 +267,7 @@ export function TrackListItem({
           variant="ghost"
           aria-label={`More options for ${track.title}`}
           aria-haspopup="menu"
-          className="h-8 w-8 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+          className="h-8 w-8 p-0 text-muted-foreground max-sm:-mr-2 max-sm:size-11 hover:bg-transparent hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             openMenu(

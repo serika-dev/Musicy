@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query"
+import type { ArtistCredit } from "@/lib/artist-credits"
 import type { Track } from "@/types/track"
 
-interface FeedAlbum {
+export interface FeedAlbum {
   id: string
   title: string
   coverImageUrl?: string
   releaseDate?: string
-  albumType: "ALBUM" | "EP" | "SINGLE"
+  albumType: "ALBUM" | "EP" | "SINGLE" | "COMPILATION" | "MIXTAPE"
   genre?: string
+  credits?: ArtistCredit[]
   artist: {
     id: string
     name: string
@@ -19,7 +21,7 @@ interface FeedAlbum {
   }
 }
 
-interface FeedArtist {
+export interface FeedArtist {
   id: string
   name: string
   imageUrl?: string

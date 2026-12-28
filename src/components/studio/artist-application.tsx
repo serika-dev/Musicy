@@ -89,7 +89,7 @@ export function ArtistApplication() {
     return (
       <Shell>
         <div className="space-y-4 text-center">
-          <p className="text-lg font-semibold">Log in to apply</p>
+          <p className="text-xl font-bold tracking-tight">Log in to apply</p>
           <p className="mx-auto max-w-md text-sm text-muted-foreground">
             Your artist profile is run from your Musicy account, so you&apos;ll
             need one first. It&apos;s free.
@@ -114,7 +114,7 @@ export function ArtistApplication() {
     <Shell>
       <div className="space-y-6">
         {artists.length > 0 && (
-          <div className="space-y-3 rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-4">
+          <div className="space-y-3 rounded-2xl bg-emerald-400/10 p-4">
             <p className="flex items-center gap-2 font-semibold text-emerald-300">
               <CheckCircle2 className="h-5 w-5" /> You&apos;re in
             </p>
@@ -173,7 +173,7 @@ export function ArtistApplication() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-secondary/30 p-5 sm:p-8">
+    <div className="rounded-3xl bg-foreground/[0.06] p-5 sm:p-8">
       {children}
     </div>
   );
@@ -371,7 +371,7 @@ function ApplicationForm({
             value={artistName}
             onChange={(e) => setArtistName(e.target.value.slice(0, 100))}
             placeholder="The name listeners know you by"
-            className="bg-background/60"
+            className="h-12 rounded-xl border-0 bg-foreground/[0.08] text-base"
             required
           />
         </div>
@@ -406,7 +406,7 @@ function ApplicationForm({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search the catalogue"
-              className="bg-background/60 pl-9"
+              className="h-12 rounded-xl border-0 bg-foreground/[0.08] pl-9 text-base"
             />
             {isFetching && (
               <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
@@ -473,7 +473,7 @@ function ApplicationForm({
                 }
                 placeholder="https://"
                 aria-label={`Link ${i + 1}`}
-                className="bg-background/60 pl-9"
+                className="h-12 rounded-xl border-0 bg-foreground/[0.08] pl-9 text-base"
                 inputMode="url"
               />
             </div>
@@ -521,7 +521,7 @@ function ApplicationForm({
           onChange={(e) => setBio(e.target.value.slice(0, 1500))}
           rows={4}
           placeholder="Who you are and what you make. It becomes your profile bio if you don't have one yet."
-          className="bg-background/60"
+          className="rounded-xl border-0 bg-foreground/[0.08] text-base"
         />
       </div>
 
@@ -536,12 +536,16 @@ function ApplicationForm({
           onChange={(e) => setMessage(e.target.value.slice(0, 1500))}
           rows={3}
           placeholder="Release plans, label, or how we can confirm the artist is you."
-          className="bg-background/60"
+          className="rounded-xl border-0 bg-foreground/[0.08] text-base"
         />
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" className="rounded-full px-6" disabled={sending}>
+        <Button
+          type="submit"
+          className="h-12 rounded-full px-7 font-bold"
+          disabled={sending}
+        >
           {sending && <Loader2 className="h-4 w-4 animate-spin" />}
           Send application
         </Button>

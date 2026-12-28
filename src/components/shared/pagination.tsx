@@ -1,6 +1,7 @@
 "use client"
 
 import { ChevronLeft, ChevronRight } from "lucide-react"
+import { useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -12,19 +13,26 @@ interface PaginationProps {
 }
 
 export function Pagination({ page, totalPages, onPageChange, className }: PaginationProps) {
+  const nav = useRef<HTMLElement>(null)
   if (totalPages <= 1) return null
+
+  // The page scrolls inside <main>, not the window.
+  const go = (next: number) => {
+    onPageChange(next)
+    nav.current?.closest("main")?.scrollTo({ top: 0 })
+  }
 
   const pages = getPageNumbers(page, totalPages)
 
   return (
-    <div className={cn("flex items-center justify-center gap-1 sm:gap-2", className)}>
+    <nav ref={nav} aria-label="Pages" className={cn("flex items-center justify-center gap-1 pt-4", className)}>
       <Button
         variant="ghost"
-        size="icon-sm"
-        onClick={() => onPageChange(page - 1)}
+        size="icon"
+        onClick={() => go(page - 1)}
         disabled={page === 0}
         aria-label="Previous page"
-        className="rounded-lg"
+        className="size-11 rounded-full"
       >
         <ChevronLeft className="h-4 w-4" />
       </Button>
@@ -37,10 +45,10 @@ export function Pagination({ page, totalPages, onPageChange, className }: Pagina
         ) : (
           <Button
             key={p}
-            variant={p === page ? "default" : "ghost"}
+            variant={p === page ? "secondary" : "ghost"}
             size="sm"
-            onClick={() => onPageChange(p)}
-            className="min-w-9 rounded-lg font-semibold"
+            onClick={() => go(p)}
+            className="h-11 min-w-11 rounded-full font-semibold tabular-nums"
             aria-label={`Page ${p + 1}`}
             aria-current={p === page ? "page" : undefined}
           >
@@ -51,15 +59,15 @@ export function Pagination({ page, totalPages, onPageChange, className }: Pagina
 
       <Button
         variant="ghost"
-        size="icon-sm"
-        onClick={() => onPageChange(page + 1)}
+        size="icon"
+        onClick={() => go(page + 1)}
         disabled={page >= totalPages - 1}
         aria-label="Next page"
-        className="rounded-lg"
+        className="size-11 rounded-full"
       >
         <ChevronRight className="h-4 w-4" />
       </Button>
-    </div>
+    </nav>
   )
 }
 
