@@ -173,6 +173,8 @@ struct DailyMix: Codable, Identifiable, Hashable {
 struct Genre: Codable, Identifiable, Hashable {
     let name: String
     let count: Int?
+    /// Up to three covers. Missing from older servers and older saved copies.
+    let covers: [String]?
 
     var id: String { name }
 }

@@ -730,7 +730,7 @@ export const API_GROUPS: EndpointGroup[] = [
         title: "Top genres",
         description: "The 20 genres with the most public tracks.",
         auth: "none",
-        response: `{ "genres": [ { "name": "Pop", "count": 812 }, { "name": "J-Pop", "count": 604 } ] }`,
+        response: `{ "genres": [ { "name": "Pop", "count": 812, "covers": ["https://…/cover.jpg"] }, { "name": "J-Pop", "count": 604, "covers": [] } ] }`,
       },
       {
         id: "daily-mixes",

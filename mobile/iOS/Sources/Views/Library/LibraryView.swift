@@ -13,6 +13,7 @@ struct LibraryView: View {
     @ObservedObject private var store = LibraryStore.shared
     @ObservedObject private var player = AudioPlayer.shared
     @ObservedObject private var nav = AppNavigator.shared
+    @ObservedObject private var downloads = DownloadStore.shared
     @State private var tab: LibraryTab = .playlists
     @State private var showCreate = false
     @State private var newPlaylistName = ""
@@ -40,22 +41,32 @@ struct LibraryView: View {
                         .padding(.horizontal)
                     }
 
-                    pinnedRow(
-                        "Liked Songs",
-                        subtitle: "\(store.likedSongs.count) songs",
-                        symbol: "heart.fill",
-                        colors: [.accentColor, Color(red: 0.86, green: 0.15, blue: 0.47)],
-                        route: .liked
-                    )
-                    pinnedRow(
-                        "Recently played",
-                        subtitle: "\(store.recentlyPlayed.count) songs",
-                        symbol: "clock.arrow.circlepath",
-                        colors: [Color(red: 0.31, green: 0.27, blue: 0.90), Color(red: 0.05, green: 0.65, blue: 0.91)],
-                        route: .collection(.recent)
-                    )
-
-                    Divider().padding(.vertical, 6)
+                    HStack(spacing: 10) {
+                        placeTile(
+                            "Liked Songs",
+                            count: store.likedSongs.count,
+                            symbol: "heart.fill",
+                            cover: store.likedSongs.first?.artworkUrl,
+                            route: .liked
+                        )
+                        placeTile(
+                            "Downloads",
+                            count: downloads.items.count,
+                            symbol: "arrow.down",
+                            // The store keeps them oldest first.
+                            cover: downloads.items.last?.track.artworkUrl,
+                            route: .downloads
+                        )
+                        placeTile(
+                            "Recent",
+                            count: store.recentlyPlayed.count,
+                            symbol: "clock.arrow.circlepath",
+                            cover: store.recentlyPlayed.first?.artworkUrl,
+                            route: .collection(.recent)
+                        )
+                    }
+                    .padding(.top, 4)
+                    .padding(.bottom, 10)
 
                     switch tab {
                     case .playlists:
@@ -146,28 +157,32 @@ struct LibraryView: View {
         }
     }
 
-    private func pinnedRow(
-        _ title: String,
-        subtitle: String,
-        symbol: String,
-        colors: [Color],
-        route: Route
-    ) -> some View {
+    /// One of the places that are always in the library, under its newest cover.
+    private func placeTile(_ title: String, count: Int, symbol: String, cover: String?, route: Route) -> some View {
         NavigationLink(value: route) {
-            HStack(spacing: 12) {
-                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .frame(width: 52, height: 52)
-                    .overlay(Image(systemName: symbol).foregroundColor(.white))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.subheadline.bold())
-                    Text(subtitle).font(.caption).foregroundColor(.secondary)
+            CoverTile(title: title, cover: cover, corner: 20) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 19, weight: .semibold))
+                    Spacer(minLength: 0)
+                    Text(title)
+                        .font(.subheadline.bold())
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .multilineTextAlignment(.leading)
+                    Text(songCount(count))
+                        .font(.caption)
+                        .opacity(0.8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                Spacer()
+                .foregroundStyle(Color.white)
+                .padding(12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 4)
+            .frame(height: 138)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle(pressedScale: 0.965))
     }
 
     private func row(

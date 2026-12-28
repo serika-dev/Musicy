@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -31,7 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +59,7 @@ import java.util.Calendar
 @Composable
 fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
     val home by vm.home.collectAsState()
+    val library by vm.library.collectAsState()
     val liked by vm.likedTrackIds.collectAsState()
     val playback by vm.playback.collectAsState()
     val refreshing by vm.homeRefreshing.collectAsState()
@@ -81,7 +84,7 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
             val data = state.value
             val feed = data.feed
             val recommended = feed?.recommendedTracks.orEmpty()
-            val chrome = rememberTrackListChrome(vm, recommended.take(8))
+            val chrome = rememberTrackListChrome(vm, recommended)
 
             MusicyPullToRefresh(isRefreshing = refreshing, onRefresh = { vm.refreshHome() }) {
             LazyColumn(
@@ -117,7 +120,11 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
                 }
 
                 item {
+                    val saved = library.valueOrNull
                     QuickAccessGrid(
+                        likedCover = vm.repo.resolveUrl(saved?.likedSongs?.firstOrNull()?.artworkUrl),
+                        recentCover = vm.repo.resolveUrl(feed?.recentlyPlayed?.firstOrNull()?.artworkUrl),
+                        playlistCover = vm.repo.resolveUrl(saved?.playlists?.firstNotNullOfOrNull { it.coverImageUrl }),
                         onLiked = nav::liked,
                         onDownloads = nav::downloads,
                         onRecent = { nav.collection(CollectionKind.RECENT) },
@@ -126,30 +133,31 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
                 }
 
                 if (data.dailyMixes.isNotEmpty()) {
-                    mixRow(
-                        title = "Made for you",
-                        subtitle = "Daily mixes built from what you play",
-                        mixes = data.dailyMixes,
-                        resolveArtwork = { vm.repo.resolveUrl(it.coverImageUrl ?: it.tracks?.firstOrNull()?.artworkUrl) },
-                        onOpen = { nav.mix(it.id) },
-                        onPlay = { vm.playMix(it) },
-                        onSeeAll = { nav.collection(CollectionKind.MIXES) }
-                    )
-                }
-
-                if (recommended.isNotEmpty()) {
-                    item { SectionHeader("Recommended for you", subtitle = "Based on your listening") }
-                    trackItems(
-                        tracks = recommended.take(8),
-                        likedIds = liked,
-                        chrome = chrome,
-                        currentTrackId = playback.currentTrack?.id,
-                        isPlaying = playback.isPlaying,
-                        resolveArtwork = { vm.repo.resolveUrl(it.artworkUrl) },
-                        onPlay = { index -> vm.play(recommended.take(8), index) },
-                        onToggleLike = { vm.toggleLike(it) },
-                        onMore = { actionTrack = it }
-                    )
+                    item {
+                        SectionHeader(
+                            "Made for you",
+                            subtitle = "Daily mixes built from what you play",
+                            onAction = { nav.collection(CollectionKind.MIXES) }
+                        )
+                    }
+                    item {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(data.dailyMixes.distinctBy { it.id }, key = { it.id }) { mix ->
+                                PlayableCover(
+                                    title = mix.name,
+                                    subtitle = mix.description ?: songCount(mix.trackCount),
+                                    coverUrl = vm.repo.resolveUrl(mix.coverImageUrl ?: mix.tracks?.firstOrNull()?.artworkUrl),
+                                    coverKey = CoverTransition.mix(mix.id),
+                                    onOpen = { nav.mix(mix.id) },
+                                    onPlay = { vm.playMix(mix) },
+                                    modifier = Modifier.size(width = 252.dp, height = 296.dp)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 val recentlyPlayed = feed?.recentlyPlayed.orEmpty()
@@ -163,16 +171,71 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
                     )
                 }
 
-                val newReleases = feed?.newReleases.orEmpty().ifEmpty { data.albums }
-                if (newReleases.isNotEmpty()) {
-                    albumGrid(
-                        title = "New releases",
-                        albums = newReleases,
-                        resolveArtwork = { vm.repo.resolveUrl(it.coverImageUrl) },
-                        onOpen = { nav.album(it.id) },
-                        onSeeAll = { nav.collection(CollectionKind.NEW_RELEASES) },
-                        maxItems = 6
-                    )
+                if (recommended.isNotEmpty()) {
+                    item { SectionHeader("Recommended for you", subtitle = "Based on your listening") }
+                    item {
+                        SongPages(
+                            tracks = recommended,
+                            currentTrackId = playback.currentTrack?.id,
+                            isPlaying = playback.isPlaying,
+                            likedIds = liked,
+                            chrome = chrome,
+                            resolveArtwork = { vm.repo.resolveUrl(it.artworkUrl) },
+                            onPlay = { index -> vm.play(recommended, index) },
+                            onToggleLike = { vm.toggleLike(it) },
+                            onMore = { actionTrack = it }
+                        )
+                    }
+                }
+
+                if (data.genres.isNotEmpty()) {
+                    item { SectionHeader("Categories", onAction = { nav.collection(CollectionKind.GENRES) }) }
+                    item {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(data.genres.distinctBy { it.name }, key = { it.name }) { genre ->
+                                GenreTile(
+                                    genre = genre,
+                                    coverUrl = vm.repo.resolveUrl(genre.covers.firstOrNull()),
+                                    onClick = { nav.genre(genre.name) },
+                                    modifier = Modifier.size(width = 168.dp, height = 124.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val newReleases = feed?.newReleases.orEmpty().ifEmpty { data.albums }.distinctBy { it.id }
+                newReleases.firstOrNull()?.let { newest ->
+                    item { SectionHeader("New releases", onAction = { nav.collection(CollectionKind.NEW_RELEASES) }) }
+                    item {
+                        PlayableCover(
+                            title = newest.title,
+                            subtitle = listOfNotNull(newest.artist?.name, newest.year).joinToString(" · "),
+                            coverUrl = vm.repo.resolveUrl(newest.coverImageUrl),
+                            coverKey = CoverTransition.album(newest.id),
+                            onOpen = { nav.album(newest.id) },
+                            onPlay = { vm.playAlbum(newest) },
+                            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(224.dp)
+                        )
+                    }
+                    if (newReleases.size > 1) {
+                        item {
+                            LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
+                                items(newReleases.drop(1), key = { it.id }) { album ->
+                                    MediaCard(
+                                        title = album.title,
+                                        subtitle = album.artist?.name,
+                                        imageUrl = vm.repo.resolveUrl(album.coverImageUrl),
+                                        onClick = { nav.album(album.id) },
+                                        coverKey = CoverTransition.album(album.id)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 val followedAlbums = feed?.followedAlbums.orEmpty()
@@ -226,30 +289,6 @@ fun HomeScreen(vm: MusicyViewModel, nav: Nav, userName: String) {
                         onSeeAll = { nav.collection(CollectionKind.PLAYLISTS) }
                     )
                 }
-
-                if (data.genres.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            "Browse categories",
-                            actionLabel = "All",
-                            onAction = { nav.collection(CollectionKind.GENRES) }
-                        )
-                    }
-                    item {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(data.genres.distinctBy { it.name }, key = { it.name }) { genre ->
-                                CategoryTile(
-                                    name = genre.name,
-                                    count = genre.count,
-                                    onClick = { nav.genre(genre.name) }
-                                )
-                            }
-                        }
-                    }
-                }
             }
             }
         }
@@ -302,44 +341,69 @@ private fun ContinueListeningCard(
 
 @Composable
 private fun QuickAccessGrid(
+    likedCover: String?,
+    recentCover: String?,
+    playlistCover: String?,
     onLiked: () -> Unit,
     onDownloads: () -> Unit,
     onRecent: () -> Unit,
     onPlaylists: () -> Unit
 ) {
+    val tiles: List<@Composable RowScope.() -> Unit> = listOf(
+        { QuickTile("Liked Songs", Icons.Default.Favorite, likedCover, Modifier.weight(1f), onLiked) },
+        { QuickTile("Downloads", Icons.Default.Download, null, Modifier.weight(1f), onDownloads) },
+        { QuickTile("Recent", Icons.Default.History, recentCover, Modifier.weight(1f), onRecent) },
+        { QuickTile("Playlists", Icons.Default.QueueMusic, playlistCover, Modifier.weight(1f), onPlaylists) }
+    )
+    // Two by two on a phone, one line where there is the width for it.
+    val perRow = if (LocalConfiguration.current.screenWidthDp >= 600) 4 else 2
     Column(
         modifier = Modifier.padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickTile("Liked Songs", Icons.Default.Favorite, Modifier.weight(1f), onLiked)
-            QuickTile("Downloads", Icons.Default.Download, Modifier.weight(1f), onDownloads)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickTile("Recent", Icons.Default.History, Modifier.weight(1f), onRecent)
-            QuickTile("Playlists", Icons.Default.QueueMusic, Modifier.weight(1f), onPlaylists)
+        tiles.chunked(perRow).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { it() } }
         }
     }
 }
 
+/** A shortcut. Its icon sits on the newest cover inside, once there is one. */
 @Composable
-private fun QuickTile(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun QuickTile(
+    label: String,
+    icon: ImageVector,
+    coverUrl: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
+            .pressScale(interaction, 0.965f)
             .clip(RoundedCornerShape(16.dp))
             .background(SurfaceVariant)
-            .clickable(onClick = onClick)
-            .heightIn(min = 54.dp)
-            .padding(horizontal = 16.dp),
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .height(60.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(60.dp).background(Primary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            if (coverUrl != null) {
+                Artwork(coverUrl, contentDescription = null, shape = RectangleShape, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+            }
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (coverUrl != null) Color.White else Primary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
         Text(
             label,
             style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp)
         )
     }
 }
@@ -420,41 +484,6 @@ private fun HomeHero(
             }
         }
     }
-}
-
-@Composable
-private fun CategoryTile(name: String, count: Int, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(width = 150.dp, height = 84.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Brush.linearGradient(categoryColors(name)))
-            .clickable(onClick = onClick)
-            .padding(12.dp)
-    ) {
-        Column(modifier = Modifier.align(Alignment.BottomStart)) {
-            Text(
-                name,
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                "$count tracks",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.8f)
-            )
-        }
-    }
-}
-
-/** Genres get a stable colour from their name, so the grid looks intentional. */
-internal fun categoryColors(name: String): List<Color> {
-    // Picked by hand: every one of these stays rich with white text on it.
-    val hues = listOf(258f, 282f, 312f, 338f, 6f, 22f, 172f, 196f, 212f, 232f)
-    val hue = hues[(name.lowercase().hashCode().toLong() and 0xFFFFFFFFL).mod(hues.size)]
-    return listOf(Color.hsl(hue, 0.48f, 0.36f), Color.hsl((hue + 24f) % 360f, 0.52f, 0.2f))
 }
 
 // -- reusable carousels ------------------------------------------------------

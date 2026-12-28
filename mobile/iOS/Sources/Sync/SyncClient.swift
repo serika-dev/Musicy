@@ -99,7 +99,7 @@ final class SyncClient: ObservableObject {
     }
 
     private func openStream() async throws {
-        let name = deviceName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "iPhone"
+        let name = MusicyAPI.queryValue(deviceName)
         let path = "api/sync/stream?deviceId=\(deviceId)&name=\(name)"
         guard var request = MusicyAPI.shared.makeRequest(path: path) else { throw APIError.invalidURL }
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")

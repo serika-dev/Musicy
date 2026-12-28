@@ -12,6 +12,7 @@ enum Route: Hashable {
     case liked
     case settings
     case profile
+    case downloads
     case collection(CollectionKind)
 }
 
@@ -27,7 +28,7 @@ enum CollectionKind: String, Hashable {
         case .recent: return "Recently played"
         case .followed: return "Followed artists"
         case .newReleases: return "New releases"
-        case .genres: return "Browse all"
+        case .genres: return "Categories"
         }
     }
 }
@@ -236,42 +237,6 @@ struct TrackRow: View {
             }
         }
         .frame(minHeight: 60)
-    }
-}
-
-/// Category tile for a genre. Colours are derived from the name so the grid
-/// stays stable between launches.
-struct CategoryTile: View {
-    let name: String
-    let count: Int?
-    var height: CGFloat = 96
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: Self.colors(for: name), startPoint: .topLeading, endPoint: .bottomTrailing)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.headline).foregroundColor(.white).lineLimit(2)
-                if let count {
-                    Text("\(count) tracks").font(.caption).foregroundColor(.white.opacity(0.85))
-                }
-            }
-            .padding(12)
-        }
-        .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    static func colors(for name: String) -> [Color] {
-        let palettes: [[Color]] = [
-            [Color(red: 0.49, green: 0.23, blue: 0.93), Color(red: 0.66, green: 0.33, blue: 0.97)],
-            [Color(red: 0.05, green: 0.65, blue: 0.91), Color(red: 0.39, green: 0.40, blue: 0.95)],
-            [Color(red: 0.86, green: 0.15, blue: 0.47), Color(red: 0.58, green: 0.20, blue: 0.92)],
-            [Color(red: 0.02, green: 0.59, blue: 0.41), Color(red: 0.08, green: 0.72, blue: 0.65)],
-            [Color(red: 0.92, green: 0.35, blue: 0.05), Color(red: 0.96, green: 0.62, blue: 0.04)],
-            [Color(red: 0.31, green: 0.27, blue: 0.90), Color(red: 0.02, green: 0.71, blue: 0.83)]
-        ]
-        let index = abs(name.hashValue) % palettes.count
-        return palettes[index]
     }
 }
 

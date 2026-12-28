@@ -43,7 +43,7 @@ struct AsyncContent<Value, Content: View>: View {
 
 /// The big button pauses what it started, and only restarts a different list.
 @MainActor
-private func playOrToggle(_ tracks: [Track]) {
+func playOrToggle(_ tracks: [Track]) {
     let player = AudioPlayer.shared
     if let current = player.currentTrack, tracks.contains(current) {
         if SyncClient.shared.isRemoteControlling {
@@ -57,9 +57,43 @@ private func playOrToggle(_ tracks: [Track]) {
 }
 
 @MainActor
-private func isPlayingAny(of tracks: [Track]) -> Bool {
+func isPlayingAny(of tracks: [Track]) -> Bool {
     guard AudioPlayer.shared.isPlaying, let current = AudioPlayer.shared.currentTrack else { return false }
     return tracks.contains(current)
+}
+
+/// Lists on Home may come without their songs; those are fetched first.
+@MainActor
+func playAlbum(_ album: Album) {
+    if let tracks = album.tracks, !tracks.isEmpty {
+        AudioPlayer.shared.play(tracks: tracks)
+        return
+    }
+    let id = album.id
+    Task { @MainActor in
+        startFetched((try? await MusicyAPI.shared.getAlbum(id: id))?.tracks)
+    }
+}
+
+@MainActor
+func playMix(_ mix: DailyMix) {
+    if let tracks = mix.tracks, !tracks.isEmpty {
+        AudioPlayer.shared.play(tracks: tracks)
+        return
+    }
+    let id = mix.id
+    Task { @MainActor in
+        startFetched((try? await MusicyAPI.shared.getDailyMix(id: id))?.tracks)
+    }
+}
+
+@MainActor
+private func startFetched(_ tracks: [Track]?) {
+    if let tracks, !tracks.isEmpty {
+        AudioPlayer.shared.play(tracks: tracks)
+    } else {
+        LibraryStore.shared.toast = "Couldn't play that right now"
+    }
 }
 
 private func countLabel(_ count: Int) -> String { count == 1 ? "1 track" : "\(count) tracks" }
@@ -514,74 +548,118 @@ struct DailyMixDetailView: View {
 
 struct GenreDetailView: View {
     let genre: String
+    @ObservedObject private var store = LibraryStore.shared
     @ObservedObject private var player = AudioPlayer.shared
     @State private var tracks: [Track] = []
     @State private var albums: [Album] = []
+    @State private var artists: [Artist] = []
     @State private var loaded = false
+    @State private var failed = false
     @State private var actionTrack: Track?
 
+    /// Known from the tile that led here, so the page opens complete.
+    private var known: Genre? {
+        store.genres.first(where: { $0.name.caseInsensitiveCompare(genre) == .orderedSame })
+    }
+
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                CategoryTile(name: genre, count: tracks.count, height: 140)
-
-                HStack(spacing: 14) {
-                    Button { player.play(tracks: tracks.shuffled()) } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                    }
-                    .buttonStyle(.bordered)
-                    Button { player.play(tracks: tracks) } label: {
-                        Image(systemName: "play.fill")
-                            .foregroundColor(.white)
-                            .padding(12)
-                            .background(Color.accentColor)
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if !albums.isEmpty {
-                    Text("Albums in \(genre)").font(.title3.bold())
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 14) {
-                            ForEach(albums) { album in
-                                NavigationLink(value: Route.album(album.id)) {
-                                    MediaCard(imageURL: album.coverImageUrl, title: album.title, subtitle: album.artist?.name)
-                                }
-                                .buttonStyle(.plain)
-                            }
+        ArtPage(
+            hero: HeroInfo(
+                title: genre,
+                artwork: known?.covers?.first ?? albums.first?.coverImageUrl ?? tracks.first?.artworkUrl,
+                tags: ["Category"],
+                meta: meta
+            ),
+            isPlaying: isPlayingAny(of: tracks),
+            onPlay: { playOrToggle(tracks) },
+            onShuffle: { player.play(tracks: tracks.shuffled()) },
+            actions: { QueueAllButton(tracks: tracks) }
+        ) {
+            if !albums.isEmpty {
+                Text("Albums").font(.title3.bold()).padding(.top, 4)
+                EdgeRow {
+                    ForEach(albums) { album in
+                        NavigationLink(value: Route.album(album.id)) {
+                            MediaCard(imageURL: album.coverImageUrl, title: album.title, subtitle: album.artist?.name)
                         }
+                        .buttonStyle(.plain)
                     }
-                }
-
-                Text("Songs").font(.title3.bold())
-                if !loaded {
-                    ProgressView().frame(maxWidth: .infinity).padding()
-                } else if tracks.isEmpty {
-                    EmptyStateView(title: "Nothing in \(genre) yet", message: "Try another category.")
-                }
-                ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    TrackRow(
-                        track: track,
-                        isCurrent: player.currentTrack?.id == track.id,
-                        action: { player.play(tracks: tracks, startAt: index) },
-                        onMore: { actionTrack = track }
-                    )
                 }
             }
-            .padding(.horizontal)
-            .clearsChrome()
+            if artists.count > 2 {
+                Text("Artists").font(.title3.bold()).padding(.top, 12)
+                EdgeRow {
+                    ForEach(artists) { artist in
+                        NavigationLink(value: Route.artist(artist.id)) {
+                            MediaCard(
+                                imageURL: artist.imageUrl,
+                                title: artist.name,
+                                subtitle: "Artist",
+                                circular: true,
+                                systemImage: "person.fill",
+                                width: 120
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if !tracks.isEmpty {
+                Text("Songs").font(.title3.bold()).padding(.top, 12)
+                CollectionRows(tracks: tracks, actionTrack: $actionTrack)
+            } else if !loaded {
+                ProgressView().frame(maxWidth: .infinity).padding(40)
+            } else if failed {
+                EmptyStateView(
+                    title: "Couldn't load this",
+                    message: "Check your connection and open it again.",
+                    systemImage: "exclamationmark.triangle"
+                )
+            } else {
+                EmptyStateView(title: "No songs here yet", message: "Nothing in the library is tagged \(genre).")
+            }
         }
-        .pageChrome()
-        .navigationTitle(genre)
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard !loaded else { return }
-            tracks = (try? await MusicyAPI.shared.getTracks(genre: genre))?.tracks ?? []
-            albums = (try? await MusicyAPI.shared.getAlbums(limit: 30, genre: genre))?.albums ?? []
-            loaded = true
-        }
+        .task { await load() }
         .sheet(item: $actionTrack) { TrackActionsSheet(track: $0) }
+    }
+
+    private var meta: String {
+        let count: Int = known?.count ?? tracks.count
+        return count > 0 ? "\(songCount(count)) · Most played first" : "Most played first"
+    }
+
+    @MainActor
+    private func load() async {
+        guard !loaded || failed else { return }
+        let name = genre
+        async let newTracks = try? await MusicyAPI.shared.getTracks(genre: name).tracks
+        async let newAlbums = try? await MusicyAPI.shared.getAlbums(limit: 30, genre: name).albums
+        let fetchedTracks: [Track]? = await newTracks
+        let fetchedAlbums: [Album]? = await newAlbums
+        guard !Task.isCancelled else { return }
+        tracks = fetchedTracks ?? []
+        albums = fetchedAlbums ?? []
+        artists = Self.leadingArtists(in: tracks)
+        failed = fetchedTracks == nil
+        loaded = true
+    }
+
+    /// Whoever has the most songs among the most played ones.
+    private static func leadingArtists(in tracks: [Track]) -> [Artist] {
+        var found: [Artist] = []
+        var counts: [String: Int] = [:]
+        for track in tracks {
+            guard let artist = track.artist, artist.imageUrl != nil else { continue }
+            if counts[artist.id] == nil { found.append(artist) }
+            counts[artist.id, default: 0] += 1
+        }
+        // Swift's sort does not promise to keep ties in order, so say it.
+        let ranked = found.enumerated().sorted { first, second in
+            let a = counts[first.element.id] ?? 0
+            let b = counts[second.element.id] ?? 0
+            return a == b ? first.offset < second.offset : a > b
+        }
+        return ranked.prefix(12).map { $0.element }
     }
 }
 
@@ -597,7 +675,8 @@ struct LikedSongsView: View {
         ArtPage(
             hero: HeroInfo(
                 title: "Liked Songs",
-                artwork: nil,
+                // Whatever was liked last; plain pink until there is something.
+                artwork: tracks.first?.artworkUrl,
                 subtitle: "Everything you've hearted",
                 meta: countLabel(tracks.count)
             ),
@@ -639,7 +718,7 @@ struct CollectionView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
-                if !loaded { ProgressView().frame(maxWidth: .infinity).padding() }
+                if !loaded, genres.isEmpty { ProgressView().frame(maxWidth: .infinity).padding() }
 
                 ForEach(albums) { album in
                     NavigationLink(value: Route.album(album.id)) {
@@ -665,12 +744,7 @@ struct CollectionView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                ForEach(genres) { genre in
-                    NavigationLink(value: Route.genre(genre.name)) {
-                        CategoryTile(name: genre.name, count: genre.count, height: 80)
-                    }
-                    .buttonStyle(.plain)
-                }
+                if !genres.isEmpty { GenreGrid(genres: genres) }
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                     TrackRow(
                         track: track,
@@ -712,7 +786,9 @@ struct CollectionView: View {
         case .playlists: playlists = (try? await api.getPlaylists(limit: 100))?.playlists ?? []
         case .mixes: mixes = (try? await api.getDailyMixes()) ?? []
         case .recent: tracks = (try? await api.getRecentlyPlayed()) ?? []
-        case .genres: genres = (try? await api.getGenres()) ?? []
+        case .genres:
+            genres = store.genres
+            if let fresh = try? await api.getGenres() { genres = fresh }
         }
         loaded = true
     }

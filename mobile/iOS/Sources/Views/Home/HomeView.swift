@@ -2,165 +2,40 @@ import SwiftUI
 
 struct HomeView: View {
     @ObservedObject private var store = LibraryStore.shared
-    @ObservedObject private var api = MusicyAPI.shared
+    @ObservedObject private var downloads = DownloadStore.shared
     @ObservedObject private var player = AudioPlayer.shared
     @ObservedObject private var nav = AppNavigator.shared
     @State private var actionTrack: Track?
 
     var body: some View {
         NavigationStack(path: nav.path(for: .home)) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 22) {
-                    greeting
-                    if player.currentTrack == nil, let saved = player.savedQueue, saved.isUsable {
-                        continueCard(saved)
-                    }
-                    quickAccess
-
-                    if let featured = store.feed?.featuredAlbum {
-                        featuredCard(featured)
-                    }
-
-                    if !store.genres.isEmpty {
-                        SectionHeader("Browse categories", seeAll: .collection(.genres))
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(store.genres) { genre in
-                                    NavigationLink(value: Route.genre(genre.name)) {
-                                        CategoryTile(name: genre.name, count: genre.count, height: 84)
-                                            .frame(width: 150)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.horizontal)
-                        }
-                    }
-
-                    if !store.dailyMixes.isEmpty {
-                        SectionHeader(
-                            "Made for you",
-                            subtitle: "Daily mixes built from what you play",
-                            seeAll: .collection(.mixes)
-                        )
-                        horizontalRow(store.dailyMixes) { mix in
-                            NavigationLink(value: Route.mix(mix.id)) {
-                                MediaCard(
-                                    imageURL: mix.coverImageUrl ?? mix.tracks?.first?.artworkUrl,
-                                    title: mix.name,
-                                    subtitle: mix.description ?? "\(mix.trackCount) tracks",
-                                    width: 164,
-                                    playAction: { player.play(tracks: mix.tracks ?? []) }
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    let recommended = Array((store.feed?.recommendedTracks ?? []).prefix(8))
-                    if !recommended.isEmpty {
-                        SectionHeader("Recommended for you", subtitle: "Based on your listening")
-                        VStack(spacing: 0) {
-                            ForEach(Array(recommended.enumerated()), id: \.element.id) { index, track in
-                                TrackRow(
-                                    track: track,
-                                    isCurrent: player.currentTrack?.id == track.id,
-                                    action: { player.play(tracks: recommended, startAt: index) },
-                                    onMore: { actionTrack = track }
-                                )
-                            }
-                        }
-                        .padding(.horizontal)
-                    }
-
-                    let recent = store.feed?.recentlyPlayed ?? store.recentlyPlayed
-                    if !recent.isEmpty {
-                        SectionHeader("Jump back in", seeAll: .collection(.recent))
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(alignment: .top, spacing: 14) {
-                                ForEach(Array(recent.enumerated()), id: \.element.id) { index, track in
-                                    Button {
-                                        player.play(tracks: recent, startAt: index)
-                                    } label: {
-                                        MediaCard(
-                                            imageURL: track.artworkUrl,
-                                            title: track.title,
-                                            subtitle: track.artistLine,
-                                            width: 134
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.horizontal)
-                        }
-                    }
-
-                    let newReleases = store.feed?.newReleases ?? store.albums
-                    if !newReleases.isEmpty {
-                        SectionHeader("New releases", seeAll: .collection(.newReleases))
-                        albumRow(newReleases)
-                    }
-
-                    if let followed = store.feed?.followedAlbums, !followed.isEmpty {
-                        SectionHeader("From artists you follow")
-                        albumRow(followed)
-                    }
-
-                    if let topArtists = store.feed?.topArtists, !topArtists.isEmpty {
-                        SectionHeader("Your top artists", seeAll: .collection(.artists))
-                        artistRow(topArtists)
-                    }
-
-                    if let discover = store.feed?.discoverAlbums, !discover.isEmpty {
-                        SectionHeader("Discover", subtitle: "Albums in genres you like")
-                        albumRow(discover)
-                    }
-
-                    if let suggested = store.feed?.recommendedArtists, !suggested.isEmpty {
-                        SectionHeader("Artists you might like")
-                        artistRow(suggested)
-                    }
-
-                    if !store.playlists.isEmpty {
-                        SectionHeader("Featured playlists", seeAll: .collection(.playlists))
-                        horizontalRow(store.playlists) { playlist in
-                            NavigationLink(value: Route.playlist(playlist.id)) {
-                                MediaCard(
-                                    imageURL: playlist.coverImageUrl,
-                                    title: playlist.name,
-                                    subtitle: "\(playlist.trackCount) tracks",
-                                    systemImage: "music.note.list"
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    if let error = store.errorMessage {
-                        EmptyStateView(title: "Can't load your feed", message: error, systemImage: "wifi.slash")
-                    }
+            GeometryReader { geometry in
+                let safeTop = geometry.safeAreaInsets.top
+                let screenHeight = geometry.size.height + safeTop + geometry.safeAreaInsets.bottom
+                // The same height as the top of an album page.
+                let heroHeight = min(geometry.size.width * 1.3, screenHeight * 0.52)
+                ScrollView {
+                    feed(heroHeight: heroHeight, safeTop: safeTop)
                 }
-                .padding(.vertical)
-                .clearsChrome()
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "music.note")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(Color.white)
-                            .frame(width: 30, height: 30)
-                            .background { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.accentColor) }
-                        Text("Musicy").font(.headline)
-                    }
-                    .fixedSize()
-                    .accessibilityElement(children: .combine)
+                .refreshable { await store.reload() }
+                .ignoresSafeArea(edges: .top)
+                // There is no bar here, so this is what keeps the clock legible.
+                .overlay(alignment: .top) {
+                    Color.clear
+                        .frame(height: 1)
+                        .background {
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.55), Color.black.opacity(0)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .ignoresSafeArea(edges: .top)
+                        }
+                        .allowsHitTesting(false)
                 }
-                ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
             }
-            .refreshable { await store.reload() }
+            .background { Color("Background").ignoresSafeArea() }
+            .toolbar(.hidden, for: .navigationBar)
             .task { await store.loadIfNeeded() }
             .musicyDestinations()
             .sheet(item: $actionTrack) { track in
@@ -169,14 +44,155 @@ struct HomeView: View {
         }
     }
 
-    private var greeting: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(Self.greetingText).font(.largeTitle.bold())
-            Text("Welcome back, \(store.profile?.label ?? api.userName)")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+    private func feed(heroHeight: CGFloat, safeTop: CGFloat) -> some View {
+        LazyVStack(alignment: .leading, spacing: 22) {
+            HomeHero(
+                greeting: Self.greetingText,
+                album: store.feed?.featuredAlbum,
+                height: heroHeight,
+                safeTop: safeTop
+            )
+            if player.currentTrack == nil, let saved = player.savedQueue, saved.isUsable {
+                continueCard(saved)
+            }
+            quickAccess
+            forYou
+            discovery
+            if let error = store.errorMessage {
+                EmptyStateView(title: "Can't load your feed", message: error, systemImage: "wifi.slash")
+            }
         }
-        .padding(.horizontal)
+        .clearsChrome()
+    }
+
+    /// Mixes, where you left off, and songs picked for you.
+    @ViewBuilder
+    private var forYou: some View {
+        if !store.dailyMixes.isEmpty {
+            SectionHeader(
+                "Made for you",
+                subtitle: "Daily mixes built from what you play",
+                seeAll: .collection(.mixes)
+            )
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    ForEach(store.dailyMixes) { mix in
+                        PlayableCover(
+                            title: mix.name,
+                            subtitle: mix.description ?? songCount(mix.trackCount),
+                            cover: mix.coverImageUrl ?? mix.tracks?.first?.artworkUrl,
+                            route: .mix(mix.id),
+                            onPlay: { playMix(mix) }
+                        )
+                        .frame(width: 252, height: 296)
+                    }
+                }
+                .padding(.horizontal)
+            }
+            .frame(height: 296)
+        }
+
+        let recent: [Track] = store.feed?.recentlyPlayed ?? store.recentlyPlayed
+        if !recent.isEmpty {
+            SectionHeader("Jump back in", seeAll: .collection(.recent))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    // Keyed by place: the same song may be in here twice.
+                    ForEach(Array(recent.enumerated()), id: \.offset) { index, track in
+                        Button {
+                            player.play(tracks: recent, startAt: index)
+                        } label: {
+                            MediaCard(
+                                imageURL: track.artworkUrl,
+                                title: track.title,
+                                subtitle: track.artistLine,
+                                width: 134
+                            )
+                        }
+                        .buttonStyle(PressableStyle(pressedScale: 0.965))
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+
+        let recommended: [Track] = store.feed?.recommendedTracks ?? []
+        if !recommended.isEmpty {
+            SectionHeader("Recommended for you", subtitle: "Based on your listening")
+            SongPages(tracks: recommended, onMore: { actionTrack = $0 })
+        }
+    }
+
+    /// Categories, what is new, and everything there is to browse from there.
+    @ViewBuilder
+    private var discovery: some View {
+        if !store.genres.isEmpty {
+            SectionHeader("Categories", seeAll: .collection(.genres))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(store.genres) { genre in
+                        GenreTile(genre: genre).frame(width: 168, height: 124)
+                    }
+                }
+                .padding(.horizontal)
+            }
+            .frame(height: 124)
+        }
+
+        let fresh: [Album] = store.feed?.newReleases ?? []
+        let releases: [Album] = fresh.isEmpty ? store.albums : fresh
+        if let newest = releases.first {
+            SectionHeader("New releases", seeAll: .collection(.newReleases))
+            PlayableCover(
+                title: newest.title,
+                subtitle: [newest.artist?.name, newest.year].compactMap { $0 }.joined(separator: " · "),
+                cover: newest.coverImageUrl,
+                route: .album(newest.id),
+                onPlay: { playAlbum(newest) }
+            )
+            .frame(height: 224)
+            .padding(.horizontal)
+            if releases.count > 1 { albumRow(Array(releases.dropFirst())) }
+        }
+        browsing
+    }
+
+    @ViewBuilder
+    private var browsing: some View {
+        if let followed = store.feed?.followedAlbums, !followed.isEmpty {
+            SectionHeader("From artists you follow")
+            albumRow(followed)
+        }
+
+        if let topArtists = store.feed?.topArtists, !topArtists.isEmpty {
+            SectionHeader("Your top artists", seeAll: .collection(.artists))
+            artistRow(topArtists)
+        }
+
+        if let discover = store.feed?.discoverAlbums, !discover.isEmpty {
+            SectionHeader("Discover", subtitle: "Albums in genres you like")
+            albumRow(discover)
+        }
+
+        if let suggested = store.feed?.recommendedArtists, !suggested.isEmpty {
+            SectionHeader("Artists you might like")
+            artistRow(suggested)
+        }
+
+        if !store.playlists.isEmpty {
+            SectionHeader("Featured playlists", seeAll: .collection(.playlists))
+            horizontalRow(store.playlists) { playlist in
+                NavigationLink(value: Route.playlist(playlist.id)) {
+                    MediaCard(
+                        imageURL: playlist.coverImageUrl,
+                        title: playlist.name,
+                        subtitle: "\(playlist.trackCount) tracks",
+                        systemImage: "music.note.list"
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private func continueCard(_ saved: SavedQueue) -> some View {
@@ -213,68 +229,54 @@ struct HomeView: View {
     private var quickAccess: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                quickTile("Liked Songs", "heart.fill", route: .liked)
-                quickTile("Recently played", "clock.arrow.circlepath", route: .collection(.recent))
+                quickTile("Liked Songs", "heart.fill", cover: store.likedSongs.first?.artworkUrl, route: .liked)
+                quickTile("Downloads", "arrow.down", cover: downloads.items.last?.track.artworkUrl, route: .downloads)
             }
             HStack(spacing: 8) {
-                quickTile("Playlists", "music.note.list", route: .collection(.playlists))
-                quickTile("Artists", "person.2.fill", route: .collection(.followed))
+                quickTile(
+                    "Recent",
+                    "clock.arrow.circlepath",
+                    cover: (store.feed?.recentlyPlayed ?? store.recentlyPlayed).first?.artworkUrl,
+                    route: .collection(.recent)
+                )
+                quickTile(
+                    "Playlists",
+                    "music.note.list",
+                    cover: store.playlists.compactMap { $0.coverImageUrl }.first,
+                    route: .collection(.playlists)
+                )
             }
         }
         .padding(.horizontal)
     }
 
-    private func quickTile(_ title: String, _ symbol: String, route: Route) -> some View {
+    /// A shortcut. Its icon sits on the newest cover inside, once there is one.
+    private func quickTile(_ title: String, _ symbol: String, cover: String?, route: Route) -> some View {
         NavigationLink(value: route) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .foregroundColor(.white)
-                    .frame(width: 34, height: 34)
-                    .background(Color.accentColor)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                Text(title).font(.subheadline.bold()).lineLimit(1)
-                Spacer()
-            }
-            .padding(8)
-            .background(Color("Surface"))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func featuredCard(_ album: Album) -> some View {
-        NavigationLink(value: Route.album(album.id)) {
-            ZStack(alignment: .bottom) {
-                Artwork(url: album.coverImageUrl, cornerRadius: 16)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 190)
-                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("FEATURED").font(.caption2.bold()).foregroundColor(.accentColor)
-                        Text(album.title).font(.title2.bold()).foregroundColor(.white).lineLimit(2)
-                        Text(album.artist?.name ?? "").font(.subheadline).foregroundColor(.white.opacity(0.8))
+            HStack(spacing: 12) {
+                ZStack {
+                    Color.accentColor.opacity(0.16)
+                    if let url = MusicyAPI.shared.absoluteURL(cover) {
+                        CoverImage(url: url) { Color.clear }
+                        Color.black.opacity(0.42)
                     }
-                    Spacer()
-                    Button {
-                        player.play(tracks: album.tracks ?? [])
-                    } label: {
-                        Image(systemName: "play.fill")
-                            .font(.title3)
-                            .foregroundColor(.white)
-                            .padding(14)
-                            .background(Color.accentColor)
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
+                    Image(systemName: symbol)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(cover == nil ? Color.accentColor : Color.white)
                 }
-                .padding(16)
+                .frame(width: 60, height: 60)
+                .clipped()
+                Text(title)
+                    .font(.subheadline.bold())
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
             }
-            .frame(height: 190)
+            .background(Color("Surface"))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .padding(.horizontal)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle(pressedScale: 0.965))
     }
 
     private func albumRow(_ albums: [Album]) -> some View {
@@ -323,6 +325,101 @@ struct HomeView: View {
     }
 }
 
+/// Home opens on one record, edge to edge, with the greeting laid over it. The
+/// page picks up that cover's colours at the seam and settles to near-black.
+private struct HomeHero: View {
+    let greeting: String
+    let album: Album?
+    let height: CGFloat
+    let safeTop: CGFloat
+
+    @State private var loadedPalette: ArtPalette?
+
+    private var cover: String? { album?.coverImageUrl }
+
+    var body: some View {
+        if let album {
+            let palette = ArtPaletteStore.cached(cover) ?? loadedPalette ?? ArtPalette.standard
+            ZStack(alignment: .bottomTrailing) {
+                NavigationLink(value: Route.album(album.id)) {
+                    picture(album, palette)
+                }
+                .buttonStyle(.plain)
+
+                PageCircleButton(
+                    systemImage: "play.fill",
+                    label: "Play \(album.title)",
+                    size: 60,
+                    filled: true,
+                    action: { playAlbum(album) }
+                )
+                .padding(.trailing, 16)
+                .padding(.bottom, 4)
+            }
+            .overlay(alignment: .top) { header }
+            .environment(\.artPalette, palette)
+            .animation(.easeInOut(duration: 0.5), value: palette)
+            .task(id: cover) { loadedPalette = await ArtPaletteStore.load(cover) }
+        } else {
+            header
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Text(greeting)
+                .font(.title.weight(.heavy))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            ProfileButton()
+        }
+        .padding(.horizontal)
+        .padding(.top, safeTop + 10)
+    }
+
+    private func picture(_ album: Album, _ palette: ArtPalette) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(
+                colors: [palette.background, Color("Background")],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            MeltedArtwork(artwork: album.coverImageUrl, palette: palette)
+            // The greeting needs more help than the clock alone.
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.55), location: 0),
+                    .init(color: .black.opacity(0), location: 0.4)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Featured")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(palette.accent)
+                Text(album.title)
+                    .font(.largeTitle.weight(.black))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                Text(album.artist?.name ?? "")
+                    .foregroundStyle(Color.white.opacity(0.82))
+                    .lineLimit(1)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.leading, 16)
+            .padding(.trailing, 92)
+            .padding(.bottom, 4)
+        }
+        .frame(height: height)
+        .contentShape(Rectangle())
+    }
+}
+
 /// Registers every `Route` once so each tab's stack can push the same screens.
 extension View {
     func musicyDestinations() -> some View {
@@ -350,6 +447,7 @@ private struct RoutePage: View {
             case .liked: LikedSongsView()
             case .settings: SettingsView()
             case .profile: ProfileView()
+            case .downloads: DownloadsView()
             case let .collection(kind): CollectionView(kind: kind)
             }
         }

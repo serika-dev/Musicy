@@ -22,15 +22,13 @@ struct SearchView: View {
     @State private var actionTrack: Track?
     @State private var recents: [String] = SearchHistory.load()
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
-
     var body: some View {
         NavigationStack(path: nav.path(for: .search)) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if query.isEmpty {
                         recentSearches
-                        browseAll
+                        categories
                     } else if isSearching {
                         ProgressView().frame(maxWidth: .infinity).padding(40)
                     } else if let results {
@@ -86,61 +84,71 @@ struct SearchView: View {
         }
     }
 
-    /// The genre grid the web app shows on an empty search.
     /// The last few queries, so the tab is useful before you type anything.
     @ViewBuilder
     private var recentSearches: some View {
         if !recents.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Recent searches").font(.title2.bold())
+                    Text("Recent searches").font(.title3.bold())
                     Spacer()
                     Button("Clear") { recents = SearchHistory.clear() }
                         .font(.subheadline)
                 }
                 .padding(.horizontal)
 
-                ForEach(recents, id: \.self) { entry in
-                    HStack(spacing: 12) {
-                        Image(systemName: "clock.arrow.circlepath").foregroundColor(.secondary)
-                        Text(entry).lineLimit(1)
-                        Spacer()
-                        Button {
-                            recents = SearchHistory.remove(entry)
-                        } label: {
-                            Image(systemName: "xmark").font(.caption).foregroundColor(.secondary)
-                        }
-                        .buttonStyle(.plain)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(recents, id: \.self) { entry in recentPill(entry) }
                     }
                     .padding(.horizontal)
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                    .onTapGesture { query = entry }
                 }
             }
         }
     }
 
-    private var browseAll: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Browse all").font(.title2.bold()).padding(.horizontal)
-            if store.genres.isEmpty {
+    private func recentPill(_ entry: String) -> some View {
+        HStack(spacing: 0) {
+            Button { query = entry } label: {
+                Text(entry)
+                    .font(.subheadline)
+                    .lineLimit(1)
+                    .frame(maxWidth: 200)
+                    .fixedSize()
+                    .padding(.leading, 16)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint("Searches again")
+            Button { recents = SearchHistory.remove(entry) } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 42, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Remove \(entry) from recent searches")
+        }
+        .buttonStyle(.plain)
+        .background { Capsule().fill(Color("Surface")) }
+    }
+
+    @ViewBuilder
+    private var categories: some View {
+        if store.genres.isEmpty {
+            if recents.isEmpty {
                 EmptyStateView(
                     title: "Search Musicy",
                     message: "Find songs, albums, artists and playlists across the library.",
                     systemImage: "magnifyingglass"
                 )
-            } else {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(store.genres) { genre in
-                        NavigationLink(value: Route.genre(genre.name)) {
-                            CategoryTile(name: genre.name, count: genre.count)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal)
             }
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Categories").font(.title3.bold())
+                GenreGrid(genres: store.genres)
+            }
+            .padding(.horizontal)
         }
     }
 

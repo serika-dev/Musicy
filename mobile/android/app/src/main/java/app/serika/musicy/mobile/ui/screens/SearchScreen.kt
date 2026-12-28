@@ -7,16 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
@@ -36,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -236,14 +232,9 @@ private fun BrowseCategories(
         return
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = LocalChromeInset.current),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    GenreGrid(vm, nav, genres, PaddingValues(top = 12.dp, bottom = LocalChromeInset.current)) {
         if (recents.isNotEmpty()) {
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -253,74 +244,51 @@ private fun BrowseCategories(
                         )
                         TextButton(onClick = onClearHistory) { Text("Clear") }
                     }
-                    recents.forEach { entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onRecent(entry) }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.History,
-                                contentDescription = null,
-                                tint = OnSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                entry,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(onClick = { onForget(entry) }, modifier = Modifier.size(32.dp)) {
-                                Icon(
-                                    Icons.Default.Clear,
-                                    contentDescription = "Remove \"$entry\" from recent searches",
-                                    tint = OnSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(recents, key = { it }) { entry ->
+                            RecentSearch(entry, onOpen = { onRecent(entry) }, onForget = { onForget(entry) })
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
-
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
-            Text(
-                "Browse all",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-        }
-        items(genres.distinctBy { it.name }, key = { it.name }) { genre ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(96.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Brush.linearGradient(categoryColors(genre.name)))
-                    .clickable { nav.genre(genre.name) }
-                    .padding(14.dp)
-            ) {
+        if (genres.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    genre.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "${genre.count} tracks",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.align(Alignment.BottomStart)
+                    "Categories",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.padding(top = if (recents.isEmpty()) 0.dp else 10.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun RecentSearch(text: String, onOpen: () -> Unit, onForget: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(SurfaceVariant)
+            .clickable(onClickLabel = "Search again", onClick = onOpen)
+            .height(44.dp)
+            .padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 200.dp)
+        )
+        IconButton(onClick = onForget, modifier = Modifier.size(44.dp)) {
+            Icon(
+                Icons.Default.Clear,
+                contentDescription = "Remove \"$text\" from recent searches",
+                tint = OnSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

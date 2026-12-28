@@ -14,6 +14,23 @@ wrapper, which has been removed from the repository.
 
 ---
 
+## [1.9.1]
+
+### Changed
+- **Categories.** Every category wears a cover from one of its most played
+  albums, and no two lead with the same one. A category now opens like an
+  album: cover, play, shuffle, its albums, artists and songs.
+- **Home.** Large cards for your daily mixes and the newest release, songs in
+  pages you swipe through, and shortcuts that show the newest cover inside.
+- **Library, Downloads and Search.** Liked Songs, Downloads and Recent are cover
+  tiles. Downloads has its own cover header, and asks before removing
+  everything. Recent searches are a single row.
+
+### Fixed
+- iPhone: categories and searches containing "&" or "+" were cut off.
+
+---
+
 ## [1.9.0]
 
 ### Changed

@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +55,7 @@ fun LibraryScreen(vm: MusicyViewModel, nav: Nav) {
     val library by vm.library.collectAsState()
     val liked by vm.likedTrackIds.collectAsState()
     val playback by vm.playback.collectAsState()
+    val downloads by vm.repo.downloads.collectAsState(initial = emptyList())
     val refreshing by vm.libraryRefreshing.collectAsState()
     var tab by remember { mutableStateOf(LibraryTab.PLAYLISTS) }
     val profile by vm.profile.collectAsState()
@@ -94,26 +94,25 @@ fun LibraryScreen(vm: MusicyViewModel, nav: Nav) {
 
                 LazyColumn(contentPadding = PaddingValues(bottom = LocalChromeInset.current)) {
                     item {
-                        Column {
-                            PinnedRow(
-                                title = "Liked Songs",
-                                subtitle = "${data.likedSongs.size} songs",
-                                icon = Icons.Default.Favorite,
-                                onClick = nav::liked
+                        Row(
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PlaceTile(
+                                "Liked Songs", songCount(data.likedSongs.size), Icons.Default.Favorite,
+                                vm.repo.resolveUrl(data.likedSongs.firstOrNull()?.artworkUrl),
+                                Modifier.weight(1f), nav::liked
                             )
-                            PinnedRow(
-                                title = "Downloads",
-                                subtitle = "Available offline",
-                                icon = Icons.Default.Download,
-                                onClick = nav::downloads
+                            PlaceTile(
+                                "Downloads", songCount(downloads.size), Icons.Default.Download,
+                                vm.repo.resolveUrl(downloads.firstOrNull()?.track?.artworkUrl),
+                                Modifier.weight(1f), nav::downloads
                             )
-                            PinnedRow(
-                                title = "Recently played",
-                                subtitle = "${data.recentlyPlayed.size} songs",
-                                icon = Icons.Default.History,
-                                onClick = { nav.collection(CollectionKind.RECENT) }
-                            )
-                            MusicyDivider(Modifier.padding(vertical = 8.dp))
+                            PlaceTile(
+                                "Recent", songCount(data.recentlyPlayed.size), Icons.Default.History,
+                                vm.repo.resolveUrl(data.recentlyPlayed.firstOrNull()?.artworkUrl),
+                                Modifier.weight(1f)
+                            ) { nav.collection(CollectionKind.RECENT) }
                         }
                     }
 
@@ -224,33 +223,37 @@ fun LibraryScreen(vm: MusicyViewModel, nav: Nav) {
     TrackActionsHost(vm = vm, nav = nav, selected = actionTrack, onDismiss = { actionTrack = null })
 }
 
+/** One of the places that are always in the library, under its newest cover. */
 @Composable
-private fun PinnedRow(
+private fun PlaceTile(
     title: String,
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    coverUrl: String?,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(SurfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
+    CoverTile(title, coverUrl, onClick, modifier.height(138.dp), corner = 20.dp) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.padding(12.dp).size(24.dp)
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.8f),
+                maxLines = 1
+            )
         }
     }
 }

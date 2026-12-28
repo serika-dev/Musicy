@@ -204,7 +204,9 @@ data class DailyMix(
 @Serializable
 data class Genre(
     val name: String,
-    val count: Int = 0
+    val count: Int = 0,
+    /** Covers of its most played albums. Empty from servers older than 1.9.1. */
+    val covers: List<String> = emptyList()
 )
 
 @Serializable

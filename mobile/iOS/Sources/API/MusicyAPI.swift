@@ -57,6 +57,18 @@ final class MusicyAPI: ObservableObject {
         userName = ""
     }
 
+    /// Letters, digits and the four marks that never mean anything in a URL.
+    /// `.urlQueryAllowed` describes a whole query, so it leaves "&" and "+"
+    /// alone and "Alternative & Indie" arrives as "Alternative ".
+    private static let plainCharacters = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
+
+    /// One value, safe to put after "=" in a query string.
+    static func queryValue(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: plainCharacters) ?? ""
+    }
+
     func fullURL(path: String) -> URL? {
         let normalized = normalizedBaseURL
         guard !normalized.isEmpty else { return nil }
@@ -167,9 +179,7 @@ final class MusicyAPI: ObservableObject {
 
     func getAlbums(limit: Int = 40, offset: Int = 0, genre: String? = nil) async throws -> AlbumsResponse {
         var path = "api/albums?limit=\(limit)&offset=\(offset)"
-        if let genre, let encoded = genre.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-            path += "&genre=\(encoded)"
-        }
+        if let genre { path += "&genre=\(Self.queryValue(genre))" }
         return try await decode(AlbumsResponse.self, path: path)
     }
 
@@ -238,9 +248,7 @@ final class MusicyAPI: ObservableObject {
 
     func getTracks(limit: Int = 100, offset: Int = 0, genre: String? = nil) async throws -> TracksResponse {
         var path = "api/tracks?limit=\(limit)&offset=\(offset)"
-        if let genre, let encoded = genre.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-            path += "&genre=\(encoded)"
-        }
+        if let genre { path += "&genre=\(Self.queryValue(genre))" }
         return try await decode(TracksResponse.self, path: path)
     }
 
@@ -266,8 +274,7 @@ final class MusicyAPI: ObservableObject {
     }
 
     func search(query: String) async throws -> SearchResponse {
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        return try await decode(SearchResponse.self, path: "api/search?q=\(encoded)&limit=20")
+        try await decode(SearchResponse.self, path: "api/search?q=\(Self.queryValue(query))&limit=20")
     }
 
     // MARK: - Playlists
