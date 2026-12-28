@@ -139,7 +139,8 @@ interface ArtHeroProps {
   isPlaying: boolean;
   canPlay: boolean;
   onPlay: () => void;
-  onShuffle: () => void;
+  /** Left out for a single song: there is nothing to shuffle. */
+  onShuffle?: () => void;
   /** Set where the page has no other h1. */
   heading?: boolean;
   /** Round buttons before shuffle and play. */
@@ -300,17 +301,24 @@ export function ArtHero({
               the right thumb. */}
           <div className="mt-3.5 flex items-center gap-2.5 lg:mt-6 lg:gap-3">
             {actions}
-            <button
-              type="button"
-              onClick={onShuffle}
-              disabled={!canPlay}
-              aria-label="Shuffle play"
-              title="Shuffle play"
-              className="springy ml-auto flex size-12 cursor-pointer items-center justify-center rounded-full text-[var(--art-accent)] outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white disabled:opacity-45 lg:-order-1 lg:ml-0"
-            >
-              <Shuffle className="size-6" />
-            </button>
-            {playButton("size-[4.125rem] lg:-order-2 [&_svg]:size-8")}
+            {onShuffle && (
+              <button
+                type="button"
+                onClick={onShuffle}
+                disabled={!canPlay}
+                aria-label="Shuffle play"
+                title="Shuffle play"
+                className="springy ml-auto flex size-12 cursor-pointer items-center justify-center rounded-full text-[var(--art-accent)] outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white disabled:opacity-45 lg:-order-1 lg:ml-0"
+              >
+                <Shuffle className="size-6" />
+              </button>
+            )}
+            {playButton(
+              cn(
+                "size-[4.125rem] lg:-order-2 [&_svg]:size-8",
+                !onShuffle && "ml-auto lg:ml-0",
+              ),
+            )}
           </div>
           <div className="mt-4 h-px bg-[color-mix(in_srgb,var(--art-soft)_45%,transparent)] lg:mt-6" />
         </div>
