@@ -4,7 +4,7 @@ import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persist
 import { type Query, QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 import { useSession } from "next-auth/react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 const PREFIX = "musicy:rq:"
 const DAY = 24 * 60 * 60 * 1000
@@ -77,11 +77,17 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
     })
   }, [userId])
 
-  // Signed out: drop the cache in memory and on disk.
+  // Signed out: drop the saved copy, and what is in memory if someone was signed
+  // in here. Reset rather than clear: clearing also removes queries the open page
+  // is waiting on, and it would then show its placeholder forever.
+  const hadUser = useRef(false)
   useEffect(() => {
-    if (status === "unauthenticated") {
-      queryClient.clear()
-      clearPersisted()
+    if (status === "authenticated") hadUser.current = true
+    if (status !== "unauthenticated") return
+    clearPersisted()
+    if (hadUser.current) {
+      hadUser.current = false
+      queryClient.resetQueries()
     }
   }, [status, queryClient])
 
