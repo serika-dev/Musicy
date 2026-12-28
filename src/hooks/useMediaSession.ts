@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { creditsText } from '@/components/shared/artist-credits'
+import { artworkUrl } from '@/lib/image-url'
 import type { Track } from '@/types/track'
 
 interface UseMediaSessionProps {
@@ -13,150 +15,126 @@ interface UseMediaSessionProps {
   onNextTrack: () => void
   onPreviousTrack: () => void
   onSeekTo: (time: number) => void
+  onStop: () => void
 }
 
-export function useMediaSession({
-  currentTrack,
-  isPlaying,
-  currentTime,
-  duration,
-  onPlay,
-  onPause,
-  onNextTrack,
-  onPreviousTrack,
-  onSeekTo,
-}: UseMediaSessionProps) {
-  
+/** What the system's skip buttons jump by when they don't say. */
+const SKIP_SECONDS = 10
+
+/**
+ * The song on the lock screen, in the notification, on headphones, watches and
+ * keyboards, and their buttons back to the player.
+ */
+export function useMediaSession(props: UseMediaSessionProps) {
+  const { currentTrack, isPlaying, currentTime, duration } = props
+
+  // The buttons always reach the latest state without being set up again.
+  const latest = useRef(props)
+  latest.current = props
+
   // Update document title with current track info
   useEffect(() => {
     if (currentTrack) {
-      const title = `${currentTrack.title} • ${currentTrack.artist.name} • Musicy`
+      const artist = creditsText(currentTrack) || currentTrack.artist.name
+      const title = `${currentTrack.title} • ${artist} • Musicy`
       document.title = isPlaying ? `▶️ ${title}` : `⏸️ ${title}`
     } else {
       document.title = 'Musicy - Lossless Music Streaming'
     }
-    
-    // Cleanup on unmount
+
     return () => {
       document.title = 'Musicy - Lossless Music Streaming'
     }
   }, [currentTrack, isPlaying])
 
-  // Media Session API integration
   useEffect(() => {
-    if (!('mediaSession' in navigator)) {
-      console.warn('Media Session API not supported')
+    if (!('mediaSession' in navigator)) return
+    if (!currentTrack) {
+      navigator.mediaSession.metadata = null
       return
     }
+    // Size and format are left out: covers vary, and a wrong claim makes some
+    // systems pick no picture at all.
+    const cover = artworkUrl(
+      currentTrack.coverImageUrl || currentTrack.album?.coverImageUrl,
+      640,
+    )
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: currentTrack.title,
+      artist: creditsText(currentTrack) || currentTrack.artist.name,
+      album: currentTrack.album?.title ?? currentTrack.podcast?.title ?? '',
+      artwork: cover ? [{ src: new URL(cover, window.location.origin).href }] : [],
+    })
+  }, [currentTrack])
 
-    if (currentTrack) {
-      // Set media metadata
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: currentTrack.title,
-        artist: currentTrack.artist.name,
-        album: currentTrack.album?.title || 'Unknown Album',
-        artwork: currentTrack.album?.coverImageUrl ? [
-          {
-            src: currentTrack.album.coverImageUrl,
-            sizes: '512x512',
-            type: 'image/jpeg',
-          },
-          {
-            src: currentTrack.album.coverImageUrl,
-            sizes: '256x256', 
-            type: 'image/jpeg',
-          },
-          {
-            src: currentTrack.album.coverImageUrl,
-            sizes: '128x128',
-            type: 'image/jpeg',
-          }
-        ] : [
-          {
-            src: '/favicon.ico',
-            sizes: '48x48',
-            type: 'image/x-icon',
-          }
-        ],
-      })
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return
+    navigator.mediaSession.playbackState = !currentTrack
+      ? 'none'
+      : isPlaying
+        ? 'playing'
+        : 'paused'
+  }, [currentTrack, isPlaying])
 
-      // Set playback state
-      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'
-
-      // Set position state if available
-      // While a new track loads, currentTime can still hold the previous
-      // track's position (or the new duration lags behind), and the browser
-      // throws if position > duration — so clamp it and never let it throw.
-      if (Number.isFinite(duration) && duration > 0) {
-        const position = Number.isFinite(currentTime)
-          ? Math.min(Math.max(currentTime, 0), duration)
-          : 0
-        try {
-          navigator.mediaSession.setPositionState({
-            duration,
-            playbackRate: 1,
-            position,
-          })
-        } catch {
-          // Some browsers reject transient states; the next update fixes it.
-        }
-      }
-    } else {
-      // Clear metadata when no track
-      navigator.mediaSession.metadata = null
-      navigator.mediaSession.playbackState = 'none'
+  // The system counts along by itself, so it only needs to hear when the
+  // position is not where it would expect: a seek, a pause, another song.
+  const reported = useRef<{ key: string; position: number; at: number } | null>(null)
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !currentTrack) return
+    if (!Number.isFinite(duration) || duration <= 0) return
+    // While a new track loads, currentTime can still hold the previous track's
+    // position, and the browser throws if it is past the end.
+    const position = Number.isFinite(currentTime)
+      ? Math.min(Math.max(currentTime, 0), duration)
+      : 0
+    const key = `${currentTrack.id}:${duration}:${isPlaying}`
+    const last = reported.current
+    const now = performance.now()
+    if (last?.key === key) {
+      const expected = last.position + (isPlaying ? (now - last.at) / 1000 : 0)
+      if (Math.abs(expected - position) < 1.5) return
+    }
+    reported.current = { key, position, at: now }
+    try {
+      navigator.mediaSession.setPositionState({ duration, playbackRate: 1, position })
+    } catch {
+      // Some browsers reject transient states; the next update fixes it.
     }
   }, [currentTrack, isPlaying, currentTime, duration])
 
-  // Set up media session action handlers
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
-
-    const handlePlay = () => {
-      console.log('🎮 Media Session: Play')
-      onPlay()
+    const skip = (seconds: number) => {
+      const { currentTime, duration, onSeekTo } = latest.current
+      const end = duration > 0 ? duration : Number.POSITIVE_INFINITY
+      onSeekTo(Math.min(end, Math.max(0, currentTime + seconds)))
     }
-
-    const handlePause = () => {
-      console.log('🎮 Media Session: Pause')
-      onPause()
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ['play', () => latest.current.onPlay()],
+      ['pause', () => latest.current.onPause()],
+      ['stop', () => latest.current.onStop()],
+      ['nexttrack', () => latest.current.onNextTrack()],
+      ['previoustrack', () => latest.current.onPreviousTrack()],
+      ['seekto', ({ seekTime }) => seekTime !== undefined && latest.current.onSeekTo(seekTime)],
+    ]
+    // iPhones show skip buttons *instead of* previous/next once these are set,
+    // which is right for an episode and wrong for a song.
+    if (currentTrack?.podcast) {
+      handlers.push(
+        ['seekbackward', ({ seekOffset }) => skip(-(seekOffset ?? SKIP_SECONDS))],
+        ['seekforward', ({ seekOffset }) => skip(seekOffset ?? SKIP_SECONDS)],
+      )
     }
-
-    const handleNextTrack = () => {
-      console.log('🎮 Media Session: Next track')
-      onNextTrack()
-    }
-
-    const handlePreviousTrack = () => {
-      console.log('🎮 Media Session: Previous track')
-      onPreviousTrack()
-    }
-
-    const handleSeekTo = (details: { seekTime?: number }) => {
-      if (details.seekTime !== undefined) {
-        console.log('🎮 Media Session: Seek to', details.seekTime)
-        onSeekTo(details.seekTime)
-      }
-    }
-
-    // Set action handlers
-    navigator.mediaSession.setActionHandler('play', handlePlay)
-    navigator.mediaSession.setActionHandler('pause', handlePause)
-    navigator.mediaSession.setActionHandler('nexttrack', handleNextTrack)
-    navigator.mediaSession.setActionHandler('previoustrack', handlePreviousTrack)
-    navigator.mediaSession.setActionHandler('seekto', handleSeekTo)
-
-    // Cleanup
-    return () => {
+    const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
       try {
-        navigator.mediaSession.setActionHandler('play', null)
-        navigator.mediaSession.setActionHandler('pause', null)
-        navigator.mediaSession.setActionHandler('nexttrack', null)
-        navigator.mediaSession.setActionHandler('previoustrack', null)
-        navigator.mediaSession.setActionHandler('seekto', null)
-      } catch (error) {
-        console.warn('Error cleaning up media session handlers:', error)
+        navigator.mediaSession.setActionHandler(action, handler)
+      } catch {
+        // This browser doesn't know the action; the others still work.
       }
     }
-  }, [onPlay, onPause, onNextTrack, onPreviousTrack, onSeekTo])
+    for (const [action, handler] of handlers) set(action, handler)
+    return () => {
+      for (const [action] of handlers) set(action, null)
+    }
+  }, [currentTrack?.podcast])
 }

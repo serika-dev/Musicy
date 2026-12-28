@@ -3,30 +3,26 @@
 import { useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ChevronLeft,
+  Check,
   ChevronRight,
   ExternalLink,
-  Heart,
   Music,
-  Pause,
-  Play,
   Share,
   User,
-  Users,
+  UserPlus,
 } from "lucide-react";
 import Link from "next/link";
 import { artworkUrl } from "@/lib/image-url";
 import { useParams, useRouter } from "next/navigation";
-import { ArtistImage } from "@/components/artist-image";
+import { ArtPage, ArtHero, ArtHeroSkeleton } from "@/components/art-page";
+import { GlassButton } from "@/components/glass-button";
 import { ShareMenu } from "@/components/share-menu";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TrackListSkeleton } from "@/components/shared/skeletons";
 import { TrackListItem } from "@/components/track-list-item";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { type Artist, useArtist } from "@/hooks/useArtists";
-import { cn } from "@/lib/utils";
 
 export default function ArtistPage() {
   const params = useParams();
@@ -34,8 +30,15 @@ export default function ArtistPage() {
 
   const queryClient = useQueryClient();
   const { data: artist, isLoading, error } = useArtist(artistId);
-  const { playTrack, isCurrentTrack, isPlaying, currentTrack } =
-    useMusicPlayer();
+  const {
+    playTrack,
+    isCurrentTrack,
+    isPlaying,
+    currentTrack,
+    togglePlayPause,
+    isShuffle,
+    toggleShuffle,
+  } = useMusicPlayer();
   const router = useRouter();
 
   // Optimistic follow/unfollow
@@ -112,7 +115,7 @@ export default function ArtistPage() {
   if (isLoading) {
     return (
       <div className="space-y-8">
-        <div className="h-[40vh] w-full animate-pulse rounded-3xl bg-muted lg:h-[45vh]" />
+        <ArtHeroSkeleton />
         <TrackListSkeleton count={8} />
       </div>
     );
@@ -151,164 +154,82 @@ export default function ArtistPage() {
     }
   };
 
+  const isArtistPlaying =
+    isPlaying &&
+    !!currentTrack &&
+    !!artist.tracks?.some((t) => t.id === currentTrack.id);
+
+  const handleShuffle = () => {
+    if (topTracks.length === 0) return;
+    if (!isShuffle) toggleShuffle();
+    playTrack(topTracks[Math.floor(Math.random() * topTracks.length)], topTracks, {
+      type: "standalone",
+      name: `${artist.name} - Top Tracks`,
+    });
+  };
+
   return (
-    <div className="relative flex flex-col space-y-6">
-      {/* Immersive Header Background */}
-      {/* Grows with its content instead of clipping: a tall minimum, but a
-          long title just makes the hero taller. */}
-      <div className="relative flex items-end w-full min-h-[clamp(17rem,40vh,25rem)] overflow-hidden rounded-3xl shadow-xl border border-white/5">
-        <div className="absolute inset-0 bg-neutral-900" />
-        {artist.imageUrl ? (
-          <div className="absolute inset-0">
-            <img
-              src={artworkUrl(artist.imageUrl, 1080)}
-              alt=""
-              className="w-full h-full object-cover blur-2xl opacity-40 scale-110"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-background via-background/20 to-transparent" />
-          </div>
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-primary/20 to-background" />
-        )}
-
-        {/* Content Overlay */}
-        <div className="relative w-full p-6 lg:p-12 flex flex-col items-start lg:flex-row lg:items-end lg:gap-10">
-          <div className="shrink-0 w-48 h-48 lg:w-64 lg:h-64 rounded-full overflow-hidden shadow-2xl border-4 border-background/20 mb-6 lg:mb-0 relative group">
-            <ArtistImage
-              artistId={artist.id}
-              artistImageUrl={artist.imageUrl}
-              artistName={artist.name}
-              className="w-full h-full object-cover"
-              fallbackClassName="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-400 to-orange-600"
-            />
-          </div>
-
-          <div className="space-y-4 lg:pb-4 flex-1">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                {artist.verified && (
-                  <Badge
-                    variant="secondary"
-                    className="bg-primary/20 text-primary border-none font-black text-[0.625rem] py-0 px-2 uppercase"
-                  >
-                    Verified
-                  </Badge>
-                )}
-              </div>
-              <p className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-[1.05] drop-shadow-xl line-clamp-2 break-words" aria-hidden="true">
-                {artist.name}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-6 text-sm font-bold text-foreground/80">
-              <span className="flex items-center gap-1.5">
-                <Users className="h-4 w-4 text-primary" />
-                {artist._count.followers.toLocaleString()}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Music className="h-4 w-4 text-primary" />
-                {artist._count.tracks}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Back Button (Mobile) */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute top-20 left-4 z-20 rounded-full bg-black/20 backdrop-blur-md border border-white/10 lg:hidden"
-          onClick={() => window.history.back()}
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </Button>
-      </div>
-
-      {/* Action Bar - Sticky on Mobile */}
-      <div className="sticky top-0 z-30 -mx-4 border-b border-white/5 bg-background/80 px-4 backdrop-blur-xl lg:static lg:mx-0 lg:border-none lg:bg-transparent lg:px-0">
-        <div className="flex items-center justify-between py-4">
-          <div className="flex items-center gap-4 lg:gap-6">
-            <Button
-              size="lg"
-              onClick={handlePlayAll}
-              disabled={!artist.tracks || artist.tracks.length === 0}
-              className="rounded-full w-14 h-14 lg:w-auto lg:h-14 lg:px-8 group shadow-2xl"
-            >
-              {currentTrack &&
-              artist.tracks?.some((t) => t.id === currentTrack.id) &&
-              isPlaying ? (
-                <Pause className="h-6 w-6 lg:mr-2 fill-current" />
-              ) : (
-                <Play className="h-6 w-6 lg:mr-2 fill-current" />
-              )}
-              <span className="hidden lg:inline font-bold">Play</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="icon"
-              className={cn(
-                "w-12 h-12 lg:w-auto lg:h-12 lg:px-6 rounded-full border-white/10 transition-all",
-                artist.isFollowing
-                  ? "bg-primary/10 border-primary/20 text-primary"
-                  : "hover:bg-white/5",
-              )}
-              onClick={() =>
-                artist.isFollowing
-                  ? unfollowMutation.mutate()
-                  : followMutation.mutate()
-              }
+    <ArtPage
+      artwork={artist.imageUrl}
+      menu={{ kind: "artist", id: artist.id }}
+      className="relative flex flex-col space-y-6"
+    >
+      <ArtHero
+        title={artist.name}
+        artwork={artist.imageUrl}
+        meta={[
+          artist.verified && "Verified artist",
+          `${artist._count.followers.toLocaleString()} ${artist._count.followers === 1 ? "follower" : "followers"}`,
+          `${artist._count.tracks} ${artist._count.tracks === 1 ? "track" : "tracks"}`,
+        ]}
+        isPlaying={isArtistPlaying}
+        canPlay={topTracks.length > 0}
+        onPlay={isArtistPlaying ? togglePlayPause : handlePlayAll}
+        onShuffle={handleShuffle}
+        actions={
+          <>
+            <GlassButton
+              filled={!!artist.isFollowing}
+              className="lg:w-auto lg:gap-2 lg:px-5"
+              aria-pressed={!!artist.isFollowing}
+              aria-label={artist.isFollowing ? "Unfollow" : "Follow"}
               disabled={followMutation.isPending || unfollowMutation.isPending}
+              onClick={() =>
+                artist.isFollowing ? unfollowMutation.mutate() : followMutation.mutate()
+              }
             >
-              <Heart
-                className={cn(
-                  "h-5 w-5 lg:mr-2",
-                  artist.isFollowing && "fill-current",
-                )}
-              />
-              <span className="hidden lg:inline font-bold">
+              {artist.isFollowing ? <Check strokeWidth={2.6} /> : <UserPlus />}
+              <span className="hidden text-sm font-semibold lg:inline">
                 {artist.isFollowing ? "Following" : "Follow"}
               </span>
-            </Button>
-          </div>
-
-          <div className="flex items-center gap-2">
+            </GlassButton>
             <ShareMenu
               title={artist.name}
               url={`/artists/${artist.id}`}
               id={artist.id}
               type="artist"
               trigger={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="w-12 h-12 rounded-full"
-                >
-                  <Share className="h-5 w-5" />
-                </Button>
+                <GlassButton aria-label="Share">
+                  <Share />
+                </GlassButton>
               }
             />
             {artist.website && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="w-12 h-12 rounded-full lg:hidden"
-                asChild
+              <a
+                href={artist.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${artist.name}'s website`}
+                className="glass-control springy flex size-12 items-center justify-center rounded-full text-[var(--art-accent)] outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                <a
-                  href={artist.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <ExternalLink className="h-5 w-5" />
-                </a>
-              </Button>
+                <ExternalLink className="size-[1.375rem]" />
+              </a>
             )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      <div className="py-4">
+      <div className="lg:py-4">
         <div className="grid grid-cols-1 gap-12 xl:grid-cols-3">
           {/* Popular Tracks + Bio */}
           <div className="xl:col-span-2 space-y-6">
@@ -497,6 +418,6 @@ export default function ArtistPage() {
           </div>
         </div>
       </div>
-    </div>
+    </ArtPage>
   );
 }

@@ -146,20 +146,24 @@
 
 :root {
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* Bottom tab bar height on phones (excludes the safe-area inset) */
-  --mobile-nav-h: 4rem;
-  /* Mobile mini player: 3.5rem card + 0.5rem gap above the tab bar */
-  --player-bar-h: 4rem;
+  /* Phones: two floating capsules, the tabs above the mini player */
+  --mobile-nav-h: 3.375rem;
+  --player-bar-h: 4.125rem;
+  --chrome-gap: 0.625rem;
+  /* Clears the home indicator where there is one */
+  --chrome-bottom: max(0.625rem, var(--safe-bottom));
+  /* Where the tabs sit while something is playing */
+  --nav-above-player: calc(var(--chrome-bottom) + var(--player-bar-h) + var(--chrome-gap));
   /* Desktop docked player bar (sits in the layout flow, not over content) */
   --player-dock-h: 5.25rem;
   /* Extra breathing room past the chrome so last rows aren't flush */
   --content-end-gap: 1.5rem;
   /* Total bottom inset when the mini player is visible */
   --content-pad-player-mobile: calc(
-    var(--mobile-nav-h) + var(--safe-bottom) + var(--player-bar-h) + var(--content-end-gap)
+    var(--nav-above-player) + var(--mobile-nav-h) + var(--content-end-gap)
   );
   /* Mobile nav alone (no player) */
-  --content-pad-nav-mobile: calc(var(--mobile-nav-h) + var(--safe-bottom) + var(--content-end-gap));
+  --content-pad-nav-mobile: calc(var(--chrome-bottom) + var(--mobile-nav-h) + var(--content-end-gap));
 }
 
 /* ============================================================================
@@ -559,6 +563,189 @@ body[data-scroll-locked] {
     width 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+/* ============================================================================
+   ARTWORK COLOURS
+   Set by paletteVars() in src/lib/art-palette.ts. Registered as colours so
+   they cross-fade when the song or the page changes.
+   ============================================================================ */
+
+@property --art-bg { syntax: "<color>"; inherits: true; initial-value: hsl(240 6% 3%); }
+@property --art-bg-deep { syntax: "<color>"; inherits: true; initial-value: hsl(240 6% 3%); }
+@property --art-accent { syntax: "<color>"; inherits: true; initial-value: hsl(263 85% 72%); }
+@property --art-on-accent { syntax: "<color>"; inherits: true; initial-value: hsl(263 60% 8%); }
+@property --art-soft { syntax: "<color>"; inherits: true; initial-value: hsl(240 4% 64%); }
+/* The playing cover, whatever page is open: for the shell around the pages. */
+@property --art-tint { syntax: "<color>"; inherits: true; initial-value: hsl(240 6% 3%); }
+@property --art-glass { syntax: "<color>"; inherits: true; initial-value: hsl(250 15% 16%); }
+
+.art-colors {
+  transition-property: --art-bg, --art-bg-deep, --art-accent, --art-on-accent, --art-soft, --art-glass, --art-tint;
+  transition-duration: 0.6s;
+}
+
+/* Anything that wears a cover: the theme's accent and quiet text become the
+   cover's, so rows, links and controls follow without knowing about it. */
+.art-scope[data-art] {
+  --primary: var(--art-accent-hsl);
+  --primary-foreground: var(--art-on-accent-hsl);
+  --ring: var(--art-accent-hsl);
+  --muted-foreground: var(--art-soft-hsl);
+  --border: var(--art-soft-hsl) / 0.3;
+}
+/* Its row of small icons reads better in quiet white than in the soft hue. */
+.art-scope.glass-dock { --muted-foreground: 0 0% 80%; }
+main[data-art] {
+  background: linear-gradient(180deg, var(--art-bg), var(--art-bg-deep));
+}
+main[data-art] > div > footer { background: hsl(0 0% 0% / 0.22); }
+
+@media (width < 64rem) {
+  .art-scope[data-art] [data-track-title] { color: var(--art-accent); }
+}
+
+/* Desktop: the shell takes a little of the playing cover's colour. Little
+   enough that the theme's own text colours stay readable on it, which
+   tests/art-palette.test.ts checks. */
+@media (width >= 64rem) {
+  [data-tint] {
+    background-color: color-mix(in srgb, var(--art-tint) 22%, hsl(var(--background)));
+  }
+  [data-tint] .app-panel {
+    background-color: color-mix(in srgb, var(--art-tint) 26%, hsl(var(--card)));
+  }
+  [data-tint] .app-panel-main:not([data-art]) {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--art-tint) 45%, transparent) 0, transparent 24rem),
+      color-mix(in srgb, var(--art-tint) 14%, hsl(var(--card)));
+    background-attachment: local;
+  }
+}
+
+/* The docked player on desktop. Nothing scrolls behind it, so it needs the
+   look of the glass but not a blur. */
+.glass-dock {
+  background:
+    linear-gradient(180deg, hsl(0 0% 100% / 0.1), hsl(0 0% 100% / 0.02)),
+    color-mix(in srgb, var(--art-bg) 82%, #000);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.16),
+    inset 0 0 0 1px hsl(0 0% 100% / 0.07);
+}
+
+/* ============================================================================
+   GLASS CONTROLS
+   Solid by default; see-through only where the browser can blur what is behind
+   and the visitor hasn't asked for less transparency.
+   ============================================================================ */
+
+.glass-control {
+  position: relative;
+  background-color: color-mix(in srgb, var(--art-glass) 95%, transparent);
+  background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.13), hsl(0 0% 100% / 0.02));
+  box-shadow: 0 10px 30px -14px hsl(0 0% 0% / 0.7);
+}
+/* The lit rim: bright top left, a fainter return bottom right. */
+.glass-control::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    115deg,
+    hsl(0 0% 100% / 0.5),
+    hsl(0 0% 100% / 0.1) 35%,
+    hsl(0 0% 100% / 0.06) 70%,
+    hsl(0 0% 100% / 0.3)
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .glass-control {
+      background-color: color-mix(in srgb, var(--art-glass) 54%, transparent);
+      -webkit-backdrop-filter: blur(14px) saturate(150%);
+      backdrop-filter: blur(14px) saturate(150%);
+    }
+  }
+}
+.glass-control[data-filled="true"] {
+  background: var(--art-accent);
+  color: var(--art-on-accent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Gives slightly under the finger and springs back. */
+.springy { transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.springy:active { transform: scale(0.92); transition-duration: 0.1s; }
+
+/* A cover that loses focus towards its lower edge and dissolves into whatever
+   is behind it, so there can't be a seam against the page. */
+.melt {
+  -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent);
+  mask-image: linear-gradient(180deg, #000 72%, transparent);
+}
+.melt-soft {
+  filter: blur(18px);
+  -webkit-mask-image: linear-gradient(180deg, transparent 56%, #000 80%);
+  mask-image: linear-gradient(180deg, transparent 56%, #000 80%);
+}
+.melt-wash {
+  background:
+    linear-gradient(180deg, hsl(0 0% 0% / 0.34), transparent 16%),
+    linear-gradient(180deg, transparent 50%, color-mix(in srgb, var(--art-bg) 55%, transparent) 78%, var(--art-bg));
+}
+/* Desktop headers: the cover on the right, dissolving left and down. */
+.melt-wide {
+  -webkit-mask-image: linear-gradient(90deg, transparent 2%, #000 48%), linear-gradient(180deg, #000 58%, transparent 98%);
+  mask-image: linear-gradient(90deg, transparent 2%, #000 48%), linear-gradient(180deg, #000 58%, transparent 98%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+/* The full player on desktop: dissolving right and down. */
+.melt-corner {
+  -webkit-mask-image: linear-gradient(90deg, #000 62%, transparent 98%), linear-gradient(180deg, #000 68%, transparent);
+  mask-image: linear-gradient(90deg, #000 62%, transparent 98%), linear-gradient(180deg, #000 68%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+/* Beside the controls instead of above them: it dissolves sideways. */
+@media (max-height: 520px) {
+  .melt-turns {
+    -webkit-mask-image: linear-gradient(90deg, #000 72%, transparent);
+    mask-image: linear-gradient(90deg, #000 72%, transparent);
+  }
+  .melt-turns .melt-soft {
+    -webkit-mask-image: linear-gradient(90deg, transparent 56%, #000 80%);
+    mask-image: linear-gradient(90deg, transparent 56%, #000 80%);
+  }
+  .melt-turns .melt-wash {
+    background: linear-gradient(90deg, transparent 55%, var(--art-bg));
+  }
+}
+.text-art {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--art-accent) 75%, #fff), #fff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The cover trails the text while scrolling, off the main thread. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .melt-parallax {
+      animation: melt-parallax linear both;
+      animation-timeline: scroll(nearest);
+      animation-range: 0 30rem;
+    }
+    @keyframes melt-parallax { to { transform: translateY(10rem); } }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -697,14 +884,4 @@ body[data-scroll-locked] {
 .eq-bars > span:nth-child(3) { animation-delay: -0.6s; }
 .eq-bars[data-paused="true"] > span {
   animation-play-state: paused;
-}
-
-/* Soft fade behind the mobile tab bar so content dissolves into it */
-.nav-fade {
-  background: linear-gradient(
-    180deg,
-    hsl(var(--background) / 0) 0%,
-    hsl(var(--background) / 0.92) 38%,
-    hsl(var(--background)) 100%
-  );
 }

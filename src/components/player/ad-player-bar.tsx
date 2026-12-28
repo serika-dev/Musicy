@@ -39,33 +39,50 @@ export function AdPlayerBar({
       <span className="flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-amber-300">
         Advertisement{ad.advertiser ? ` · ${ad.advertiser}` : ""}
       </span>
-      <span className="block truncate text-sm font-medium text-white">{ad.title}</span>
+      <span className="block truncate text-sm font-medium text-white">
+        {ad.title}
+      </span>
     </span>
   );
 
   return (
     <>
       {/* Phones / tablets */}
-      <div className="fixed inset-x-2 z-40 bottom-[calc(var(--mobile-nav-h)+var(--safe-bottom))] lg:hidden">
-        <div className="relative overflow-hidden rounded-lg bg-neutral-900 shadow-2xl shadow-black/60 ring-1 ring-amber-300/20">
-          <div className="flex items-center gap-2.5 p-2">
-            <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded">{art}</span>
-            <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+      <div className="fixed inset-x-4 bottom-[var(--chrome-bottom)] z-40 mx-auto max-w-[33rem] lg:hidden">
+        <div className="relative overflow-hidden rounded-[1.375rem] bg-neutral-900 shadow-2xl shadow-black/60 ring-1 ring-amber-300/20">
+          <div className="flex h-[var(--player-bar-h)] items-center gap-2.5 px-3">
+            <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded">
+              {art}
+            </span>
+            <button
+              type="button"
+              onClick={onOpen}
+              className="min-w-0 flex-1 text-left"
+            >
               {label}
             </button>
-            <span className="text-xs tabular-nums text-white/60">{mmss(total - ad.position)}</span>
+            <span className="text-xs tabular-nums text-white/60">
+              {mmss(total - ad.position)}
+            </span>
             <Button
               size="icon"
               variant="ghost"
               onClick={onToggle}
               aria-label={isPlaying ? "Pause ad" : "Play ad"}
-              className="h-9 w-9 shrink-0 text-white"
+              className="h-11 w-11 shrink-0 text-white"
             >
-              {isPlaying ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />}
+              {isPlaying ? (
+                <Pause className="h-5 w-5 fill-current" />
+              ) : (
+                <Play className="h-5 w-5 fill-current" />
+              )}
             </Button>
           </div>
-          <div className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-white/15">
-            <div className="h-full rounded-full bg-amber-300" style={{ width: `${progress}%` }} />
+          <div className="absolute inset-x-5 bottom-0 h-0.5 rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full bg-amber-300"
+              style={{ width: `${progress}%` }}
+            />
           </div>
         </div>
       </div>
@@ -88,12 +105,19 @@ export function AdPlayerBar({
             aria-label={isPlaying ? "Pause ad" : "Play ad"}
             className="h-9 w-9 rounded-full bg-white text-black hover:scale-105 hover:bg-white"
           >
-            {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
+            {isPlaying ? (
+              <Pause className="h-4 w-4 fill-current" />
+            ) : (
+              <Play className="ml-0.5 h-4 w-4 fill-current" />
+            )}
           </Button>
           <div className="flex w-full items-center gap-2 text-[0.6875rem] tabular-nums text-muted-foreground">
             <span>{mmss(ad.position)}</span>
             <div className="h-1 flex-1 rounded-full bg-white/15">
-              <div className="h-full rounded-full bg-amber-300" style={{ width: `${progress}%` }} />
+              <div
+                className="h-full rounded-full bg-amber-300"
+                style={{ width: `${progress}%` }}
+              />
             </div>
             <span>{mmss(total)}</span>
           </div>
@@ -102,7 +126,12 @@ export function AdPlayerBar({
           <p className="hidden text-xs text-muted-foreground xl:block">
             Your music continues after this ad.
           </p>
-          <Button variant="outline" size="sm" className="rounded-full" onClick={onOpen}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={onOpen}
+          >
             {ad.displayUrl ?? "Learn more"}
             <ExternalLink className="h-3.5 w-3.5" />
           </Button>

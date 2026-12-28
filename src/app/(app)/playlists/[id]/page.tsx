@@ -1,26 +1,21 @@
 "use client";
 
-import { artworkUrl } from "@/lib/image-url";
 import {
-  ChevronLeft,
   Edit,
-  Heart,
-  MoreHorizontal,
+  ImageUp,
   Music,
-  Pause,
-  Play,
   Share,
   Trash2,
-  Users,
 } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useRef, useState } from "react";
+import { ArtPage, ArtHero, ArtHeroSkeleton } from "@/components/art-page";
+import { GlassButton } from "@/components/glass-button";
 import { ShareMenu } from "@/components/share-menu";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TrackListSkeleton } from "@/components/shared/skeletons";
 import { TrackListItem } from "@/components/track-list-item";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -55,8 +50,15 @@ export default function PlaylistPage() {
   const playlistId = params.id as string;
 
   const { data: playlist, isLoading, error } = usePlaylist(playlistId);
-  const { playTrack, isCurrentTrack, isPlaying, currentTrack } =
-    useMusicPlayer();
+  const {
+    playTrack,
+    isCurrentTrack,
+    isPlaying,
+    currentTrack,
+    togglePlayPause,
+    isShuffle,
+    toggleShuffle,
+  } = useMusicPlayer();
 
   const deletePlaylistMutation = useDeletePlaylist();
   const updatePlaylistMutation = useUpdatePlaylist();
@@ -75,7 +77,7 @@ export default function PlaylistPage() {
   if (isLoading) {
     return (
       <div className="space-y-8">
-        <div className="h-[40vh] w-full animate-pulse rounded-3xl bg-muted lg:h-[45vh]" />
+        <ArtHeroSkeleton />
         <TrackListSkeleton count={8} />
       </div>
     );
@@ -92,6 +94,12 @@ export default function PlaylistPage() {
     );
   }
 
+  // A playlist without its own cover borrows its first song's.
+  const firstTrack = playlist.tracks?.[0]?.track;
+  const artwork =
+    playlist.coverImageUrl ||
+    firstTrack?.coverImageUrl ||
+    firstTrack?.album?.coverImageUrl;
   const isOwner = session?.user.id === playlist.owner.id;
   const totalDuration =
     playlist.tracks?.reduce((acc, track) => acc + track.track.duration, 0) || 0;
@@ -219,190 +227,110 @@ export default function PlaylistPage() {
     }
   };
 
+  const trackList = playlist.tracks?.map((pt) => pt.track) ?? [];
+  const isPlaylistPlaying =
+    isPlaying && !!currentTrack && trackList.some((t) => t.id === currentTrack.id);
+
+  const handleShuffle = () => {
+    if (trackList.length === 0) return;
+    if (!isShuffle) toggleShuffle();
+    playTrack(trackList[Math.floor(Math.random() * trackList.length)], trackList, {
+      type: "playlist",
+      id: playlist.id,
+      name: playlist.name,
+    });
+  };
+
+  const ownerMenu = (
+    <DropdownMenuContent
+      align="end"
+      className="w-56 rounded-2xl bg-neutral-900 border-white/5 p-2 shadow-2xl"
+    >
+      <DropdownMenuItem
+        onClick={handleEdit}
+        className="rounded-xl font-bold py-3"
+      >
+        <Edit className="h-4 w-4 mr-3" />
+        Edit Details
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={handleCoverClick}
+        disabled={isUploadingCover}
+        className="rounded-xl font-bold py-3"
+      >
+        <ImageUp className="h-4 w-4 mr-3" />
+        {isUploadingCover ? "Uploading cover…" : "Change Cover"}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => setIsDeleteDialogOpen(true)}
+        className="rounded-xl font-bold py-3 text-destructive"
+      >
+        <Trash2 className="h-4 w-4 mr-3" />
+        Delete Playlist
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
+
   return (
-    <div className="relative flex flex-col space-y-6">
-      {/* Immersive Playlist Header */}
-      {/* Grows with its content instead of clipping: a tall minimum, but a
-          long title just makes the hero taller. */}
-      <div className="relative flex items-end w-full min-h-[clamp(17rem,40vh,25rem)] overflow-hidden rounded-3xl shadow-xl border border-white/5">
-        <div className="absolute inset-0 bg-neutral-900" />
-        {playlist.coverImageUrl ? (
-          <div className="absolute inset-0">
-            <img
-              src={artworkUrl(playlist.coverImageUrl, 640)}
-              alt=""
-              className="w-full h-full object-cover blur-2xl opacity-40 scale-110"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent" />
-          </div>
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-primary/30 to-background" />
-        )}
-
-        {/* Content Overlay */}
-        <div className="relative w-full p-6 lg:p-12 flex flex-col items-start lg:flex-row lg:items-end lg:gap-10">
-          <div className="shrink-0 group relative mb-6 h-48 w-48 overflow-hidden rounded-3xl border-4 border-background/20 shadow-2xl lg:mb-0 lg:h-64 lg:w-64">
-            {playlist.coverImageUrl ? (
-              <img
-                src={artworkUrl(playlist.coverImageUrl, 640)}
-                alt={playlist.name}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center bg-muted/20">
-                <Music className="w-16 h-16 text-primary/40" />
-              </div>
-            )}
-            {isOwner && (
-              <button
-                type="button"
-                onClick={handleCoverClick}
-                disabled={isUploadingCover}
-                aria-label="Change cover image"
-                className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-              >
-                {isUploadingCover ? (
-                  <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                ) : (
-                  <Edit className="h-8 w-8 text-white" />
-                )}
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-4 lg:pb-4 flex-1 w-full">
-            <div className="space-y-1">
-              <Badge
-                variant="secondary"
-                className="bg-primary/20 text-primary border-none font-black text-[0.625rem] py-0 px-2 uppercase tracking-widest"
-              >
-                Playlist
-              </Badge>
-              <p className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-[1.05] drop-shadow-2xl line-clamp-2 break-words" aria-hidden="true">
-                {playlist.name}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-4 text-xs font-bold text-foreground/70">
-              <span className="flex items-center gap-1.5">
-                <Users className="h-3.5 w-3.5 text-primary" />
-                {playlist.owner.displayName || playlist.owner.username}
-              </span>
-              <span>•</span>
-              <span>{playlist._count.tracks} tracks</span>
-              <span>•</span>
-              <span>{formatDuration(totalDuration)}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Action Buttons for owner (Mobile Overlay) */}
-        {isOwner && (
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileSelect}
-            className="hidden"
-          />
-        )}
-
-        {/* Back Button (Mobile) */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute top-20 left-4 z-20 rounded-full bg-black/20 backdrop-blur-md border border-white/10 lg:hidden"
-          onClick={() => window.history.back()}
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </Button>
-      </div>
-
-      {/* Sticky Action Bar */}
-      <div className="sticky top-0 z-30 -mx-4 border-b border-white/5 bg-background/80 px-4 backdrop-blur-xl lg:static lg:mx-0 lg:border-none lg:bg-transparent lg:px-0">
-        <div className="flex items-center justify-between py-4">
-          <div className="flex items-center gap-4 lg:gap-6">
-            <Button
-              size="lg"
-              onClick={handlePlayAll}
-              disabled={!playlist.tracks || playlist.tracks.length === 0}
-              className="rounded-full w-14 h-14 lg:w-auto lg:h-14 lg:px-8 group shadow-2xl"
-            >
-              {currentTrack &&
-              playlist.tracks?.some((t) => t.track.id === currentTrack.id) &&
-              isPlaying ? (
-                <Pause className="h-6 w-6 lg:mr-2 fill-current" />
-              ) : (
-                <Play className="h-6 w-6 lg:mr-2 fill-current" />
-              )}
-              <span className="hidden lg:inline font-bold italic">Play</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="icon"
-              className="w-12 h-12 lg:w-auto lg:h-12 lg:px-6 rounded-full border-white/10 hover:bg-white/5 transition-all"
-            >
-              <Heart className="h-5 w-5 lg:mr-2" />
-              <span className="hidden lg:inline font-bold">Save</span>
-            </Button>
-          </div>
-
-          <div className="flex items-center gap-2">
+    <ArtPage
+      artwork={artwork}
+      menu={{ kind: "playlist", id: playlist.id }}
+      className="relative flex flex-col space-y-6"
+    >
+      <ArtHero
+        title={playlist.name}
+        artwork={artwork}
+        tags={["Playlist", !playlist.isPublic && "Private"]}
+        subtitle={playlist.description}
+        meta={[
+          playlist.owner.displayName || playlist.owner.username,
+          `${playlist._count.tracks} ${playlist._count.tracks === 1 ? "track" : "tracks"}`,
+          formatDuration(totalDuration),
+        ]}
+        isPlaying={isPlaylistPlaying}
+        canPlay={trackList.length > 0}
+        onPlay={isPlaylistPlaying ? togglePlayPause : handlePlayAll}
+        onShuffle={handleShuffle}
+        actions={
+          <>
             <ShareMenu
               title={playlist.name}
               url={`/playlists/${playlist.id}`}
               id={playlist.id}
               type="playlist"
               trigger={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="w-12 h-12 rounded-full"
-                >
-                  <Share className="h-5 w-5" />
-                </Button>
+                <GlassButton aria-label="Share">
+                  <Share />
+                </GlassButton>
               }
             />
             {isOwner && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="w-12 h-12 rounded-full"
-                  >
-                    <MoreHorizontal className="h-5 w-5" />
-                  </Button>
+                  <GlassButton aria-label="Edit playlist">
+                    <Edit />
+                  </GlassButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="w-56 rounded-2xl bg-neutral-900 border-white/5 p-2 shadow-2xl"
-                >
-                  <DropdownMenuItem
-                    onClick={handleEdit}
-                    className="rounded-xl font-bold py-3"
-                  >
-                    <Edit className="h-4 w-4 mr-3" />
-                    Edit Details
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => setIsDeleteDialogOpen(true)}
-                    className="rounded-xl font-bold py-3 text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4 mr-3" />
-                    Delete Playlist
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
+                {ownerMenu}
               </DropdownMenu>
             )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      <div className="py-4">
+      {/* Opened from the owner's menu */}
+      {isOwner && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleFileSelect}
+          className="hidden"
+        />
+      )}
+
+      <div className="lg:py-4">
         <div className="space-y-6">
-          <h2 className="text-2xl font-black tracking-tight px-1">Tracks</h2>
           <div className="space-y-1">
             {playlist.tracks && playlist.tracks.length > 0 ? (
               playlist.tracks.map((playlistTrack, index) => (
@@ -438,7 +366,8 @@ export default function PlaylistPage() {
                       variant="ghost"
                       size="icon"
                       onClick={() => handleRemoveTrack(playlistTrack.track.id)}
-                      className="opacity-0 group-hover/item:opacity-100 w-10 h-10 rounded-full hover:bg-destructive/10 hover:text-destructive transition-all"
+                      aria-label={`Remove ${playlistTrack.track.title} from this playlist`}
+                      className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-60 w-10 h-10 rounded-full hover:bg-destructive/10 hover:text-destructive transition-all"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -549,6 +478,6 @@ export default function PlaylistPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </ArtPage>
   );
 }

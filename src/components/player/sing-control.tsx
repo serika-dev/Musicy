@@ -2,7 +2,7 @@
 
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import { Loader2, MicVocal } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -13,7 +13,9 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { type SingStatus, useSing } from "@/contexts/sing-context";
+import { NO_BLEND_NOTE, percentLabel } from "@/lib/sing-level";
 import { cn } from "@/lib/utils";
+import { dockItem } from "./player-utils";
 
 const NOTE: Record<SingStatus, string> = {
   checking: "Checking this song…",
@@ -38,7 +40,8 @@ export function SingButton({
   variant = "bar",
   className,
 }: {
-  variant?: "bar" | "immersive";
+  /** "dock" = icon with its name, in the phone player. */
+  variant?: "bar" | "immersive" | "dock";
   className?: string;
 }) {
   const sing = useSing();
@@ -47,6 +50,7 @@ export function SingButton({
   if (!isSong) return null;
   const { status, on } = sing;
   const immersive = variant === "immersive";
+  const dock = variant === "dock";
   const singing = status === "singing";
 
   return (
@@ -65,10 +69,13 @@ export function SingButton({
           aria-label={singing ? "Sing, on" : "Sing"}
           title="Sing"
           className={cn(
-            immersive
-              ? "rounded-full text-white hover:bg-white/10"
-              : "text-muted-foreground hover:bg-transparent hover:text-foreground",
+            dock
+              ? cn(dockItem, singing && "text-[var(--art-accent)]")
+              : immersive
+                ? "rounded-full text-white hover:bg-white/10"
+                : "text-muted-foreground hover:bg-transparent hover:text-foreground",
             singing &&
+              !dock &&
               (immersive
                 ? "bg-white text-black hover:bg-white/90"
                 : "text-primary hover:text-primary"),
@@ -81,6 +88,7 @@ export function SingButton({
           ) : (
             <MicVocal className={immersive ? "!size-5" : undefined} />
           )}
+          {dock && "Sing"}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -99,27 +107,20 @@ export function SingButton({
             <div className="flex items-center justify-between text-sm">
               <span id="sing-vocals">Vocals</span>
               <span className="tabular-nums text-muted-foreground">
-                {sing.blend
-                  ? `${Math.round(sing.vocals * 100)}%`
-                  : sing.vocals >= 0.5
-                    ? "On"
-                    : "Off"}
+                {percentLabel(sing.vocals)}
               </span>
             </div>
             <Slider
-              value={[level(sing.vocals, sing.blend)]}
+              value={[Math.round(sing.vocals * 100)]}
               onValueChange={([v]) => sing.setVocals(v / 100)}
               max={100}
-              step={sing.blend ? 1 : 100}
+              step={1}
               thumbLabelledBy="sing-vocals"
               thumbClassName="opacity-100"
               className="cursor-pointer"
             />
             {!sing.blend && (
-              <p className="text-xs text-muted-foreground">
-                This instrumental is a different recording, so the vocals can
-                only be on or off.
-              </p>
+              <p className="text-xs text-muted-foreground">{NO_BLEND_NOTE}</p>
             )}
           </>
         ) : (
@@ -156,9 +157,6 @@ export function SingButton({
   );
 }
 
-const level = (vocals: number, blend: boolean) =>
-  Math.round((blend ? vocals : Math.round(vocals)) * 100);
-
 /** Next to the lyrics: the mic, with the vocal volume standing on top of it. */
 export function SingCapsule({ className }: { className?: string }) {
   const sing = useSing();
@@ -173,15 +171,22 @@ export function SingCapsule({ className }: { className?: string }) {
         />
       </div>
     );
-  const value = level(sing.vocals, sing.blend);
+  const label = percentLabel(sing.vocals);
   return (
-    <div className={cn("flex flex-col items-center gap-2", className)}>
+    <div className={cn("relative flex flex-col items-center gap-2", className)}>
+      {!sing.blend && <NoBlendBubble vocals={sing.vocals} />}
+      <span
+        aria-hidden="true"
+        className="text-sm font-bold tabular-nums text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.6)]"
+      >
+        {label}
+      </span>
       <SliderPrimitive.Root
         orientation="vertical"
-        value={[value]}
+        value={[Math.round(sing.vocals * 100)]}
         onValueChange={([v]) => sing.setVocals(v / 100)}
         max={100}
-        step={sing.blend ? 1 : 100}
+        step={1}
         className="relative h-40 w-12 cursor-pointer touch-none select-none overflow-hidden rounded-full bg-white/15 backdrop-blur-md focus-within:ring-2 focus-within:ring-white [@media(max-height:520px)]:h-24"
       >
         <SliderPrimitive.Track className="absolute inset-0">
@@ -189,9 +194,7 @@ export function SingCapsule({ className }: { className?: string }) {
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
           aria-label="Vocals"
-          aria-valuetext={
-            sing.blend ? `${value}%` : value ? "Vocals on" : "Vocals off"
-          }
+          aria-valuetext={label}
           className="block h-0 w-12 outline-none"
         />
       </SliderPrimitive.Root>
@@ -207,5 +210,29 @@ export function SingCapsule({ className }: { className?: string }) {
         <MicVocal className="!size-5" />
       </Button>
     </div>
+  );
+}
+
+/**
+ * Says why the slider jumps on this song: when it starts, and again whenever it
+ * is moved. It leaves by itself so it doesn't sit on the lyrics.
+ */
+function NoBlendBubble({ vocals }: { vocals: number }) {
+  const [shown, setShown] = useState(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every move of the slider brings it back
+  useEffect(() => {
+    setShown(true);
+    const timer = setTimeout(() => setShown(false), 6000);
+    return () => clearTimeout(timer);
+  }, [vocals]);
+  return (
+    <output
+      className={cn(
+        "pointer-events-none absolute bottom-14 right-full mr-3 block w-56 rounded-2xl bg-black/80 px-3.5 py-2.5 text-xs leading-snug text-white transition-opacity duration-300",
+        !shown && "opacity-0",
+      )}
+    >
+      {NO_BLEND_NOTE}
+    </output>
   );
 }

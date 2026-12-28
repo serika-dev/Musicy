@@ -1,13 +1,22 @@
 "use client";
 
-import { Loader2, Shield } from "lucide-react";
+import {
+  AtSign,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  type LucideIcon,
+  Mail,
+  Shield,
+  User,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getProviders, signIn, useSession } from "next-auth/react";
 import { useEffect, useRef, useState } from "react";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Logo } from "@/components/ui/logo";
 import { cn } from "@/lib/utils";
 
 type Mode = "login" | "register";
@@ -134,194 +143,165 @@ export function AuthCard({ initialMode }: { initialMode: Mode }) {
     mode === "register" && isRegistrationAllowed === false;
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
-      {/* Aurora background */}
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-background" />
-      <div className="pointer-events-none absolute -left-40 -top-40 -z-10 h-[28rem] w-[28rem] animate-float rounded-full bg-primary/25 blur-[130px]" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 -z-10 h-[28rem] w-[28rem] rounded-full bg-cyan-500/20 blur-[130px]" />
-      <div className="pointer-events-none absolute left-1/2 top-1/3 -z-10 h-72 w-72 -translate-x-1/2 rounded-full bg-fuchsia-500/10 blur-[120px]" />
+    <AuthShell
+      title={mode === "login" ? "Welcome Back" : "Join Musicy"}
+      subtitle={mode === "login" ? "Sign in to Musicy" : "Create your Musicy account"}
+    >
+      {error && (
+        <div className="mb-4 animate-scale-in rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-center text-sm text-destructive">
+          {error}
+        </div>
+      )}
 
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <Link
-            href="/"
-            aria-label="Musicy home"
-            className="animate-float transition-opacity hover:opacity-90 active:scale-95"
-          >
-            <Logo size="lg" className="items-center text-center" />
-          </Link>
-          <div className="space-y-1">
-            <h1 className="text-3xl font-black tracking-tight">
-              {mode === "login" ? "Welcome back" : "Join Musicy"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {mode === "login"
-                ? "Sign in to continue listening"
-                : "Create an account to start streaming"}
+      {registrationClosed ? (
+        <div className="space-y-6 py-2 text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-orange-500/20 bg-orange-500/10">
+            <Shield className="h-8 w-8 text-orange-500" />
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-lg font-bold">Registration Closed</h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              New user registration is currently disabled by the site
+              administrator. Please check back later.
             </p>
           </div>
-        </div>
-
-        {/* Animated segmented toggle */}
-        <div className="segmented mx-auto flex w-full max-w-xs rounded-full border border-white/10 bg-white/5 text-sm font-semibold backdrop-blur-xl">
-          <span
-            className="segmented-thumb"
-            style={{
-              width: "calc(50% - 0.25rem)",
-              transform:
-                mode === "login" ? "translateX(0)" : "translateX(100%)",
-            }}
-          />
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            className="w-full"
             onClick={() => switchMode("login")}
-            className={cn(
-              "relative z-10 flex-1 rounded-full py-2 transition-colors",
-              mode === "login" ? "text-foreground" : "text-muted-foreground",
-            )}
           >
-            Sign in
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode("register")}
-            className={cn(
-              "relative z-10 flex-1 rounded-full py-2 transition-colors",
-              mode === "register" ? "text-foreground" : "text-muted-foreground",
-            )}
-          >
-            Sign up
-          </button>
+            Back to sign in
+          </Button>
         </div>
-
-        {/* Liquid glass card */}
-        <div className="liquid-glass rounded-3xl p-6 sm:p-8">
-          {error && (
-            <div className="mb-4 animate-scale-in rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-center text-sm text-destructive">
-              {error}
-            </div>
+      ) : (
+        <div key={mode} className="animate-scale-in space-y-4">
+          {mode === "login" ? (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <Field
+                id="login-email"
+                icon={Mail}
+                autoComplete="username"
+                label="Email"
+                type="email"
+                value={email}
+                onChange={setEmail}
+              />
+              <Field
+                id="login-password"
+                icon={Lock}
+                autoComplete="current-password"
+                label="Password"
+                type="password"
+                value={password}
+                onChange={setPassword}
+              />
+              <SubmitButton loading={loading} label="Sign in" />
+            </form>
+          ) : (
+            <form onSubmit={handleRegister} className="space-y-4">
+              <Field
+                id="reg-email"
+                icon={Mail}
+                autoComplete="email"
+                label="Email"
+                type="email"
+                value={email}
+                onChange={setEmail}
+              />
+              <Field
+                id="reg-username"
+                icon={AtSign}
+                autoComplete="username"
+                label="Username"
+                type="text"
+                value={username}
+                onChange={setUsername}
+              />
+              <Field
+                id="reg-display"
+                icon={User}
+                autoComplete="name"
+                label="Display name"
+                type="text"
+                value={displayName}
+                onChange={setDisplayName}
+              />
+              <Field
+                id="reg-password"
+                icon={Lock}
+                autoComplete="new-password"
+                label="Password (6 characters or more)"
+                type="password"
+                value={password}
+                onChange={setPassword}
+                minLength={6}
+              />
+              <SubmitButton
+                loading={loading}
+                disabled={isRegistrationAllowed === null}
+                label="Create account"
+              />
+            </form>
           )}
 
-          {registrationClosed ? (
-            <div className="space-y-6 py-2 text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-orange-500/20 bg-orange-500/10">
-                <Shield className="h-8 w-8 text-orange-500" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-lg font-bold">Registration Closed</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  New user registration is currently disabled by the site
-                  administrator. Please check back later.
-                </p>
+          {hasGoogle && (
+            <>
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-white/10" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-[#0a0a0c] px-2 text-muted-foreground">
+                    or
+                  </span>
+                </div>
               </div>
               <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => switchMode("login")}
+                type="button"
+                variant="glass"
+                className="w-full press"
+                onClick={() => signIn("google", { callbackUrl })}
               >
-                Back to sign in
+                Continue with Google
               </Button>
-            </div>
-          ) : (
-            <div key={mode} className="animate-scale-in space-y-4">
-              {mode === "login" ? (
-                <form onSubmit={handleLogin} className="space-y-4">
-                  <Field
-                    id="login-email"
-                    label="Email"
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={setEmail}
-                  />
-                  <Field
-                    id="login-password"
-                    label="Password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={setPassword}
-                  />
-                  <SubmitButton loading={loading} label="Sign in" />
-                </form>
-              ) : (
-                <form onSubmit={handleRegister} className="space-y-4">
-                  <Field
-                    id="reg-email"
-                    label="Email"
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={setEmail}
-                  />
-                  <Field
-                    id="reg-username"
-                    label="Username"
-                    type="text"
-                    placeholder="username"
-                    value={username}
-                    onChange={setUsername}
-                  />
-                  <Field
-                    id="reg-display"
-                    label="Display name"
-                    type="text"
-                    placeholder="Your name"
-                    value={displayName}
-                    onChange={setDisplayName}
-                  />
-                  <Field
-                    id="reg-password"
-                    label="Password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={setPassword}
-                    minLength={6}
-                  />
-                  <SubmitButton
-                    loading={loading}
-                    disabled={isRegistrationAllowed === null}
-                    label="Create account"
-                  />
-                </form>
-              )}
-
-              {hasGoogle && (
-                <>
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center">
-                      <span className="w-full border-t border-white/10" />
-                    </div>
-                    <div className="relative flex justify-center text-xs uppercase">
-                      <span className="bg-transparent px-2 text-muted-foreground">
-                        or
-                      </span>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="glass"
-                    className="w-full press"
-                    onClick={() => signIn("google", { callbackUrl })}
-                  >
-                    Continue with Google
-                  </Button>
-                </>
-              )}
-            </div>
+            </>
           )}
         </div>
-      </div>
-    </div>
+      )}
+      {!registrationClosed && (
+        <p className="mt-5 text-center text-sm text-gray-300">
+          {mode === "login" ? "Need an account?" : "Already have an account?"}{" "}
+          <button
+            type="button"
+            onClick={() => switchMode(mode === "login" ? "register" : "login")}
+            className="min-h-11 cursor-pointer rounded px-1 font-semibold text-white outline-none hover:text-violet-300 focus-visible:ring-2 focus-visible:ring-violet-400"
+          >
+            {mode === "login" ? "Sign up" : "Sign in"}
+          </button>
+        </p>
+      )}
+      <p className="text-center text-xs text-gray-500">
+        By continuing you agree to our{" "}
+        <Link href="/terms" className="underline hover:text-gray-300">
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="underline hover:text-gray-300">
+          Privacy Policy
+        </Link>
+        .
+      </p>
+    </AuthShell>
   );
 }
 
+/** The label doubles as the hint and moves up once there is something typed. */
 function Field({
   id,
   label,
   type,
-  placeholder,
+  icon: Icon,
+  autoComplete,
   value,
   onChange,
   minLength,
@@ -329,26 +309,51 @@ function Field({
   id: string;
   label: string;
   type: string;
-  placeholder: string;
+  icon: LucideIcon;
+  autoComplete: string;
   value: string;
   onChange: (v: string) => void;
   minLength?: number;
 }) {
+  const [revealed, setRevealed] = useState(false);
+  const secret = type === "password";
   return (
-    <div className="space-y-2">
-      <label htmlFor={id} className="text-sm font-medium text-foreground">
-        {label}
-      </label>
-      <Input
+    <div className="relative">
+      <Icon
+        aria-hidden="true"
+        className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-gray-400"
+      />
+      <input
         id={id}
-        type={type}
-        placeholder={placeholder}
+        type={secret && revealed ? "text" : type}
+        placeholder=" "
+        autoComplete={autoComplete}
+        autoCapitalize={autoComplete === "name" ? "words" : "none"}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         required
         minLength={minLength}
-        className="border-white/10 bg-white/5 transition-all focus:border-primary/40 focus:bg-white/10"
+        className={cn(
+          "peer h-14 w-full rounded-xl border border-[#2f2b3a] bg-[#111114] pb-1.5 pl-12 pt-5 text-base text-white outline-none transition-colors focus:border-violet-400 focus:ring-1 focus:ring-violet-400",
+          secret ? "pr-14" : "pr-4",
+        )}
       />
+      <label
+        htmlFor={id}
+        className="pointer-events-none absolute left-12 top-2 text-xs text-gray-400 transition-all peer-placeholder-shown:top-4 peer-placeholder-shown:text-base peer-focus:top-2 peer-focus:text-xs peer-focus:text-violet-300"
+      >
+        {label}
+      </label>
+      {secret && (
+        <button
+          type="button"
+          onClick={() => setRevealed((r) => !r)}
+          aria-label={revealed ? "Hide password" : "Show password"}
+          className="absolute right-1.5 top-1.5 flex size-11 items-center justify-center rounded-lg text-gray-400 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-violet-400"
+        >
+          {revealed ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+        </button>
+      )}
     </div>
   );
 }
@@ -365,8 +370,7 @@ function SubmitButton({
   return (
     <Button
       type="submit"
-      variant="gradient"
-      className="w-full press"
+      className="press h-12 w-full rounded-xl bg-violet-600 text-base font-semibold text-white shadow-[0_0_20px_rgb(139_92_246/0.25)] hover:bg-violet-500"
       disabled={loading || disabled}
     >
       {loading ? (

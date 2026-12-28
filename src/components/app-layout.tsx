@@ -11,11 +11,22 @@ import { ContextMenuProvider } from "@/components/context-menu/context-menu-prov
 import { useMusicPlayer } from "@/contexts/music-player-context"
 import { useSession } from "next-auth/react"
 import { usePathname } from "next/navigation"
+import { getTrackArtwork } from "@/components/player/player-utils"
+import { useArtPalette } from "@/hooks/useArtPalette"
+import { css, DEFAULT_PALETTE, paletteVars } from "@/lib/art-palette"
+import { usePageChrome } from "@/lib/page-chrome"
 import { cn } from "@/lib/utils"
 
 import { useEffect, useState } from "react"
 import { ShieldAlert, Lock, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+
+/** Where people listen. Admin, legal and other text pages keep the plain theme. */
+const MUSIC_PAGE =
+  /^\/($|(search|library|albums|artists|collabs|playlists|daily-mixes|tracks|liked-songs|podcasts|downloads|profile|dashboard)(\/|$))/
+
+/** Pages whose cover art runs edge to edge on phones. */
+const ART_PAGE = /^\/(albums|artists|playlists|daily-mixes)\/[^/]+\/?$/
 
 interface AppLayoutProps {
   children: React.ReactNode
@@ -26,6 +37,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { data: session } = useSession()
   const pathname = usePathname()
   const [publicSettings, setPublicSettings] = useState<Record<string, string>>({})
+  const { palette: pagePalette } = usePageChrome()
+  const playingPalette = useArtPalette(getTrackArtwork(currentTrack))
+  // The controls wear the page's cover; elsewhere, whatever is playing.
+  const palette = pagePalette ?? playingPalette ?? DEFAULT_PALETTE
 
   useEffect(() => {
     fetch("/api/settings/public")
@@ -37,6 +52,22 @@ export function AppLayout({ children }: AppLayoutProps) {
   const isAuthPage = Boolean(pathname?.startsWith("/login") || pathname?.startsWith("/register"))
   const isAdminPage = Boolean(pathname?.startsWith("/admin"))
   const showSidebar = session && !isAuthPage
+  const isArtPage = ART_PAGE.test(pathname ?? "")
+  // Visitors get the tabs too on a shared album, or they'd have no way back.
+  const showMobileNav = showSidebar || isArtPage
+
+  // The browser's own bars follow the page.
+  const pageColor = pagePalette ? css(pagePalette.background) : null
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!meta || !pageColor) return
+    const before = meta.content
+    meta.content = pageColor
+    return () => {
+      meta.content = before
+    }
+  }, [pageColor])
+
   const isMaintenanceMode = publicSettings.MAINTENANCE_MODE === "true" || publicSettings.maintenance_mode === "true"
   const isAdminUser = (session?.user as any)?.role === "ADMIN"
 
@@ -70,9 +101,9 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <ContextMenuProvider>
-    <div className="flex h-dvh flex-col bg-background text-foreground">
+    <div className="art-colors relative flex h-dvh flex-col bg-background text-foreground" data-tint={playingPalette && MUSIC_PAGE.test(pathname ?? "") ? "" : undefined} style={{ ...paletteVars(palette), "--art-tint": css((playingPalette ?? DEFAULT_PALETTE).background) } as React.CSSProperties}>
       {session && <OnboardingGate enabled={publicSettings.ONBOARDING_ENABLED !== "false"} />}
-      {!isAuthPage && <Header />}
+      {!isAuthPage && <Header overArt={isArtPage ? (session ? "hidden" : "clear") : undefined} />}
 
       {/* Desktop: library panel + main panel side by side on a near-black
           canvas (Spotify-style). Phones get a single full-bleed column. */}
@@ -95,6 +126,7 @@ export function AppLayout({ children }: AppLayoutProps) {
             the mini player that floats above it; on desktop the player is
             docked in the layout flow, so only a normal end gap is needed. */}
         <main
+          data-art={pagePalette ? "" : undefined}
           className={cn(
             "min-h-0 flex-1 overflow-y-auto overflow-x-hidden",
             showSidebar && "app-panel-main lg:rounded-xl",
@@ -120,7 +152,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       </div>
 
       <PlayerBar />
-      {showSidebar && <MobileNav />}
+      {showMobileNav && <MobileNav />}
     </div>
     </ContextMenuProvider>
   )

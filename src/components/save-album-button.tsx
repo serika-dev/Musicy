@@ -1,19 +1,22 @@
 "use client";
 
-import { CircleCheck, CirclePlus } from "lucide-react";
+import { Check, CircleCheck, CirclePlus, Plus } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
+import { GlassButton } from "@/components/glass-button";
 import { Button } from "@/components/ui/button";
 import { useAlbumSaved, useToggleSaveAlbum } from "@/hooks/useSavedAlbums";
 import { cn } from "@/lib/utils";
 
 interface SaveAlbumButtonProps {
   albumId: string;
+  /** A glass control, for pages dressed in their cover. */
+  glass?: boolean;
   className?: string;
 }
 
 /** Spotify-style ⊕ / ✓ that adds an album to (or removes it from) Your Library. */
-export function SaveAlbumButton({ albumId, className }: SaveAlbumButtonProps) {
+export function SaveAlbumButton({ albumId, glass = false, className }: SaveAlbumButtonProps) {
   const { data: session } = useSession();
   const { data } = useAlbumSaved(albumId, !!session);
   const toggle = useToggleSaveAlbum(albumId);
@@ -32,6 +35,20 @@ export function SaveAlbumButton({ albumId, className }: SaveAlbumButtonProps) {
       onError: () => toast.error("Couldn't update Your Library"),
     });
   };
+
+  if (glass)
+    return (
+      <GlassButton
+        filled={saved}
+        onClick={onClick}
+        disabled={toggle.isPending}
+        aria-pressed={saved}
+        aria-label={saved ? "Remove from Your Library" : "Save to Your Library"}
+        className={className}
+      >
+        {saved ? <Check strokeWidth={2.6} /> : <Plus strokeWidth={2.4} />}
+      </GlassButton>
+    );
 
   return (
     <Button

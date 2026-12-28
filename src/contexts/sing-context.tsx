@@ -40,10 +40,10 @@ interface Sing {
   /** What the listener asked for; stays on from song to song. */
   on: boolean;
   setOn: (on: boolean) => void;
-  /** 0 = no vocals, 1 = all of them. */
+  /** The slider, 0 to 1. See `loudness` for what that sounds like. */
   vocals: number;
   setVocals: (level: number) => void;
-  /** False when this song's two recordings only allow on or off. */
+  /** False when this song's two recordings can't be mixed, only swapped. */
   blend: boolean;
   /** This song has no vocals to begin with. */
   instrumental: boolean;

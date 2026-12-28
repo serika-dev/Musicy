@@ -23,9 +23,11 @@ import {
 } from "@/components/ui/tooltip";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { cn } from "@/lib/utils";
+import { dockItem } from "./player-utils";
 
 interface DeviceSwitcherProps {
-  variant?: "bar" | "immersive";
+  /** "dock" = icon with its name, in the phone player. */
+  variant?: "bar" | "immersive" | "dock";
 }
 
 function deviceIcon(name: string) {
@@ -51,6 +53,7 @@ export function DeviceSwitcher({ variant = "bar" }: DeviceSwitcherProps) {
   } = useMusicPlayer();
   const [open, setOpen] = useState(false);
   const immersive = variant === "immersive";
+  const dock = variant === "dock";
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -62,10 +65,14 @@ export function DeviceSwitcher({ variant = "bar" }: DeviceSwitcherProps) {
               size="icon-sm"
               aria-label="Connect to a device"
               className={cn(
-                immersive
-                  ? "text-white/80 hover:bg-white/10 hover:text-white"
-                  : "text-muted-foreground hover:bg-transparent hover:text-foreground",
-                !isActiveDevice && (immersive ? "text-white" : "text-primary"),
+                dock
+                  ? cn(dockItem, !isActiveDevice && "text-[var(--art-accent)]")
+                  : immersive
+                    ? "text-white/80 hover:bg-white/10 hover:text-white"
+                    : "text-muted-foreground hover:bg-transparent hover:text-foreground",
+                !dock &&
+                  !isActiveDevice &&
+                  (immersive ? "text-white" : "text-primary"),
               )}
             >
               {isActiveDevice ? (
@@ -73,6 +80,7 @@ export function DeviceSwitcher({ variant = "bar" }: DeviceSwitcherProps) {
               ) : (
                 <Cast className="h-4 w-4" />
               )}
+              {dock && "Devices"}
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>

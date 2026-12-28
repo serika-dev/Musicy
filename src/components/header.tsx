@@ -21,7 +21,15 @@ import { useQuery } from "@tanstack/react-query"
 import { Logo } from "@/components/ui/logo"
 import { cn } from "@/lib/utils"
 
-export function Header() {
+interface HeaderProps {
+  /**
+   * How it sits over a page whose cover runs to the top of a phone screen:
+   * gone for members, or just the wordmark and "Log in" for visitors.
+   */
+  overArt?: "hidden" | "clear"
+}
+
+export function Header({ overArt }: HeaderProps = {}) {
   const { data: session, status } = useSession()
   // Artists get Artist Studio in the menu; everyone else a way to join.
   const { data: myArtists } = useQuery<{ artists: { id: string }[] }>({
@@ -75,7 +83,14 @@ export function Header() {
   const avatarSrc = session?.user?.avatarUrl || session?.user?.image || ""
 
   return (
-    <header className="sticky top-0 z-50 bg-background">
+    <header
+      className={cn(
+        "sticky top-0 z-50 bg-background lg:bg-transparent",
+        overArt === "hidden" && "max-lg:hidden",
+        overArt === "clear" &&
+          "max-lg:absolute max-lg:inset-x-0 max-lg:bg-transparent max-lg:pt-[env(safe-area-inset-top)] max-lg:[&>div>a:first-child]:[filter:brightness(0)_invert(1)_drop-shadow(0_1px_6px_rgb(0_0_0/0.7))]",
+      )}
+    >
       <div className="flex h-14 w-full items-center justify-between gap-3 px-4 lg:h-16 lg:px-4">
         {/* Wordmark */}
         <Link
@@ -130,7 +145,7 @@ export function Header() {
           variant="ghost"
           size="icon"
           asChild
-          className="ml-auto shrink-0 rounded-full md:hidden"
+          className={cn("ml-auto shrink-0 rounded-full md:hidden", overArt && "hidden")}
         >
           <Link href="/search" aria-label="Search">
             <Search className="!size-5" />

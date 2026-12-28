@@ -81,7 +81,13 @@ export function TrackListItem({
       aria-label={`Play ${track.title} by ${creditsText(track) || track.artist.name}`}
     >
       {index !== undefined && (
-        <div className="hidden w-6 shrink-0 items-center justify-center text-[0.9375rem] tabular-nums text-muted-foreground sm:flex">
+        <div
+          className={cn(
+            "w-6 shrink-0 items-center justify-center text-[0.9375rem] tabular-nums text-muted-foreground sm:flex",
+            // With artwork in the row there is no room for both on a phone.
+            showArtwork ? "hidden" : "flex",
+          )}
+        >
           {active ? (
             <>
               <span className="group-hover:hidden">{eq}</span>
@@ -154,6 +160,7 @@ export function TrackListItem({
         <div className="flex min-w-0">
           <Link 
             href={`/tracks/${track.id}`}
+            data-track-title=""
             className={cn("truncate text-[0.9375rem] leading-snug hover:underline", active ? "text-primary" : "text-foreground")}
             onClick={(e) => e.stopPropagation()}
           >

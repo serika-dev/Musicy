@@ -10,6 +10,7 @@
  * song, media keys). It's only muted while this makes the sound.
  */
 import { alignFine } from "@/lib/sing-align";
+import { mixGains } from "@/lib/sing-level";
 
 /** Both recordings sit in memory uncompressed: about 45 MB a minute. */
 export const MAX_SING_SEC = 12 * 60;
@@ -146,7 +147,7 @@ export class SingEngine {
     return fine.blend;
   }
 
-  /** 0 = no vocals, 1 = the song as it is. */
+  /** The slider: 0 = no vocals, 1 = the song as it is. */
   setLevel(level: number) {
     this.level = Math.min(1, Math.max(0, level));
     this.applyLevel(FADE_SEC);
@@ -169,15 +170,13 @@ export class SingEngine {
 
   private applyLevel(fade: number) {
     if (!this.ctx || !this.songGain || !this.instrumentalGain) return;
-    const { blend = true, gain = 1 } = this.loaded ?? {};
-    // Recordings that don't line up would sound like an echo together.
-    const v = blend ? this.level : Math.round(this.level);
+    const { song, instrumental } = mixGains(this.level, this.loaded ?? {});
     const set = (p: AudioParam, x: number) =>
       fade
         ? p.setTargetAtTime(x, (this.ctx as AudioContext).currentTime, fade)
         : p.setValueAtTime(x, (this.ctx as AudioContext).currentTime);
-    set(this.songGain.gain, v);
-    set(this.instrumentalGain.gain, (1 - v) * gain);
+    set(this.songGain.gain, song);
+    set(this.instrumentalGain.gain, instrumental);
   }
 
   /** Make what's audible match the <audio> element. Safe to call any time. */

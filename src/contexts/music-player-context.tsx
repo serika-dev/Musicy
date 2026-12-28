@@ -1551,6 +1551,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     onNextTrack: nextTrack,
     onPreviousTrack: previousTrack,
     onSeekTo: seekTo,
+    onStop: () => setIsPlaying(false),
   });
 
   // Podcast episodes: save the listening position (every 15s while playing,
