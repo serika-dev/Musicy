@@ -14,6 +14,7 @@ import { MoreHorizontal, Users, Music } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useMusicPlayer } from "@/contexts/music-player-context"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { artworkUrl } from "@/lib/image-url";
 
 interface TrackListItemProps {
   track: Track
@@ -119,9 +120,10 @@ export function TrackListItem({
 
           if (imgUrl) return (
             <Image
-              src={imgUrl}
+              src={artworkUrl(imgUrl, 128) ?? imgUrl}
               alt={track.title}
               fill
+              unoptimized
               className="object-cover"
               sizes="(max-width: 640px) 48px, 44px"
             />
@@ -191,7 +193,7 @@ export function TrackListItem({
                       >
                         <div className="w-6 h-6 rounded-full overflow-hidden bg-muted relative shrink-0">
                           {art.imageUrl ? (
-                            <Image src={art.imageUrl} alt={art.name} fill className="object-cover" />
+                            <Image src={artworkUrl(art.imageUrl, 64) ?? art.imageUrl} alt={art.name} fill unoptimized className="object-cover" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center bg-primary/20 text-[0.625rem]">
                               {art.name[0]}

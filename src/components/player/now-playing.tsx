@@ -14,6 +14,7 @@ import { useIsDesktop } from "@/hooks/useIsDesktop";
 import { DesktopNowPlaying } from "./desktop-now-playing";
 import { PhoneNowPlaying } from "./phone-now-playing";
 import { getTrackArtwork } from "./player-utils";
+import { artworkUrl } from "@/lib/image-url";
 
 interface NowPlayingProps {
   isOpen: boolean;
@@ -66,9 +67,10 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
             <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded bg-white/10">
               {art && (
                 <Image
-                  src={art}
+                  src={artworkUrl(art, 96) ?? art}
                   alt=""
                   fill
+                  unoptimized
                   sizes="44px"
                   className="object-cover"
                 />

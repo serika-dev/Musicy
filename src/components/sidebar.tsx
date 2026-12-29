@@ -64,6 +64,7 @@ import {
 import { Chips } from "@/components/shared/chips"
 import { SearchField } from "@/components/shared/search-field"
 import { cn } from "@/lib/utils"
+import { artworkUrl } from "@/lib/image-url";
 
 interface SidebarProps {
   className?: string
@@ -464,7 +465,7 @@ export function LibraryView({
       playing: isPlayingFrom("daily-mix", mix.id),
       collapsed: i >= 3,
       art: (sizes: string) => mix.coverImageUrl ? (
-        <Image src={mix.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes={sizes} />
+        <Image src={artworkUrl(mix.coverImageUrl, 128) ?? mix.coverImageUrl} alt="" fill unoptimized className="rounded-md object-cover" sizes={sizes} />
       ) : (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-gradient-to-br from-primary/50 to-primary">
           <Sparkles className="h-5 w-5 text-white" />
@@ -481,7 +482,7 @@ export function LibraryView({
       subtitleText: `Playlist · ${playlist._count.tracks} songs`,
       playing: isPlayingFrom("playlist", playlist.id),
       art: (sizes: string) => playlist.coverImageUrl ? (
-        <Image src={playlist.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes={sizes} />
+        <Image src={artworkUrl(playlist.coverImageUrl, 128) ?? playlist.coverImageUrl} alt="" fill unoptimized className="rounded-md object-cover" sizes={sizes} />
       ) : (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-secondary">
           <ListMusic className="h-5 w-5 text-muted-foreground" />
@@ -498,7 +499,7 @@ export function LibraryView({
       subtitleText: `Album · ${album.artist.name}`,
       playing: isPlayingFrom("album", album.id),
       art: (sizes: string) => album.coverImageUrl ? (
-        <Image src={album.coverImageUrl} alt="" fill className="rounded-md object-cover" sizes={sizes} />
+        <Image src={artworkUrl(album.coverImageUrl, 128) ?? album.coverImageUrl} alt="" fill unoptimized className="rounded-md object-cover" sizes={sizes} />
       ) : (
         <div className="flex h-full w-full items-center justify-center rounded-md bg-secondary">
           <Disc3 className="h-5 w-5 text-muted-foreground" />

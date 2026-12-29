@@ -27,6 +27,7 @@ import { QualityBadge } from "./quality-badge";
 import { SeekBar } from "./seek-bar";
 import { SingButton } from "./sing-control";
 import { VolumeControl } from "./volume-control";
+import { artworkUrl } from "@/lib/image-url";
 
 export function PlayerBar() {
   const { currentTrack, isPlaying, togglePlayPause, adBreak, openAd } =
@@ -52,7 +53,7 @@ export function PlayerBar() {
 
   const cover = (sizes: string) =>
     artwork ? (
-      <Image src={artwork} alt="" fill sizes={sizes} className="object-cover" />
+      <Image src={artworkUrl(artwork, 128) ?? artwork} alt="" fill unoptimized sizes={sizes} className="object-cover" />
     ) : (
       <span className="flex h-full w-full items-center justify-center bg-secondary">
         <Music2 className="h-4 w-4 text-muted-foreground" />

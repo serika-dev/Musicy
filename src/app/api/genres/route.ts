@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
+import { artPath, parseArtPath } from "@/lib/art-path";
+import { resizedArt } from "@/lib/art-resize";
 import { prisma } from "@/lib/db";
 import { type CoverCandidate, shareOutCovers } from "@/lib/genre-covers";
 
@@ -52,12 +54,24 @@ async function loadGenres(): Promise<GenreSummary[]> {
 
   const nameById = new Map(genres.map((g) => [g.id, g.name]));
   const covers = shareOutCovers(candidates);
+  // Every tile on the category page is new at once after a deploy. Make their
+  // covers before somebody is waiting for twenty of them.
+  void warm([...covers.values()].flatMap((c) => c.slice(0, 1)));
   return tagCounts.flatMap((t) => {
     const name = nameById.get(t.genreId);
     return name
       ? [{ name, count: t._count.trackId, covers: covers.get(t.genreId) ?? [] }]
       : [];
   });
+}
+
+async function warm(covers: string[]) {
+  for (const cover of covers) {
+    for (const width of [384, 640, 128] as const) {
+      const art = parseArtPath(artPath(cover, width) ?? "");
+      if (art) await resizedArt(art.source, art.width).catch(() => null);
+    }
+  }
 }
 
 export async function GET() {
