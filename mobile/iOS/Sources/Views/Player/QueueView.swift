@@ -161,6 +161,28 @@ struct TrackActionsSheet: View {
                         Label("Add to playlist", systemImage: "music.note.list")
                     }
                 }
+
+                // A guest is as easy to reach as the lead.
+                Section {
+                    if let id = track.album?.id, !id.isEmpty {
+                        Button {
+                            dismiss()
+                            AppNavigator.shared.open(.album(id))
+                        } label: {
+                            Label("Go to album", systemImage: "square.stack")
+                        }
+                    }
+                    ForEach(Array(track.performers.enumerated()), id: \.offset) { _, credit in
+                        if !credit.artist.id.isEmpty {
+                            Button {
+                                dismiss()
+                                AppNavigator.shared.open(.artist(credit.artist.id))
+                            } label: {
+                                Label("Go to \(credit.artist.name)", systemImage: "person")
+                            }
+                        }
+                    }
+                }
             }
             .navigationTitle("Track")
             .navigationBarTitleDisplayMode(.inline)

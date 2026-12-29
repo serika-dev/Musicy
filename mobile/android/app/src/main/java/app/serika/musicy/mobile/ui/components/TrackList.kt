@@ -129,7 +129,7 @@ fun TrackActionsHost(
                 onDismiss()
             },
             onOpenAlbum = track.album?.id?.takeIf { it.isNotBlank() }?.let { id -> { nav.album(id) } },
-            onOpenArtist = track.artist?.id?.takeIf { it.isNotBlank() }?.let { id -> { nav.artist(id) } },
+            onOpenArtist = { nav.artist(it) },
             onRemove = onRemoveFromPlaylist?.let { remove -> { remove(track) } },
             isDownloaded = track.id in downloadedIds,
             isDownloading = track.id in downloadingIds,

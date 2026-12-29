@@ -690,6 +690,34 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Goes to the song a swipe brought in: 1 is the next one, -1 the previous. */
+    fun swipeTo(direction: Int) {
+        if (isRemoteControlling) {
+            val state = playback.value
+            val index = if (direction > 0) state.nextIndex else state.previousIndex
+            if (index >= 0) remoteSkipTo(index)
+        } else if (direction > 0) player.next() else player.previousTrack()
+    }
+
+    /** What there is to do with a song besides listening. Null while not known yet. */
+    data class SongExtras(val instrumental: Boolean, val lyrics: Boolean)
+
+    private val songExtras = java.util.concurrent.ConcurrentHashMap<String, SongExtras>()
+
+    fun knownExtras(track: Track): SongExtras? = songExtras[track.id]
+
+    suspend fun loadExtras(track: Track): SongExtras? = songExtras[track.id] ?: withContext(Dispatchers.IO) {
+        val instrumental = runCatching { repo.singInfo(track.id).instrumental }.getOrNull()
+        when (instrumental) {
+            // Offline, say. Better a button too many than one that went missing.
+            null -> null
+            true -> SongExtras(instrumental = true, lyrics = false)
+            false -> runCatching { repo.lyrics(track.id).hasAnything }
+                .recoverCatching { if (it is retrofit2.HttpException && it.code() == 404) false else throw it }
+                .getOrNull()?.let { SongExtras(instrumental = false, lyrics = it) }
+        }?.also { songExtras[track.id] = it }
+    }
+
     /** True when another device holds playback and we are acting as a remote. */
     val isRemoteControlling: Boolean
         get() {
@@ -723,7 +751,13 @@ class MusicyViewModel(app: Application) : AndroidViewModel(app) {
                     else -> RepeatMode.OFF
                 },
                 hasNext = remote.currentIndex < remote.queue.lastIndex,
-                hasPrevious = remote.currentIndex > 0
+                hasPrevious = remote.currentIndex > 0,
+                nextIndex = when {
+                    remote.currentIndex < remote.queue.lastIndex -> remote.currentIndex + 1
+                    remote.repeatMode in listOf("all", "playlist") -> 0
+                    else -> -1
+                },
+                previousIndex = remote.currentIndex - 1
             )
         } else {
             local

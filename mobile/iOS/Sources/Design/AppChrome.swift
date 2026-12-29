@@ -293,7 +293,7 @@ struct MiniPlayer: View {
     @ObservedObject private var sync = SyncClient.shared
     @Environment(\.artPalette) private var palette
     @Environment(\.verticalSizeClass) private var height
-    @State private var drag: CGFloat = 0
+    @State private var width: CGFloat = 320
 
     /// Level with the tabs when they share a row.
     private var isSideways: Bool { height == .compact }
@@ -301,24 +301,13 @@ struct MiniPlayer: View {
     var body: some View {
         if let track = player.currentTrack {
             HStack(spacing: 4) {
-                HStack(spacing: 12) {
-                    Artwork(url: track.artworkUrl, cornerRadius: 9)
-                        .frame(width: isSideways ? 38 : 46, height: isSideways ? 38 : 46)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(palette.accent)
-                            .lineLimit(1)
-                        Text(track.artistLine)
-                            .font(.caption)
-                            .foregroundStyle(Color.white.opacity(0.72))
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
+                // The capsule stays put; the song inside it slides along.
+                DeckStrip(coverSize: isSideways ? 38 : 46)
+                .clipped()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(track.title), \(track.artistLine)")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Opens the player")
                 .accessibilityAction { onOpen() }
@@ -338,24 +327,16 @@ struct MiniPlayer: View {
             .background { MiniPlayerProgress(color: palette.accent.opacity(0.14)) }
             .clipShape(Capsule())
             .liquidGlass(palette.glass, in: Capsule())
-            .offset(x: drag / 3)
-            .animation(.interactiveSpring(), value: drag)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 14)
-                    .onChanged { drag = $0.translation.width }
-                    .onEnded { value in
-                        drag = 0
-                        let x = value.translation.width
-                        let y = value.translation.height
-                        if abs(y) > abs(x) {
-                            if y < -30 { onOpen() }
-                        } else if x <= -50 {
-                            sync.isRemoteControlling ? sync.sendCommand("next") : player.next()
-                        } else if x >= 50 {
-                            sync.isRemoteControlling ? sync.sendCommand("previous") : player.previous()
-                        }
-                    }
-            )
+            .background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { width = proxy.size.width }
+                        .onChange(of: proxy.size.width) { _, now in width = now }
+                }
+            }
+            .modifier(DeckGestures(width: width, onVerticalEnd: { distance, speed in
+                if distance < -30 || speed < -400 { onOpen() }
+            }))
         }
     }
 

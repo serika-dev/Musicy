@@ -1,6 +1,9 @@
 package app.serika.musicy.mobile.ui
 
 import androidx.navigation.NavHostController
+import app.serika.musicy.mobile.data.model.Artist
+import app.serika.musicy.mobile.ui.components.CoverHandoff
+import app.serika.musicy.mobile.ui.components.CoverTransition
 
 /** Every route the app can show. Kept in one place so deep links stay honest. */
 object Routes {
@@ -9,7 +12,6 @@ object Routes {
     const val LIBRARY = "library"
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
-    const val PLAYER = "player"
     const val LIKED = "liked"
     const val DOWNLOADS = "downloads"
 
@@ -50,8 +52,24 @@ object CollectionKind {
  * dozen lambdas.
  */
 class Nav(private val controller: NavHostController) {
-    fun album(id: String) = controller.navigate(Routes.album(id))
-    fun artist(id: String) = controller.navigate(Routes.artist(id))
+    fun album(id: String) {
+        if (!isAt(Routes.ALBUM, id)) controller.navigate(Routes.album(id))
+    }
+
+    fun artist(id: String) {
+        if (!isAt(Routes.ARTIST, id)) controller.navigate(Routes.artist(id))
+    }
+
+    /** Opens on the name straight away, while the rest is still on its way. */
+    fun artist(artist: Artist) {
+        CoverTransition.begin(CoverHandoff(CoverTransition.artist(artist.id), artist.name, artist.imageUrl, source = ""))
+        artist(artist.id)
+    }
+
+    /** The player can be opened over the very page it links to. */
+    private fun isAt(route: String, id: String) =
+        controller.currentBackStackEntry?.let { it.destination.route == route && it.arguments?.getString("id") == id } == true
+
     fun artistTracks(id: String) = controller.navigate(Routes.artistTracks(id))
     fun artistAlbums(id: String) = controller.navigate(Routes.artistAlbums(id))
     fun playlist(id: String) = controller.navigate(Routes.playlist(id))
@@ -60,7 +78,6 @@ class Nav(private val controller: NavHostController) {
     fun collection(kind: String) = controller.navigate(Routes.collection(kind))
     fun liked() = controller.navigate(Routes.LIKED)
     fun downloads() = controller.navigate(Routes.DOWNLOADS)
-    fun player() = controller.navigate(Routes.PLAYER)
     fun settings() = controller.navigate(Routes.SETTINGS)
     fun profile() = controller.navigate(Routes.PROFILE)
     fun search() = controller.navigate(Routes.SEARCH)

@@ -7,6 +7,7 @@ import androidx.media3.common.MediaMetadata
 import app.serika.musicy.mobile.data.MusicyRepository
 import app.serika.musicy.mobile.data.model.Album
 import app.serika.musicy.mobile.data.model.Artist
+import app.serika.musicy.mobile.data.model.ArtistCredit
 import app.serika.musicy.mobile.data.model.Track
 
 /**
@@ -21,6 +22,9 @@ object MediaItems {
     const val EXTRA_TRACK_ID = "musicy.trackId"
     const val EXTRA_ARTIST_ID = "musicy.artistId"
     const val EXTRA_ARTIST_NAME = "musicy.artistName"
+    const val EXTRA_CREDIT_IDS = "musicy.creditIds"
+    const val EXTRA_CREDIT_NAMES = "musicy.creditNames"
+    const val EXTRA_CREDIT_JOINS = "musicy.creditJoins"
     const val EXTRA_ALBUM_ID = "musicy.albumId"
     const val EXTRA_ALBUM_TITLE = "musicy.albumTitle"
     const val EXTRA_COVER_URL = "musicy.coverUrl"
@@ -43,6 +47,11 @@ object MediaItems {
             putString(EXTRA_TRACK_ID, track.id)
             track.artist?.id?.let { putString(EXTRA_ARTIST_ID, it) }
             putString(EXTRA_ARTIST_NAME, track.artistLine)
+            // Each artist by name and id, so every one of them can be opened.
+            val people = track.performers
+            putStringArray(EXTRA_CREDIT_IDS, people.map { it.artist.id }.toTypedArray())
+            putStringArray(EXTRA_CREDIT_NAMES, people.map { it.artist.name }.toTypedArray())
+            putStringArray(EXTRA_CREDIT_JOINS, people.map { it.joinPhrase }.toTypedArray())
             track.album?.id?.let { putString(EXTRA_ALBUM_ID, it) }
             track.album?.title?.let { putString(EXTRA_ALBUM_TITLE, it) }
             track.artworkUrl?.let { putString(EXTRA_COVER_URL, it) }
@@ -91,6 +100,12 @@ object MediaItems {
         val id = extras?.getString(EXTRA_TRACK_ID) ?: item.mediaId.takeIf { it.isNotBlank() } ?: return null
         val artistId = extras?.getString(EXTRA_ARTIST_ID)
         val artistName = extras?.getString(EXTRA_ARTIST_NAME) ?: metadata.artist?.toString()
+        val names = extras?.getStringArray(EXTRA_CREDIT_NAMES).orEmpty()
+        val ids = extras?.getStringArray(EXTRA_CREDIT_IDS).orEmpty()
+        val joins = extras?.getStringArray(EXTRA_CREDIT_JOINS).orEmpty()
+        val credits = names.mapIndexed { i, name ->
+            ArtistCredit(Artist(id = ids.getOrNull(i).orEmpty(), name = name), joinPhrase = joins.getOrNull(i).orEmpty())
+        }
         val albumId = extras?.getString(EXTRA_ALBUM_ID)
         val albumTitle = extras?.getString(EXTRA_ALBUM_TITLE) ?: metadata.albumTitle?.toString()
         val duration = extras?.getInt(EXTRA_DURATION_SEC, 0)?.takeIf { it > 0 }
@@ -102,7 +117,9 @@ object MediaItems {
             coverImageUrl = extras?.getString(EXTRA_COVER_URL) ?: metadata.artworkUri?.toString(),
             filePath = extras?.getString(EXTRA_FILE_PATH) ?: item.requestMetadata.mediaUri?.toString(),
             genre = extras?.getString(EXTRA_GENRE) ?: metadata.genre?.toString(),
-            artist = artistName?.let { Artist(id = artistId ?: "", name = it) },
+            artist = credits.firstOrNull { it.artist.id == artistId }?.artist
+                ?: artistName?.let { Artist(id = artistId ?: "", name = it) },
+            credits = credits.takeIf { it.isNotEmpty() },
             album = albumTitle?.let { Album(id = albumId ?: "", title = it, coverImageUrl = extras?.getString(EXTRA_COVER_URL)) }
         )
     }

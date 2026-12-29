@@ -1,16 +1,37 @@
 package app.serika.musicy.mobile.ui.screens
 
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import app.serika.musicy.mobile.data.model.Artist
+import app.serika.musicy.mobile.player.PlaybackPosition
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,8 +60,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,14 +76,91 @@ import app.serika.musicy.mobile.ui.viewmodel.MusicyViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
-/** Distance a drag on the artwork has to cover to count, in pixels. */
-private const val ARTWORK_SWIPE_THRESHOLD = 120f
+/**
+ * The full player over the rest of the app. It grows out of the capsule at the
+ * bottom, follows the finger both ways, and turns to the next song sideways.
+ */
+@Composable
+fun PlayerScreen(vm: MusicyViewModel, nav: Nav, sheet: PlayerSheetState, deck: TrackDeck) {
+    if (!sheet.isPresent || deck.current == null) return
+    val scope = rememberCoroutineScope()
+    val haptics = vm.settings.collectAsState().value.hapticFeedback
+    val animate = LocalMotion.current
+    // Survives turning the phone.
+    var lyricsOpen by rememberSaveable { mutableStateOf(false) }
+    val lyrics = remember { SlideState(scope, lyricsOpen) }.apply { animated = animate }
+    LaunchedEffect(lyrics.isOpen) { lyricsOpen = lyrics.isOpen }
+
+    BackGesture(sheet)
+    BackGesture(lyrics)
+
+    var swiped by remember { mutableIntStateOf(0) }
+    val skip = rememberHapticClick(haptics) { vm.swipeTo(swiped) }
+    val latestSkip by rememberUpdatedState(skip)
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { lyrics.travel = it.height.toFloat() }
+            .drawBehind { drawRect(Color.Black, alpha = 0.55f * sheet.progress) }
+            // On this box and not on the player inside it: that one moves with the
+            // finger, and a finger can't be measured against something it carries.
+            .playerGestures(
+                deck = deck,
+                vertical = { if (lyrics.progress > 0f) lyrics else sheet },
+                onSkip = { swiped = it; latestSkip() }
+            )
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = sheet.progress
+                    if (p < 1f) {
+                        val from = sheet.capsule
+                        translationX = mix(from.left, 0f, p)
+                        translationY = mix(from.top, 0f, p)
+                        alpha = (p * 9f).coerceAtMost(1f)
+                        clip = true
+                        shape = GrowingShape(
+                            width = mix(from.width, size.width, p),
+                            height = mix(from.height, size.height, p),
+                            // Rounded all the way up, square once it fills the screen.
+                            radius = mix(from.height / 2f, 40.dp.toPx(), p) * ((1f - p) * 14f).coerceAtMost(1f)
+                        )
+                    }
+                }
+        ) {
+            PlayerContent(vm, nav, sheet, lyrics, deck)
+        }
+    }
+}
+
+/** Back closes it, and lets you see that coming while the gesture is held. */
+@Composable
+private fun BackGesture(slide: SlideState) {
+    PredictiveBackHandler(enabled = slide.isOpen) { events ->
+        try {
+            events.collect { slide.peek(it.progress) }
+            slide.close()
+        } catch (e: CancellationException) {
+            slide.open()
+            throw e
+        }
+    }
+}
+
+private fun mix(from: Float, to: Float, share: Float) = from + (to - from) * share
+
+/** The visible part of the player while it is between capsule and full screen. */
+private data class GrowingShape(val width: Float, val height: Float, val radius: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+        Outline.Rounded(RoundRect(0f, 0f, width, height, CornerRadius(radius)))
+}
 
 @Composable
-fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
+private fun PlayerContent(vm: MusicyViewModel, nav: Nav, sheet: PlayerSheetState, lyrics: SlideState, deck: TrackDeck) {
     val state by vm.playback.collectAsState()
     // Position lives in its own flow so the scrubber and lyrics can tick
     // without dragging the rest of the screen through a recomposition.
@@ -81,8 +177,6 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
 
     var showQueue by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
-    // Survives turning the phone.
-    var lyricsFullscreen by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showTune by remember { mutableStateOf(false) }
@@ -95,15 +189,12 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
     val haptics = settings.hapticFeedback
     val animate = !settings.reducedMotion
 
-    if (track == null) {
-        EmptyState(
-            title = "Nothing playing",
-            message = "Pick a song, album or mix and it will show up here.",
-            icon = Icons.Default.QueueMusic,
-            modifier = Modifier.fillMaxSize().wrapContentHeight()
-        )
-        return
-    }
+    if (track == null) return
+
+    // Behind the page that is on its way, the player makes room for it.
+    val openArtist: (Artist) -> Unit = { nav.artist(it); sheet.close() }
+    val openAlbum = track.album?.id?.takeIf { it.isNotBlank() }?.let { id -> { nav.album(id); sheet.close() } }
+    val extras = rememberSongExtras(vm, track, state.queue.getOrNull(state.nextIndex))
 
     val sing by Sing.state.collectAsState()
     val singOn by Sing.on.collectAsState()
@@ -120,27 +211,20 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
     val downloading = track.id in downloadingIds
     val remote = vm.isRemoteControlling
     val singing = sing.status == SingStatus.SINGING && !remote
-    val artworkUrl = vm.repo.resolveUrl(track.artworkUrl)
-    // The whole screen takes its colours from the cover.
-    val palette = rememberArtPalette(artworkUrl) ?: ArtPalette.Default
-
-    // The big-player lyrics view takes over the whole screen, so it is its own
-    // layout rather than a section wedged into this one.
-    if (lyricsFullscreen) {
-        BackHandler { lyricsFullscreen = false }
-        CompositionLocalProvider(LocalArtPalette provides palette) {
-            FullscreenLyrics(vm = vm, onClose = { lyricsFullscreen = false })
-        }
-        return
-    }
+    // The whole screen takes its colours from the cover. The page itself blends
+    // along with a swipe; the controls follow once the song has changed.
+    val target = deck.current?.let { deck.palettes[it.id] } ?: ArtPalette.Default
+    val palette = if (animate) animatedPalette(target) else target
 
     val onTogglePlay = rememberHapticClick(haptics) {
         if (remote) vm.sendRemoteCommand("toggle") else vm.player.togglePlayPause()
     }
     val onNext = rememberHapticClick(haptics) {
+        deck.expect(1)
         if (remote) vm.sendRemoteCommand("next") else vm.player.next()
     }
     val onPrevious = rememberHapticClick(haptics) {
+        deck.expect(-1)
         if (remote) vm.sendRemoteCommand("previous") else vm.player.previous()
     }
     val onShuffle = rememberHapticClick(haptics) {
@@ -160,17 +244,14 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
         if (remote) vm.sendRemoteCommand("seek", target / 1000.0) else vm.player.seekTo(target)
     }
 
-    // Artwork drag: sideways changes track, downwards dismisses the player.
-    var dragX by remember { mutableFloatStateOf(0f) }
-    var dragY by remember { mutableFloatStateOf(0f) }
-    val artOffset by animateFloatAsState(targetValue = dragX / 2.5f, label = "artworkDrag")
-
-    val backdrop = rememberGlassBackdrop()
+    // Clear glass has to redraw the whole page behind it for every frame of a
+    // swipe. Tinted glass doesn't, and over a moving cover nobody can tell.
     ArtTheme(palette) {
-    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+    CompositionLocalProvider(LocalGlassBackdrop provides null) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .drawWithContent { if (!lyrics.isFull) drawContent() }
         ) {
             val wide = maxWidth > maxHeight
             val bottomInset = WindowInsets.navigationBars.getBottom(LocalDensity.current)
@@ -184,28 +265,56 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
             }
             // The page colour is recorded too: glass over a transparent recording
             // would show the sharp original through the blurred copy.
-            Box(Modifier.fillMaxSize().glassSource(backdrop).paletteBackground(palette)) {
-                // A new song's cover fades through instead of snapping in.
-                Crossfade(
-                    targetState = artworkUrl,
-                    animationSpec = tween(if (animate) 520 else 0),
-                    label = "playerCover",
+            Box(Modifier.fillMaxSize().deckBackground(deck, target)) {
+                DeckLayer(
+                    deck,
+                    // On its side, covers come and go within their own half, clear
+                    // of the controls beside them.
+                    fade = wide,
                     modifier = Modifier
-                        .sharedCover(CoverTransition.NOW_PLAYING)
                         .fillMaxWidth(if (wide) 0.56f else 1f)
                         .height(artHeight)
-                        .nudge(artOffset)
-                ) { url ->
-                    MeltingArtwork(url = url, palette = palette, modifier = Modifier.fillMaxSize(), sideways = wide)
+                        .then(if (wide) Modifier.clipToBounds() else Modifier)
+                        .graphicsLayer {
+                            // Starts out as the little cover in the capsule, and has
+                            // grown to the full width by the time you are halfway.
+                            val p = sheet.progress
+                            if (p < 1f && size.width > 0f) {
+                                val grown = FastOutSlowInEasing.transform((p * 1.9f).coerceAtMost(1f))
+                                val room = mix(sheet.capsule.width, size.width, p)
+                                val scale = mix(sheet.thumb.width, if (wide) size.width else room, grown) / size.width
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = mix(sheet.thumb.left - sheet.capsule.left, 0f, grown)
+                                translationY = mix(sheet.thumb.top - sheet.capsule.top, 0f, grown)
+                                clip = true
+                                shape = GrowingShape(
+                                    width = size.width,
+                                    // Square like the small cover, then as tall as it gets.
+                                    height = mix(size.width, size.height, grown),
+                                    radius = mix(9.dp.toPx(), 0f, grown) / scale
+                                )
+                            }
+                        }
+                ) { card ->
+                    MeltingArtwork(
+                        url = vm.repo.resolveUrl(card.track.artworkUrl),
+                        palette = deck.palettes[card.id] ?: target,
+                        modifier = Modifier.fillMaxSize(),
+                        sideways = wide
+                    )
                 }
             }
+            // The controls come in once there is room for them.
+            val arriving = Modifier.graphicsLayer { alpha = ((sheet.progress - 0.3f) / 0.5f).coerceIn(0f, 1f) }
 
             val topBar: @Composable (Modifier) -> Unit = { place ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = place
                 ) {
-                    GlassButton(nav::back, "Close player", size = 44.dp) {
+                    GlassButton(sheet::close, "Close player", size = 44.dp) {
                         Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player", tint = Color.White)
                     }
                     Spacer(Modifier.weight(1f))
@@ -229,45 +338,15 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
                     }
                 }
             }
-            val gestures: @Composable (Modifier) -> Unit = { place ->
-                // The artwork itself is the gesture area.
-                Box(
-                    place
-                        .pointerInput(track.id, remote) {
-                            detectDragGestures(
-                                onDragEnd = {
-                                    val vertical = abs(dragY) > abs(dragX)
-                                    when {
-                                        vertical && dragY > ARTWORK_SWIPE_THRESHOLD -> nav.back()
-                                        !vertical && dragX <= -ARTWORK_SWIPE_THRESHOLD -> onNext()
-                                        !vertical && dragX >= ARTWORK_SWIPE_THRESHOLD -> onPrevious()
-                                    }
-                                    dragX = 0f
-                                    dragY = 0f
-                                },
-                                onDragCancel = {
-                                    dragX = 0f
-                                    dragY = 0f
-                                },
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    dragX += amount.x
-                                    dragY += amount.y
-                                }
-                            )
-                        }
-                )
-            }
             // Clear of the camera, which sits at one end when the phone is turned.
             val clear = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             if (wide) {
-                gestures(Modifier.fillMaxWidth(0.46f).fillMaxHeight())
                 // Both buttons over the cover, away from the ones beside the title.
-                topBar(clear.fillMaxWidth(0.46f).topSafePadding().padding(horizontal = 16.dp, vertical = 10.dp))
+                topBar(arriving.then(clear).fillMaxWidth(0.46f).topSafePadding().padding(horizontal = 16.dp, vertical = 10.dp))
             }
 
             Column(
-                modifier = Modifier
+                modifier = arriving
                     .align(Alignment.CenterEnd)
                     .fillMaxWidth(if (wide) 0.54f else 1f)
                     .then(if (wide) Modifier.wrapContentHeight().padding(top = 40.dp) else Modifier.fillMaxHeight())
@@ -277,7 +356,7 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
             ) {
                 if (!wide) {
                     topBar(Modifier.fillMaxWidth().padding(top = 6.dp))
-                    gestures(Modifier.weight(1f).fillMaxWidth())
+                    Spacer(Modifier.weight(1f))
                 }
 
                 Column(Modifier.onSizeChanged { controls = it.height + bottomInset }) {
@@ -293,15 +372,40 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        FittedTitle(track.title, color = Color.White, animate = animate)
-                        Text(
-                            track.artistLine,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = palette.accent,
-                            maxLines = 1,
-                            modifier = Modifier.marquee(animate)
-                        )
+                    // One height for every title, whatever size it fits at, so the
+                    // page doesn't shift between two songs.
+                    val density = LocalDensity.current
+                    val titleHeight = with(density) { 42.sp.toDp() }
+                    val nameHeight = with(density) { 24.sp.toDp() } + 20.dp
+                    DeckLayer(
+                        deck,
+                        Modifier
+                            .weight(1f)
+                            .height(titleHeight + nameHeight - 8.dp)
+                            // Off the screen on the left, but never under the buttons.
+                            .drawWithContent {
+                                clipRect(left = -40.dp.toPx(), right = size.width) { this@drawWithContent.drawContent() }
+                            },
+                        gap = 24.dp,
+                        fade = true
+                    ) { card ->
+                        val playing = card.slot == 0
+                        Box(Modifier.fillMaxWidth().height(titleHeight), contentAlignment = Alignment.BottomStart) {
+                            FittedTitle(card.track.title, color = Color.White, animate = animate && playing)
+                        }
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(top = titleHeight - 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ArtistLinks(
+                                    card.track,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = if (playing) palette.accent else (deck.palettes[card.id] ?: palette).accent,
+                                    onOpen = if (playing) openArtist else null,
+                                    animate = animate && playing,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (playing) InstrumentalTag(extras.instrumental)
+                            }
+                        }
                     }
                     Spacer(Modifier.width(12.dp))
                     val isLiked = track.id in liked
@@ -338,8 +442,7 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
-                SeekBar(position, onSeek)
+                SeekBar(position, onSeek, songId = track.id)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -390,7 +493,19 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val share = Modifier.weight(1f)
-                    DockButton("Lyrics", { lyricsFullscreen = true }, share) {
+                    // Nothing to read or sing along to in an instrumental: both go,
+                    // and the other two take the room.
+                    val words by animateFloatAsState(
+                        if (extras.instrumental) 0f else 1f,
+                        if (animate) spring(dampingRatio = 0.9f, stiffness = 380f) else snap(),
+                        label = "words"
+                    )
+                    if (words > 0.01f) Row(
+                        Modifier
+                            .weight(2f * words)
+                            .graphicsLayer { alpha = (words * 2f - 1f).coerceIn(0f, 1f) }
+                    ) {
+                    DockButton("Lyrics", lyrics::open, share, enabled = extras.lyrics) {
                         Icon(Icons.Default.Lyrics, contentDescription = null, modifier = Modifier.size(22.dp))
                     }
                     DockButton(
@@ -408,6 +523,7 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
                         share,
                         active = singing
                     ) { SingIcon(sing, contentDescription = null, modifier = Modifier.size(22.dp)) }
+                    }
                     DockButton("Devices", { showDevices = true }, share, active = remote) {
                         Icon(Icons.Rounded.Devices, contentDescription = null, modifier = Modifier.size(22.dp))
                     }
@@ -454,8 +570,9 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
             onSleepTimer = { showSleep = true },
             onTune = { showTune = true },
             onAddToPlaylist = { showPlaylistPicker = true },
-            onOpenAlbum = track.album?.id?.takeIf { it.isNotBlank() }?.let { id -> { nav.album(id) } },
-            onOpenArtist = track.artist?.id?.takeIf { it.isNotBlank() }?.let { id -> { nav.artist(id) } },
+            track = track,
+            onOpenAlbum = openAlbum,
+            onOpenArtist = openArtist,
             onEqualizer = { vm.openEqualizer() }
         )
     }
@@ -506,7 +623,30 @@ fun PlayerScreen(vm: MusicyViewModel, nav: Nav) {
             }
         )
     }
+
+    if (lyrics.isPresent) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = (1f - lyrics.progress) * size.height }) {
+            FullscreenLyrics(vm, deck, extras, openArtist, onClose = lyrics::close)
+        }
     }
+    }
+    }
+}
+
+/** Says why there is nothing to read or sing. */
+@Composable
+private fun InstrumentalTag(visible: Boolean) {
+    AnimatedVisibility(visible, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut()) {
+        Text(
+            "Instrumental",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.85f),
+            maxLines = 1,
+            modifier = Modifier
+                .padding(start = 10.dp)
+                .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                .padding(horizontal = 9.dp, vertical = 3.dp)
+        )
     }
 }
 
@@ -533,14 +673,15 @@ private fun DockButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    enabled: Boolean = true,
     icon: @Composable () -> Unit
 ) {
-    val tint = if (active) LocalArtPalette.current.accent else Color.White
+    val tint = (if (active) LocalArtPalette.current.accent else Color.White).copy(alpha = if (enabled) 1f else 0.35f)
     Column(
         modifier = modifier
             .fillMaxHeight()
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -551,30 +692,25 @@ private fun DockButton(
     }
 }
 
-/** Horizontal drag feedback that stays out of the layout pass. */
-private fun Modifier.nudge(value: Float): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) {
-        placeable.placeRelative(value.roundToInt(), 0)
-    }
-}
-
 /**
  * The big-player lyrics view: cover art shrinks to a header line and the lyrics
  * fill the screen, matching the web app's expanded player. Transport stays at
  * the bottom so you can still control playback while reading along.
  */
 @Composable
-private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
+private fun FullscreenLyrics(
+    vm: MusicyViewModel,
+    deck: TrackDeck,
+    extras: MusicyViewModel.SongExtras,
+    onOpenArtist: (Artist) -> Unit,
+    onClose: () -> Unit
+) {
     val state by vm.playback.collectAsState()
     val position by vm.position.collectAsState()
     val settings by vm.settings.collectAsState()
     val track = state.currentTrack
 
-    if (track == null) {
-        onClose()
-        return
-    }
+    if (track == null) return
 
     val remote = vm.isRemoteControlling
     val haptics = settings.hapticFeedback
@@ -584,9 +720,11 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
         if (remote) vm.sendRemoteCommand("toggle") else vm.player.togglePlayPause()
     }
     val onNext = rememberHapticClick(haptics) {
+        deck.expect(1)
         if (remote) vm.sendRemoteCommand("next") else vm.player.next()
     }
     val onPrevious = rememberHapticClick(haptics) {
+        deck.expect(-1)
         if (remote) vm.sendRemoteCommand("previous") else vm.player.previous()
     }
     val onSeek: (Long) -> Unit = { target ->
@@ -601,7 +739,7 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxSize()
-                    .paletteBackground(palette)
+                    .deckBackground(deck, palette)
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             ) {
                 Column(
@@ -617,11 +755,11 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close lyrics", tint = Color.White)
                         }
                         Spacer(Modifier.weight(1f))
-                        SingCapsule(vm, sideways = true)
+                        if (!extras.instrumental) SingCapsule(vm, sideways = true)
                     }
                     BoxWithConstraints(Modifier.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.BottomStart) {
                     val side = minOf(maxHeight, maxWidth * 0.42f)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    DeckLayer(deck, Modifier.fillMaxWidth().height(side), gap = 20.dp, fade = true) { card -> val track = card.track; Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                         Artwork(
                             url = vm.repo.resolveUrl(track.artworkUrl),
                             contentDescription = null,
@@ -631,17 +769,11 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             ScrollingLabel(track.title, MaterialTheme.typography.titleLarge, Color.White, !settings.reducedMotion)
-                            Text(
-                                track.artistLine,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            ArtistLinks(track, MaterialTheme.typography.bodyMedium, palette.accent, onOpenArtist.takeIf { card.slot == 0 })
                         }
+                    } }
                     }
-                    }
-                    SeekBar(position, onSeek)
+                    SeekBar(position, onSeek, songId = track.id)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onPrevious) {
                             Icon(Icons.Rounded.FastRewind, contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(34.dp))
@@ -659,22 +791,15 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                         }
                     }
                 }
-                LyricsPanel(
-                    vm = vm,
-                    track = track,
-                    position = position,
-                    onSeek = onSeek,
-                    fillHeight = true,
-                    modifier = Modifier.weight(0.6f)
-                )
+                DeckLyrics(vm, deck, extras, position, onSeek, Modifier.weight(0.6f).fillMaxHeight())
             }
         } else Box(
             Modifier
                 .fillMaxSize()
         ) {
             // The words run the full height and slip behind the header and controls.
-            Box(Modifier.fillMaxSize().glassSource(backdrop).paletteBackground(palette)) {
-                LyricsPanel(vm = vm, track = track, position = position, onSeek = onSeek, fillHeight = true)
+            Box(Modifier.fillMaxSize().glassSource(backdrop).deckBackground(deck, palette)) {
+                DeckLyrics(vm, deck, extras, position, onSeek, Modifier.fillMaxSize())
             }
 
             Row(
@@ -688,29 +813,14 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                     .glass(palette.glass)
                     .padding(start = 18.dp, end = 6.dp)
             ) {
-                Artwork(
-                    url = vm.repo.resolveUrl(track.artworkUrl),
-                    contentDescription = null,
-                    shape = RoundedCornerShape(9.dp),
-                    modifier = Modifier.size(44.dp)
+                DeckStrip(
+                    deck,
+                    artwork = { vm.repo.resolveUrl(it.artworkUrl) },
+                    animate = !settings.reducedMotion,
+                    modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds(),
+                    coverSize = 44.dp,
+                    titleColor = Color.White
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        track.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                        modifier = Modifier.marquee(!settings.reducedMotion)
-                    )
-                    Text(
-                        track.artistLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close lyrics", tint = Color.White)
                 }
@@ -724,7 +834,7 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SingCapsule(vm)
+                AnimatedVisibility(!extras.instrumental, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut()) { SingCapsule(vm) }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -747,9 +857,46 @@ private fun FullscreenLyrics(vm: MusicyViewModel, onClose: () -> Unit) {
                     IconButton(enabled = state.hasNext || remote, onClick = onNext) {
                         Icon(Icons.Rounded.FastForward, contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(30.dp))
                     }
-                    SeekBar(position, onSeek, Modifier.weight(1f).padding(start = 8.dp, end = 14.dp).offset(y = 5.dp))
+                    SeekBar(position, onSeek, songId = track.id, modifier = Modifier.weight(1f).padding(start = 8.dp, end = 14.dp).offset(y = 5.dp))
                 }
             }
+        }
+    }
+}
+
+/** The words of each song on their own page of the deck, so they leave with it. */
+@Composable
+private fun DeckLyrics(
+    vm: MusicyViewModel,
+    deck: TrackDeck,
+    extras: MusicyViewModel.SongExtras,
+    position: PlaybackPosition,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier
+) {
+    DeckLayer(deck, modifier) { card ->
+        // The next song's words are only worth laying out once it is on its way in.
+        if (card.slot != 0 && !card.seen) return@DeckLayer
+        // A song that is leaving stays at the line it was on.
+        val held = remember { arrayOf(position) }
+        if (card.slot == 0) held[0] = position
+        if (card.slot == 0 && extras.instrumental) {
+            Column(
+                Modifier.fillMaxSize().padding(40.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Instrumental", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), color = Color.White)
+                Text(
+                    "No words in this one. Lyrics are back with the next song that has them.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.72f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        } else {
+            LyricsPanel(vm = vm, track = card.track, position = held[0], onSeek = onSeek, fillHeight = true)
         }
     }
 }

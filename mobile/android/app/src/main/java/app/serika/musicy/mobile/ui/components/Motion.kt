@@ -68,7 +68,6 @@ object CoverTransition {
     fun playlist(id: String) = "playlist:$id"
     fun mix(id: String) = "mix:$id"
     fun genre(name: String) = "genre:$name"
-    const val NOW_PLAYING = "now-playing"
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)

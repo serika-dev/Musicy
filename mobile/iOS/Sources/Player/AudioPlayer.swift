@@ -76,6 +76,16 @@ final class AudioPlayer: ObservableObject {
         !queue.isEmpty && (currentIndex + 1 < queue.count || repeatMode == .all)
     }
 
+    /// What `next()` leads to, or nil at the end of the queue.
+    var nextInQueue: Track? {
+        if queue.indices.contains(currentIndex + 1) { return queue[currentIndex + 1] }
+        return repeatMode == .all && queue.count > 1 ? queue.first : nil
+    }
+
+    var previousInQueue: Track? {
+        queue.indices.contains(currentIndex - 1) ? queue[currentIndex - 1] : nil
+    }
+
     private init() {
         configureSession()
         observePlayer()
@@ -380,6 +390,13 @@ final class AudioPlayer: ObservableObject {
             seek(to: 0)
             return
         }
+        currentIndex -= 1
+        loadCurrent(autoPlay: true)
+    }
+
+    /// The song before this one, without restarting first: a swipe already showed it.
+    func previousTrack() {
+        guard queue.indices.contains(currentIndex - 1) else { return }
         currentIndex -= 1
         loadCurrent(autoPlay: true)
     }

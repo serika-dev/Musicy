@@ -416,9 +416,18 @@ fun ArtistScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
         following = known ?: withContext(Dispatchers.IO) { vm.repo.isFollowing(artistId) }
     }
 
+    // Without a picture of their own, an artist is best known by a cover.
+    val portrait = vm.repo.resolveUrl(
+        artist.valueOrNull?.let { it.imageUrl ?: it.bannerUrl }
+            ?: loadedArtist.valueOrNull?.let { known ->
+                (known.albums ?: albums.valueOrNull)?.firstNotNullOfOrNull { it.coverImageUrl }
+                    ?: known.topTracks?.firstNotNullOfOrNull { it.artworkUrl }
+            }
+    )
+
     ArtPage(
         title = artist.valueOrNull?.name ?: "Artist",
-        artworkUrl = vm.repo.resolveUrl(artist.valueOrNull?.let { it.imageUrl ?: it.bannerUrl }),
+        artworkUrl = portrait,
         scrolled = scrolled
     ) { padding ->
         when (val state = artist) {
@@ -448,13 +457,13 @@ fun ArtistScreen(vm: MusicyViewModel, nav: Nav, artistId: String) {
                     item {
                         ImmersiveHero(
                             title = data.name,
-                            artworkUrl = vm.repo.resolveUrl(data.imageUrl ?: data.bannerUrl),
+                            artworkUrl = portrait,
                             listState = listState,
                             coverKey = coverKey,
                             meta = listOfNotNull(
                                 "Verified artist".takeIf { data.verified == true },
                                 data.count?.followers?.let { if (it == 1) "1 follower" else "$it followers" },
-                                trackCount.takeIf { it > 0 }?.let { "$it tracks" }
+                                trackCount.takeIf { it > 0 }?.let(::songCount)
                             ).joinToString(" · "),
                             isPlaying = playback.isPlaying && playQueue.any { it.id == playback.currentTrack?.id },
                             onPlay = { playOrToggle(vm, playQueue, contextId) },

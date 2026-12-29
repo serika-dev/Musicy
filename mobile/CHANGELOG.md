@@ -14,6 +14,32 @@ wrapper, which has been removed from the repository.
 
 ---
 
+## [1.9.2]
+
+### Changed
+- **Swiping between songs.** The next song's cover, title and colours come in
+  under your finger, in the full player, the mini player and the lyrics. The skip
+  buttons and a song simply ending slide the same way.
+- **The player follows your finger.** Pull the mini player up and it grows into
+  the full one; pull it down and it goes back. The back gesture shows where it
+  leads before you let go.
+- **Queue.** Slide a song to the left to take it out.
+- Pages with a cover, and the player above all, draw about twice as fast.
+
+### Added
+- **Every artist is a link.** Each name under the title opens that artist, guests
+  included, and the song menu lists them all.
+- Instrumental songs say so, and lose the Lyrics and Sing buttons that had
+  nothing to offer. Lyrics is greyed out for songs that have none.
+
+### Fixed
+- **Covers load much faster**, category covers above all. They come at the size
+  they're shown, from an address that is kept close to you, twenty at a time.
+- Guests on a song lost their link as soon as it started playing.
+- An artist without a picture shows a cover of theirs instead of an empty page.
+
+---
+
 ## [1.9.1]
 
 ### Changed

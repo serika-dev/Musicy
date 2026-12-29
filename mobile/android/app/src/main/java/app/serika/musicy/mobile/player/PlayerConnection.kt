@@ -45,7 +45,10 @@ data class PlaybackUiState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val volume: Float = 1f,
     val hasNext: Boolean = false,
-    val hasPrevious: Boolean = false
+    val hasPrevious: Boolean = false,
+    /** Where next and previous lead, shuffle and repeat included; -1 for nowhere. */
+    val nextIndex: Int = -1,
+    val previousIndex: Int = -1
 )
 
 /**
@@ -189,7 +192,9 @@ class PlayerConnection(
             },
             volume = player.volume,
             hasNext = player.hasNextMediaItem(),
-            hasPrevious = player.hasPreviousMediaItem()
+            hasPrevious = player.hasPreviousMediaItem(),
+            nextIndex = player.nextMediaItemIndex,
+            previousIndex = player.previousMediaItemIndex
         )
     }
 
@@ -270,6 +275,12 @@ class PlayerConnection(
     fun previous() {
         val player = controller ?: return
         if (player.currentPosition > 3_000L) player.seekTo(0L) else player.seekToPreviousMediaItem()
+        refreshPosition()
+    }
+
+    /** The song before this one, without restarting first: a swipe already showed it. */
+    fun previousTrack() {
+        controller?.seekToPreviousMediaItem()
         refreshPosition()
     }
 

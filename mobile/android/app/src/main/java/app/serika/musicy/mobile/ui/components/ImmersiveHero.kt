@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -273,10 +272,10 @@ fun MeltingArtwork(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // The same cover, tiny: scaled up it is already soft, so the blur on
-            // top stays cheap and Android versions without blur look right too.
+            // The same cover, tiny: scaled up it is already soft. A real blur on top
+            // hardly shows, and took a third of every frame on every page with a cover.
             AsyncImage(
-                model = ImageRequest.Builder(context).data(url).size(40).build(),
+                model = ImageRequest.Builder(context).data(url).size(28).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -292,7 +291,6 @@ fun MeltingArtwork(
                             drawRect(mask, blendMode = BlendMode.DstIn)
                         }
                     }
-                    .blur(18.dp)
             )
         }
         Box(

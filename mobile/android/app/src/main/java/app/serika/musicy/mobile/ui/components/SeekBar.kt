@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.serika.musicy.mobile.player.PlaybackPosition
@@ -38,7 +40,7 @@ import app.serika.musicy.mobile.player.PlaybackPosition
  * Seeking happens on release, so dragging never makes the audio stutter.
  */
 @Composable
-fun SeekBar(position: PlaybackPosition, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun SeekBar(position: PlaybackPosition, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, songId: String? = null) {
     val palette = LocalArtPalette.current
     var held by remember { mutableStateOf<Float?>(null) }
     val seek by rememberUpdatedState(onSeek)
@@ -51,6 +53,18 @@ fun SeekBar(position: PlaybackPosition, onSeek: (Long) -> Unit, modifier: Modifi
     val smooth = rememberSmoothPosition(position)
     val shown = held ?: position.progress
     val elapsed = (position.durationMs * shown).toLong()
+
+    // A new song runs the bar back to the start instead of cutting to it.
+    val leftover = remember { Animatable(0f) }
+    val lastShown = remember { floatArrayOf(0f) }
+    val motion = LocalMotion.current
+    LaunchedEffect(songId) {
+        val from = lastShown[0]
+        if (motion && songId != null && from > 0.01f) {
+            leftover.snapTo(from)
+            leftover.animateTo(0f, spring(dampingRatio = 1f, stiffness = 260f))
+        }
+    }
 
     Column(modifier.fillMaxWidth()) {
         Canvas(
@@ -82,7 +96,11 @@ fun SeekBar(position: PlaybackPosition, onSeek: (Long) -> Unit, modifier: Modifi
             val radius = CornerRadius(height / 2f)
             val track = Path().apply { addRoundRect(RoundRect(0f, top, size.width, top + height, radius)) }
             val fraction = held
-                ?: if (position.durationMs > 0) (smooth.value.toFloat() / position.durationMs).coerceIn(0f, 1f) else 0f
+                ?: maxOf(
+                    leftover.value,
+                    if (position.durationMs > 0) (smooth.value.toFloat() / position.durationMs).coerceIn(0f, 1f) else 0f
+                )
+            lastShown[0] = fraction
             clipPath(track) {
                 drawRect(Color.White.copy(alpha = 0.22f), Offset(0f, top), Size(size.width, height))
                 drawRect(palette.accent, Offset(0f, top), Size(size.width * fraction, height))

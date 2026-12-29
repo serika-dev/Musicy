@@ -1,10 +1,14 @@
 package app.serika.musicy.mobile.ui
 
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.spring
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -100,10 +104,10 @@ private fun MainScaffold(config: ServerConfig) {
     val selecting by vm.selecting.collectAsState()
     val selectedIds by vm.selectedIds.collectAsState()
     val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val isPlayerRoute = currentRoute == Routes.PLAYER
     // Null for the first frame, before navigation settles on Home.
     val isRoot = currentRoute == null || tabs.any { it.route == currentRoute }
     // Detail pages sit on top of the tab they were opened from, so that tab
@@ -125,16 +129,33 @@ private fun MainScaffold(config: ServerConfig) {
         WidgetActions.consume()
     }
 
-    // Warm the next couple of covers into the image cache so skipping forward
-    // shows art immediately instead of a placeholder that fills in a beat late.
     val context = LocalContext.current
-    LaunchedEffect(playback.currentIndex, playback.queue.size) {
-        playback.queue.drop(playback.currentIndex + 1).take(2).forEach { track ->
+    // Warm the covers on both sides into the image cache, so a swipe brings in a
+    // picture and not a placeholder that fills in a beat late.
+    LaunchedEffect(playback.currentIndex, playback.nextIndex, playback.queue.size) {
+        val near = listOf(playback.nextIndex, playback.previousIndex, playback.currentIndex + 2)
+        near.distinct().mapNotNull { playback.queue.getOrNull(it) }.forEach { track ->
             vm.repo.resolveUrl(track.artworkUrl)?.let { url ->
                 context.imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
             }
         }
     }
+
+    // One deck of songs and one player for the whole app, whichever size it is.
+    val moving = !settings.reducedMotion
+    val deck = remember { TrackDeck(scope) }.apply { animated = moving }
+    val songs = playback.deckSongs()
+    LaunchedEffect(songs) { deck.update(songs) }
+    deck.cards.forEach { card ->
+        key(card.id) {
+            val colours = rememberArtPalette(vm.repo.resolveUrl(card.track.artworkUrl))
+            LaunchedEffect(colours) { colours?.let { deck.palettes[card.id] = it } }
+        }
+    }
+    var playerOpen by rememberSaveable { mutableStateOf(false) }
+    val sheet = remember { PlayerSheetState(scope, playerOpen) }.apply { animated = moving }
+    LaunchedEffect(sheet.isOpen) { playerOpen = sheet.isOpen }
+    LaunchedEffect(sheet.capsule) { if (sheet.capsule.top > 0f) sheet.travel = sheet.capsule.top }
 
     // Reduced motion collapses everything to a quick fade; otherwise a
     // gentle fade-and-scale on push and a slide-up for the player give the
@@ -170,6 +191,9 @@ private fun MainScaffold(config: ServerConfig) {
         Column(
             Modifier
                 .fillMaxSize()
+                .then(if (sheet.isFull) Modifier.clearAndSetSemantics { } else Modifier)
+                // Nothing of it shows behind the player, so nothing is drawn.
+                .drawWithContent { if (!sheet.isFull) drawContent() }
                 .glassSource(backdrop)
                 .paletteBackground(ambient, settleAt = 0.5f)
         ) {
@@ -191,13 +215,6 @@ private fun MainScaffold(config: ServerConfig) {
             composable(Routes.LIBRARY) { Page { LibraryScreen(vm, nav) } }
             composable(Routes.PROFILE) { Page { ProfileScreen(vm, nav) } }
             composable(Routes.SETTINGS) { Page { SettingsScreen(vm, nav) } }
-            composable(
-                Routes.PLAYER,
-                // The player rises from the bottom and drops back down, the way
-                // a now-playing sheet should.
-                enterTransition = { slideInVertically(sheetSpring) { it } + fadeIn(tween(motion)) },
-                popExitTransition = { slideOutVertically(sheetSpring) { it } + fadeOut(tween(motion)) }
-            ) { Page { PlayerScreen(vm, nav) } }
             composable(Routes.LIKED) { Page { LikedSongsScreen(vm, nav) } }
             composable(Routes.DOWNLOADS) { Page { DownloadsScreen(vm, nav) } }
 
@@ -260,7 +277,7 @@ private fun MainScaffold(config: ServerConfig) {
         val palette = animatedPalette(chrome.palette ?: playingPalette ?: ArtPalette.Default)
         val typing = WindowInsets.isImeVisible
         AnimatedVisibility(
-            visible = !isPlayerRoute && !typing,
+            visible = !typing,
             enter = slideInVertically(tween(motion)) { it } + fadeIn(tween(motion)),
             exit = slideOutVertically(tween(motion)) { it } + fadeOut(tween(motion)),
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -271,6 +288,7 @@ private fun MainScaffold(config: ServerConfig) {
             CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalPageScope provides this) {
                 Column(
                     modifier = Modifier
+                        .then(if (sheet.isFull) Modifier.clearAndSetSemantics { } else Modifier)
                         .widthIn(max = if (oneRow) 900.dp else 560.dp)
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                         .navigationBarsPadding()
@@ -300,7 +318,11 @@ private fun MainScaffold(config: ServerConfig) {
                     }
                     val controls: @Composable (Modifier) -> Unit = { place ->
                         FloatingNav(
-                            modifier = place,
+                            // Sinks out of the way as the player comes up.
+                            modifier = place.graphicsLayer {
+                                alpha = (1f - sheet.progress * 2.4f).coerceAtLeast(0f)
+                                translationY = sheet.progress * 90.dp.toPx()
+                            },
                             tabs = tabs,
                             selectedRoute = if (isRoot) currentRoute else lastTab,
                             showBack = !isRoot,
@@ -322,19 +344,19 @@ private fun MainScaffold(config: ServerConfig) {
                         MiniPlayer(
                             modifier = place,
                             state = playback,
+                            deck = deck,
+                            sheet = sheet,
                             progress = { position.value.progress },
-                            artworkUrl = artworkUrl,
-                            onOpen = { nav.player() },
+                            artwork = { vm.repo.resolveUrl(it.artworkUrl) },
                             onTogglePlay = rememberHapticClick(haptics) {
                                 if (vm.isRemoteControlling) vm.sendRemoteCommand("toggle") else vm.player.togglePlayPause()
                             },
                             onNext = rememberHapticClick(haptics) {
+                                deck.expect(1)
                                 if (vm.isRemoteControlling) vm.sendRemoteCommand("next") else vm.player.next()
                             },
-                            onPrevious = rememberHapticClick(haptics) {
-                                if (vm.isRemoteControlling) vm.sendRemoteCommand("previous") else vm.player.previous()
-                            },
-                            animate = !settings.reducedMotion
+                            onSwipe = { vm.swipeTo(it) },
+                            animate = moving
                         )
                     }
                     if (oneRow) {
@@ -343,24 +365,30 @@ private fun MainScaffold(config: ServerConfig) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             controls(Modifier.weight(1f))
-                            if (hasTrack) playing(Modifier.weight(1f))
+                            if (deck.current != null) playing(Modifier.weight(1f))
                         }
                     } else {
                         controls(Modifier)
-                        playing(Modifier)
+                        AnimatedVisibility(
+                            visible = deck.current != null,
+                            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 380f)) + fadeIn(tween(motion)),
+                            exit = shrinkVertically() + fadeOut(tween(motion))
+                        ) { playing(Modifier) }
                     }
                 }
             }
             }
         }
+        PlayerScreen(vm, nav, sheet, deck)
+
         SnackbarHost(
             snackbarHost,
             modifier = Modifier
-                .align(if (isPlayerRoute) Alignment.TopCenter else Alignment.BottomCenter)
-                .then(if (isPlayerRoute) Modifier.topSafePadding().padding(top = 60.dp) else Modifier.padding(bottom = chromeInset))
+                .align(if (sheet.isOpen) Alignment.TopCenter else Alignment.BottomCenter)
+                .then(if (sheet.isOpen) Modifier.topSafePadding().padding(top = 60.dp) else Modifier.padding(bottom = chromeInset))
         ) { message ->
             ArtTheme(palette) {
-                CompositionLocalProvider(LocalGlassBackdrop provides backdrop.takeIf { !isPlayerRoute }) {
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop.takeIf { !sheet.isOpen }) {
                     Text(
                         message.visuals.message,
                         style = MaterialTheme.typography.labelLarge,
@@ -386,5 +414,4 @@ private fun AnimatedVisibilityScope.Page(content: @Composable () -> Unit) {
 }
 
 private val pageSpring = spring<Float>(dampingRatio = 0.9f, stiffness = 420f)
-private val sheetSpring = spring<IntOffset>(dampingRatio = 0.88f, stiffness = 360f, visibilityThreshold = IntOffset(1, 1))
 private fun pageShift(reduced: Boolean, scale: Float) = if (reduced) 1f else scale

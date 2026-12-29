@@ -14,6 +14,16 @@ final class ImageStore {
     /// One download per address, however many views ask for it at once.
     private var downloads: [URL: Task<Data?, Never>] = [:]
 
+    /// Room for covers on disk. The shared session keeps 20 MB of everything
+    /// together, which a single evening of browsing pushes out again.
+    private let session: URLSession = {
+        let setup = URLSessionConfiguration.default
+        setup.urlCache = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 256 * 1024 * 1024)
+        setup.httpMaximumConnectionsPerHost = 16
+        setup.timeoutIntervalForRequest = 30
+        return URLSession(configuration: setup)
+    }()
+
     private init() {
         cache.totalCostLimit = 96 * 1024 * 1024
     }
@@ -24,7 +34,13 @@ final class ImageStore {
 
     func load(_ url: URL, maxPixel: Int) async -> UIImage? {
         if let hit = cached(url, maxPixel: maxPixel) { return hit }
-        guard let data = await download(url).value else { return nil }
+        var data: Data?
+        // At the size it's shown, from close by; the original only as a last resort.
+        for source in SizedCover.sources(for: url, maxPixel: maxPixel) {
+            data = await download(source).value
+            if data != nil { break }
+        }
+        guard let data else { return nil }
         let image: UIImage? = await Task.detached(priority: .userInitiated) {
             ImageStore.downsample(data, maxPixel: maxPixel)
         }.value
@@ -44,8 +60,10 @@ final class ImageStore {
         defer { lock.unlock() }
         if let running = downloads[url] { return running }
         let task = Task<Data?, Never> { [weak self] in
-            let data = try? await URLSession.shared.data(from: url).0
-            self?.finished(url)
+            defer { self?.finished(url) }
+            guard let session = self?.session,
+                  let (data, response) = try? await session.data(from: url) else { return nil }
+            if let status = (response as? HTTPURLResponse)?.statusCode, status >= 400 { return nil }
             return data
         }
         downloads[url] = task
@@ -69,6 +87,37 @@ final class ImageStore {
         ] as [CFString: Any] as CFDictionary
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
         return UIImage(cgImage: image)
+    }
+}
+
+/// Addresses of a cover at the size it is shown.
+///
+/// The originals are up to several megabytes and storage sends them without any
+/// caching. The server keeps resized ones at /art, where Cloudflare holds on to
+/// them; the website builds the same addresses (art-path.ts).
+enum SizedCover {
+    private static let widths = [128, 256, 384, 640, 828, 1080, 1200]
+    private static let stores = [
+        "https://f003.backblazeb2.com/file/",
+        "https://s3.eu-central-003.backblazeb2.com/"
+    ]
+    private static let pictures: Set<String> = ["jpg", "jpeg", "png", "webp", "avif"]
+
+    /// Best first. The original is always the last of them.
+    static func sources(for url: URL, maxPixel: Int) -> [URL] {
+        let address = url.absoluteString
+        guard
+            let width = widths.first(where: { $0 >= maxPixel }),
+            pictures.contains(url.pathExtension.lowercased()),
+            url.query == nil,
+            let store = stores.first(where: { address.hasPrefix($0) })
+        else { return [url] }
+        let key = String(address.dropFirst(store.count))
+        let base = MusicyAPI.shared.normalizedBaseURL
+        guard key.hasPrefix("SerikaMusic/"), !base.isEmpty,
+              let sized = URL(string: "\(base)/art/\(width)/\(key).webp")
+        else { return [url] }
+        return [sized, url]
     }
 }
 

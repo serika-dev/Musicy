@@ -13,6 +13,7 @@ struct Track: Codable, Identifiable, Hashable {
     let artist: Artist?
     let album: Album?
     let featuredArtists: [Artist]?
+    let credits: [ArtistCredit]?
 
     init(
         id: String,
@@ -26,7 +27,8 @@ struct Track: Codable, Identifiable, Hashable {
         trackNumber: Int? = nil,
         artist: Artist? = nil,
         album: Album? = nil,
-        featuredArtists: [Artist]? = nil
+        featuredArtists: [Artist]? = nil,
+        credits: [ArtistCredit]? = nil
     ) {
         self.id = id
         self.title = title
@@ -40,6 +42,7 @@ struct Track: Codable, Identifiable, Hashable {
         self.artist = artist
         self.album = album
         self.featuredArtists = featuredArtists
+        self.credits = credits
     }
 
     var isLossless: Bool {
@@ -52,16 +55,24 @@ struct Track: Codable, Identifiable, Hashable {
     /// Track art first, then the album's — the order the web player uses.
     var artworkUrl: String? { coverImageUrl ?? album?.coverImageUrl ?? artist?.imageUrl }
 
+    /// Everyone on the track, in order, each with the text that follows the name.
+    var performers: [ArtistCredit] {
+        if let credits, !credits.isEmpty { return credits }
+        // Older sources only know a main artist and guests.
+        var everyone: [Artist] = []
+        if let artist { everyone.append(artist) }
+        everyone.append(contentsOf: featuredArtists ?? [])
+        return everyone.enumerated().map { index, person in
+            let left = everyone.count - 1 - index
+            return ArtistCredit(artist: person, role: nil, joinPhrase: left == 0 ? "" : left == 1 ? " & " : ", ")
+        }
+    }
+
     /// "Artist, Feature A & Feature B".
     var artistLine: String {
-        var names: [String] = []
-        if let artist { names.append(artist.name) }
-        names.append(contentsOf: featuredArtists?.map(\.name) ?? [])
-        switch names.count {
-        case 0: return "Unknown artist"
-        case 1: return names[0]
-        default: return names.dropLast().joined(separator: ", ") + " & " + names[names.count - 1]
-        }
+        let line = performers.map { $0.artist.name + ($0.joinPhrase ?? "") }.joined()
+            .trimmingCharacters(in: .whitespaces)
+        return line.isEmpty ? "Unknown artist" : line
     }
 
     static func == (lhs: Track, rhs: Track) -> Bool { lhs.id == rhs.id }
@@ -70,6 +81,20 @@ struct Track: Codable, Identifiable, Hashable {
     static func offlineStub(id: String, format: String?) -> Track {
         Track(id: id, title: "Offline track", format: format?.uppercased())
     }
+}
+
+/// One artist on a track, and what comes after the name: "A, B & C", "A feat. B".
+struct ArtistCredit: Codable {
+    let artist: Artist
+    let role: String?
+    let joinPhrase: String?
+}
+
+/// Whether a track can be played without its vocals.
+struct SingInfo: Codable {
+    let state: String?
+    /// There are no vocals to begin with.
+    let instrumental: Bool?
 }
 
 struct Artist: Codable, Identifiable, Hashable {

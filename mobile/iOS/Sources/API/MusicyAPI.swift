@@ -260,6 +260,10 @@ final class MusicyAPI: ObservableObject {
         try await decode(LyricsResponse.self, path: "api/tracks/\(trackId)/lyrics")
     }
 
+    func singInfo(trackId: String) async throws -> SingInfo {
+        try await decode(SingInfo.self, path: "api/tracks/\(trackId)/sing")
+    }
+
     /// `mode` is "synced" or "plain", matching the lyrics being displayed.
     func romanizeLyrics(trackId: String, mode: String, language: String?) async throws -> String {
         let body = try JSONEncoder().encode(

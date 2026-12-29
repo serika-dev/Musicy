@@ -10,6 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.rounded.AddToQueue
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import android.view.HapticFeedbackConstants
@@ -258,6 +262,77 @@ fun SwipeToQueue(onQueue: (() -> Unit)?, content: @Composable () -> Unit) {
                             if (armed) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         }
                         scope.launch { offset.snapTo(next) }
+                    }
+                }
+        ) { content() }
+    }
+}
+
+/** Slide a row to the left to take it out. It leaves with the finger, and the rest close up. */
+@Composable
+fun SwipeToRemove(onRemove: (() -> Unit)?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (onRemove == null) {
+        Box(modifier) { content() }
+        return
+    }
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val remove by rememberUpdatedState(onRemove)
+    val palette = LocalArtPalette.current
+    Box(modifier) {
+        Icon(
+            Icons.Rounded.Delete,
+            contentDescription = null,
+            tint = palette.accent,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 26.dp)
+                .size(24.dp)
+                .graphicsLayer {
+                    val pull = (-offset.value / 96.dp.toPx()).coerceIn(0f, 1f)
+                    alpha = pull
+                    scaleX = 0.6f + 0.4f * pull
+                    scaleY = scaleX
+                }
+        )
+        Box(
+            Modifier
+                .graphicsLayer { translationX = offset.value }
+                .pointerInput(Unit) {
+                    val enough = 96.dp.toPx()
+                    val flick = 900.dp.toPx()
+                    val speed = VelocityTracker()
+                    var travelled = 0f
+                    var armed = false
+                    fun back() { scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f)) } }
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            speed.resetTracking()
+                            travelled = offset.value
+                            armed = false
+                        },
+                        onDragEnd = {
+                            val pace = speed.calculateVelocity().x
+                            if (travelled < -enough || (pace < -flick && travelled < 0f)) scope.launch {
+                                offset.animateTo(-size.width.toFloat(), spring(stiffness = 500f), initialVelocity = pace)
+                                remove()
+                                // Only seen if the row turned out to have to stay.
+                                delay(600)
+                                offset.animateTo(0f)
+                            } else back()
+                        },
+                        onDragCancel = { back() }
+                    ) { change, amount ->
+                        // The row moves under the finger, so measure where the finger really is.
+                        travelled = (travelled + amount).coerceAtMost(0f)
+                        speed.addPosition(change.uptimeMillis, Offset(travelled, 0f))
+                        if (travelled < 0f) change.consume()
+                        if ((travelled < -enough) != armed) {
+                            armed = !armed
+                            if (armed) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        scope.launch { offset.snapTo(travelled) }
                     }
                 }
         ) { content() }

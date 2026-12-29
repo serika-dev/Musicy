@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.serika.musicy.mobile.data.model.Playlist
 import app.serika.musicy.mobile.data.model.SyncDevice
+import app.serika.musicy.mobile.data.model.Artist
 import app.serika.musicy.mobile.data.model.Track
 import app.serika.musicy.mobile.ui.theme.LikeRed
 import app.serika.musicy.mobile.ui.theme.OnSurfaceVariant
@@ -114,6 +115,19 @@ private fun SheetAction(
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = tint)
+    }
+}
+
+/** One line for each artist on the song, so a guest is as easy to reach as the lead. */
+@Composable
+private fun ArtistActions(track: Track, onOpen: (Artist) -> Unit) {
+    val people = track.performers.map { it.artist }.filter { it.id.isNotBlank() }.distinctBy { it.id }
+    people.take(6).forEach { artist ->
+        SheetAction(
+            if (people.size == 1) "Go to artist" else "Go to ${artist.name}",
+            Icons.Default.Person,
+            { onOpen(artist) }
+        )
     }
 }
 
@@ -176,7 +190,7 @@ fun TrackActionsSheet(
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenAlbum: (() -> Unit)?,
-    onOpenArtist: (() -> Unit)?,
+    onOpenArtist: ((Artist) -> Unit)?,
     onRemove: (() -> Unit)? = null,
     isDownloaded: Boolean = false,
     isDownloading: Boolean = false,
@@ -199,12 +213,11 @@ fun TrackActionsSheet(
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    track.artistLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                ArtistLinks(
+                    track,
+                    MaterialTheme.typography.bodySmall,
+                    OnSurfaceVariant,
+                    onOpen = onOpenArtist?.let { open -> { open(it); onDismiss() } }
                 )
             }
         }
@@ -232,7 +245,7 @@ fun TrackActionsSheet(
             )
         }
         if (onOpenAlbum != null) SheetAction("Go to album", Icons.Default.Album, { onOpenAlbum(); onDismiss() })
-        if (onOpenArtist != null) SheetAction("Go to artist", Icons.Default.Person, { onOpenArtist(); onDismiss() })
+        if (onOpenArtist != null) ArtistActions(track) { onOpenArtist(it); onDismiss() }
         if (onRemove != null) {
             SheetAction("Remove from this playlist", Icons.Default.Close, { onRemove(); onDismiss() }, tint = LikeRed)
         }
@@ -261,23 +274,34 @@ fun QueueSheet(
         } else {
             // Opens at the song that is playing, with the one before it in view.
             val state = rememberLazyListState((currentIndex - 1).coerceAtLeast(0))
+            // The same song can be queued twice, so its turn is part of the name.
+            // Not its position: then every row below a removed one would be new.
+            val keys = remember(queue) {
+                val seen = mutableMapOf<String, Int>()
+                queue.map { track -> track.id + "#" + (seen.merge(track.id, 1, Int::plus)) }
+            }
             LazyColumn(state = state, modifier = Modifier.heightIn(max = 480.dp)) {
-                itemsIndexed(queue, key = { index, track -> "$index-${track.id}" }) { index, track ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TrackRow(
-                            track = track,
-                            artworkUrl = resolveArtwork(track),
-                            isCurrent = index == currentIndex,
-                            onClick = { onSkipTo(index) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { onRemove(index) }) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Remove from queue",
-                                tint = OnSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                itemsIndexed(queue, key = { index, _ -> keys[index] }) { index, track ->
+                    SwipeToRemove(
+                        onRemove = if (index == currentIndex) null else ({ onRemove(index) }),
+                        modifier = Modifier.animateItem()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TrackRow(
+                                track = track,
+                                artworkUrl = resolveArtwork(track),
+                                isCurrent = index == currentIndex,
+                                onClick = { onSkipTo(index) },
+                                modifier = Modifier.weight(1f)
                             )
+                            IconButton(onClick = { onRemove(index) }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Remove from queue",
+                                    tint = OnSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -377,6 +401,7 @@ private fun DeviceRow(
 /** The overflow menu on the full player. */
 @Composable
 fun PlayerMenuSheet(
+    track: Track,
     sleepLabel: String,
     speedLabel: String,
     onDismiss: () -> Unit,
@@ -384,7 +409,7 @@ fun PlayerMenuSheet(
     onTune: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenAlbum: (() -> Unit)?,
-    onOpenArtist: (() -> Unit)?,
+    onOpenArtist: (Artist) -> Unit,
     onEqualizer: () -> Unit,
     onShare: (() -> Unit)? = null
 ) {
@@ -395,7 +420,7 @@ fun PlayerMenuSheet(
         SheetAction("Equaliser", Icons.Default.GraphicEq, { onEqualizer(); onDismiss() })
         SheetAction("Add to playlist", Icons.Default.PlaylistAdd, { onAddToPlaylist(); onDismiss() })
         if (onOpenAlbum != null) SheetAction("Go to album", Icons.Default.Album, { onOpenAlbum(); onDismiss() })
-        if (onOpenArtist != null) SheetAction("Go to artist", Icons.Default.Person, { onOpenArtist(); onDismiss() })
+        ArtistActions(track) { onOpenArtist(it); onDismiss() }
         if (onShare != null) SheetAction("Share", Icons.Default.Share, { onShare(); onDismiss() })
         Spacer(Modifier.height(24.dp))
     }

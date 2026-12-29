@@ -64,7 +64,8 @@ data class Track(
     val createdAt: String? = null,
     val artist: Artist? = null,
     val album: Album? = null,
-    val featuredArtists: List<Artist>? = null
+    val featuredArtists: List<Artist>? = null,
+    val credits: List<ArtistCredit>? = null
 ) {
     val isLossless: Boolean
         get() = format?.lowercase()?.removePrefix("audio/")?.removePrefix("x-") in
@@ -73,20 +74,34 @@ data class Track(
     /** Cover art, preferring the track's own art over the album's. */
     val artworkUrl: String? get() = coverImageUrl ?: album?.coverImageUrl ?: artist?.imageUrl
 
-    /** "Artist, Feature A & Feature B", matching how the web app credits a track. */
-    val artistLine: String
+    /** Everyone on the track, in order, each with the text that follows the name. */
+    val performers: List<ArtistCredit>
         get() {
-            val names = buildList {
-                artist?.name?.let { add(it) }
-                featuredArtists?.forEach { add(it.name) }
-            }
-            return when (names.size) {
-                0 -> "Unknown artist"
-                1 -> names[0]
-                else -> names.dropLast(1).joinToString(", ") + " & " + names.last()
+            credits?.takeIf { it.isNotEmpty() }?.let { return it }
+            // Older sources only know a main artist and guests.
+            val everyone = listOfNotNull(artist) + featuredArtists.orEmpty()
+            return everyone.mapIndexed { i, person ->
+                val join = when (i) {
+                    everyone.lastIndex -> ""
+                    everyone.lastIndex - 1 -> " & "
+                    else -> ", "
+                }
+                ArtistCredit(person, joinPhrase = join)
             }
         }
+
+    /** "Artist, Feature A & Feature B", matching how the web app credits a track. */
+    val artistLine: String
+        get() = performers.joinToString("") { it.artist.name + it.joinPhrase }.trim().ifEmpty { "Unknown artist" }
 }
+
+/** One artist on a track, and what comes after the name: "A, B & C", "A feat. B". */
+@Serializable
+data class ArtistCredit(
+    val artist: Artist,
+    val role: String? = null,
+    val joinPhrase: String = ""
+)
 
 @Serializable
 data class Artist(

@@ -21,6 +21,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -45,6 +46,8 @@ import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositin
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
@@ -67,6 +70,7 @@ import kotlin.math.ceil
 @Stable
 class GlassBackdrop internal constructor(internal val layer: GraphicsLayer) {
     internal var origin by mutableStateOf(Offset.Zero)
+    internal var coordinates: LayoutCoordinates? = null
 }
 
 val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
@@ -85,7 +89,10 @@ fun rememberGlassBackdrop(): GlassBackdrop {
  * the renderer into endless recursion and takes the app down.
  */
 fun Modifier.glassSource(backdrop: GlassBackdrop): Modifier = this
-    .onGloballyPositioned { backdrop.origin = it.positionInRoot() }
+    .onGloballyPositioned {
+        backdrop.coordinates = it
+        backdrop.origin = it.positionInRoot()
+    }
     .drawWithContent {
         // Kept as one picture. Otherwise every control replays all of the page's
         // drawing for itself, on every frame, even when nothing behind it moved.
@@ -113,9 +120,14 @@ fun Modifier.glass(
     val backdrop = LocalGlassBackdrop.current
     val lens = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val fillTint by rememberUpdatedState(tint)
 
     return this
-        .onGloballyPositioned { origin = it.positionInRoot() }
+        .onGloballyPositioned {
+            origin = it.positionInRoot()
+            place[0] = it
+        }
         .drawWithCache {
             val radius = minOf(cornerRadius.toPx(), size.minDimension / 2f)
             val outline = Path().apply {
@@ -130,7 +142,7 @@ fun Modifier.glass(
             }
             // With nothing to sample the control sits on a plain page, where a clear
             // tint is enough. Over moving content without blur it must be opaque.
-            val fill = tint.copy(alpha = if (live) tintAlpha else if (backdrop == null) 0.6f else 0.94f)
+            val fillAlpha = if (live) tintAlpha else if (backdrop == null) 0.6f else 0.94f
             val sheen = Brush.verticalGradient(
                 listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.02f))
             )
@@ -146,7 +158,9 @@ fun Modifier.glass(
             val stroke = Stroke(1.dp.toPx())
             onDrawBehind {
                 if (live && backdrop != null) {
-                    val shift = backdrop.origin - origin
+                    // Both may ride on something that slides, like the player on its
+                    // way up, where only their distance to each other counts.
+                    val shift = distance(backdrop, place[0]) ?: (backdrop.origin - origin)
                     val small = IntSize(ceil(size.width * DETAIL).toInt(), ceil(size.height * DETAIL).toInt())
                     lens.record(small) {
                         scale(DETAIL, pivot = Offset.Zero) {
@@ -155,12 +169,18 @@ fun Modifier.glass(
                     }
                     clipPath(outline) { scale(1f / DETAIL, pivot = Offset.Zero) { drawLayer(lens) } }
                 }
-                drawPath(outline, fill)
+                drawPath(outline, fillTint.copy(alpha = fillAlpha))
                 drawPath(outline, sheen)
                 drawPath(outline, rim, style = stroke)
             }
         }
         .clip(RoundedCornerShape(cornerRadius))
+}
+
+private fun distance(backdrop: GlassBackdrop, control: LayoutCoordinates?): Offset? {
+    val page = backdrop.coordinates?.takeIf { it.isAttached } ?: return null
+    if (control?.isAttached != true || control.findRootCoordinates() !== page.findRootCoordinates()) return null
+    return control.localPositionOf(page, Offset.Zero)
 }
 
 /** Round glass control. Gives slightly under the finger, like a real button. */

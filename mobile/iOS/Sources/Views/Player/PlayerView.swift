@@ -16,7 +16,7 @@ struct PlayerView: View {
     @State private var showLyrics = false
     @State private var showSleep = false
     @State private var showPlaylists = false
-    @State private var trackDrag: CGFloat = 0
+    @State private var extras = SongExtras()
     @State private var pull: CGFloat = 0
     /// Measured, because text size and the sleep timer both change it.
     @State private var controlsHeight: CGFloat = 340
@@ -30,7 +30,12 @@ struct PlayerView: View {
     var body: some View {
         let palette = self.palette
         ZStack {
-            palette.pageGradient.ignoresSafeArea()
+            // The page turns into the next song's as you swipe.
+            DeckLayer(look: .blend) { card in
+                PaletteReader(artwork: card.track.artworkUrl) { $0.pageGradient }
+            }
+            .background(palette.pageGradient)
+            .ignoresSafeArea()
             if let track = player.currentTrack {
                 content(track, palette)
             } else {
@@ -49,6 +54,13 @@ struct PlayerView: View {
         .animation(.easeInOut(duration: 0.5), value: palette)
         .presentationBackground(.clear)
         .task(id: artwork) { loadedPalette = await ArtPaletteStore.load(artwork) }
+        .task(id: player.currentTrack?.id) {
+            guard let track = player.currentTrack else { return }
+            if let found = await SongExtrasStore.shared.load(track), !Task.isCancelled {
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) { extras = found }
+            }
+            if let next = player.nextInQueue { _ = await SongExtrasStore.shared.load(next) }
+        }
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showDevices) { DevicesView() }
         .sheet(isPresented: $showSleep) { SleepTimerView() }
@@ -75,15 +87,18 @@ struct PlayerView: View {
             ZStack(alignment: .topLeading) {
                 // The full-size frame is what reaches under the safe areas; the
                 // cover then sits in its top corner.
-                MeltedArtwork(artwork: track.artworkUrl, palette: palette, direction: wide ? .horizontal : .vertical)
+                DeckLayer(look: wide ? .fade : .slide) { card in
+                    PaletteReader(artwork: card.track.artworkUrl) { colours in
+                        MeltedArtwork(artwork: card.track.artworkUrl, palette: colours, direction: wide ? .horizontal : .vertical)
+                    }
+                }
                     .frame(width: artWidth, height: artHeight)
-                    .offset(x: trackDrag / 2.5)
-                    .animation(.interactiveSpring(), value: trackDrag)
+                    .clipped()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .ignoresSafeArea()
 
                 if wide {
-                    sideways(track, palette, size: geometry.size)
+                    sideways(track, palette, size: geometry.size, artWidth: artWidth)
                 } else {
                     VStack(spacing: 0) {
                         HStack {
@@ -94,7 +109,7 @@ struct PlayerView: View {
                             moreMenu(track, palette, size: 44)
                         }
                         .padding(.top, 6)
-                        gestureArea
+                        gestureArea(width: fullWidth)
                         controls(track, palette, wide: false, compact: false)
                             .background {
                                 GeometryReader { proxy in
@@ -112,10 +127,10 @@ struct PlayerView: View {
 
     /// Cover on the left, controls on the right. Everything stays inside the
     /// safe area, which is what keeps it clear of the Dynamic Island.
-    private func sideways(_ track: Track, _ palette: ArtPalette, size: CGSize) -> some View {
+    private func sideways(_ track: Track, _ palette: ArtPalette, size: CGSize, artWidth: CGFloat) -> some View {
         HStack(spacing: 20) {
             ZStack(alignment: .topLeading) {
-                gestureArea
+                gestureArea(width: artWidth)
                 HStack(spacing: 10) {
                     closeButton
                     remoteBadge(palette)
@@ -136,41 +151,26 @@ struct PlayerView: View {
 
     /// The artwork itself is the gesture area: sideways changes track,
     /// downwards closes the player.
-    private var gestureArea: some View {
+    private func gestureArea(width: CGFloat) -> some View {
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(artworkGesture)
+            .modifier(gestures(width: width))
             .accessibilityHidden(true)
     }
 
-    private var artworkGesture: some Gesture {
-        DragGesture(minimumDistance: 10)
-            .onChanged { value in
-                if abs(value.translation.height) > abs(value.translation.width) {
-                    trackDrag = 0
-                    pull = max(0, value.translation.height)
+    private func gestures(width: CGFloat) -> DeckGestures {
+        DeckGestures(
+            width: width,
+            onVertical: { distance in pull = max(0, distance) },
+            onVerticalEnd: { distance, speed in
+                if speed > 600 || (distance > 130 && speed > -200) {
+                    dismiss()
                 } else {
-                    pull = 0
-                    trackDrag = value.translation.width
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { pull = 0 }
                 }
             }
-            .onEnded { value in
-                let x = value.translation.width
-                let y = value.translation.height
-                trackDrag = 0
-                if abs(y) > abs(x) {
-                    if y > 120 {
-                        dismiss()
-                    } else {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { pull = 0 }
-                    }
-                } else if x <= -90 {
-                    skipForward()
-                } else if x >= 90 {
-                    skipBack()
-                }
-            }
+        )
     }
 
     // MARK: - Pieces
@@ -205,8 +205,10 @@ struct PlayerView: View {
             if let id = track.album?.id, !id.isEmpty {
                 Button { nav.open(.album(id)) } label: { Label("Go to album", systemImage: "square.stack") }
             }
-            if let id = track.artist?.id, !id.isEmpty {
-                Button { nav.open(.artist(id)) } label: { Label("Go to artist", systemImage: "person") }
+            ForEach(Array(track.performers.enumerated()), id: \.offset) { _, credit in
+                if !credit.artist.id.isEmpty {
+                    Button { nav.open(.artist(credit.artist.id)) } label: { Label("Go to \(credit.artist.name)", systemImage: "person") }
+                }
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -224,18 +226,13 @@ struct PlayerView: View {
             sleepLabel(palette)
 
             HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(track.title)
-                        .font(compact ? .title2.weight(.black) : .title.weight(.black))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                    Text(track.artistLine)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(palette.accent)
-                        .lineLimit(1)
+                DeckLayer(gap: 24, look: .fade) { card in
+                    names(card.track, playing: card.slot == 0, compact: compact)
                 }
-                Spacer(minLength: 0)
+                .frame(height: compact ? 62 : 76)
+                // Off the screen on the left, but never under the buttons.
+                .mask { Rectangle().padding(.leading, -40) }
+                .modifier(gestures(width: UIScreen.main.bounds.width))
                 PageCircleButton(
                     systemImage: store.isLiked(track.id) ? "heart.fill" : "heart",
                     label: store.isLiked(track.id) ? "Remove from Liked Songs" : "Add to Liked Songs",
@@ -259,6 +256,23 @@ struct PlayerView: View {
             dock(palette, height: compact ? 50 : 58)
                 .padding(.top, compact ? 10 : 18)
                 .padding(.bottom, compact ? 4 : 10)
+        }
+    }
+
+    private func names(_ track: Track, playing: Bool, compact: Bool) -> some View {
+        PaletteReader(artwork: track.artworkUrl) { colours in
+            VStack(alignment: .leading, spacing: 0) {
+                Text(track.title)
+                    .font(compact ? .title2.weight(.black) : .title.weight(.black))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                HStack(spacing: 10) {
+                    ArtistLinks(track: track, color: colours.accent)
+                    if playing && extras.instrumental { InstrumentalTag() }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
     }
 
@@ -344,7 +358,13 @@ struct PlayerView: View {
 
     private func dock(_ palette: ArtPalette, height: CGFloat) -> some View {
         HStack(spacing: 0) {
-            dockButton("quote.bubble", "Lyrics") { showLyrics = true }
+            // Nothing to read in an instrumental: the others take the room.
+            if !extras.instrumental {
+                dockButton("quote.bubble", "Lyrics") { showLyrics = true }
+                    .opacity(extras.lyrics ? 1 : 0.35)
+                    .disabled(!extras.lyrics)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
             // The system's own picker, for AirPlay speakers and headphones.
             AirPlayButton(tint: palette.accent)
                 .frame(maxWidth: .infinity)
@@ -514,13 +534,19 @@ struct FullscreenLyricsView: View {
     @ObservedObject private var sync = SyncClient.shared
     @Environment(\.dismiss) private var dismiss
     @State private var loadedPalette: ArtPalette?
+    @State private var extras = SongExtras()
+    @State private var pull: CGFloat = 0
 
     private var artwork: String? { player.currentTrack?.artworkUrl }
 
     var body: some View {
         let palette = ArtPaletteStore.cached(artwork) ?? loadedPalette ?? ArtPalette.standard
         ZStack {
-            palette.pageGradient.ignoresSafeArea()
+            DeckLayer(look: .blend) { card in
+                PaletteReader(artwork: card.track.artworkUrl) { $0.pageGradient }
+            }
+            .background(palette.pageGradient)
+            .ignoresSafeArea()
             if let track = player.currentTrack {
                 GeometryReader { geometry in
                     let insets = geometry.safeAreaInsets
@@ -529,7 +555,12 @@ struct FullscreenLyricsView: View {
                     ZStack(alignment: .topLeading) {
                         // One panel for both orientations, only moved aside, so
                         // turning the phone keeps the words and the place.
-                        LyricsPanel(track: track, beside: wide)
+                        ZStack {
+                            LyricsPanel(track: track, beside: wide, instrumental: extras.instrumental)
+                                .id(track.id)
+                                .transition(.push(from: SongDeck.shared.direction > 0 ? .trailing : .leading))
+                        }
+                            .animation(.spring(response: 0.4, dampingFraction: 0.9), value: track.id)
                             .padding(.leading, wide ? insets.leading + column + 12 : 0)
                             .padding(.trailing, wide ? insets.trailing : 0)
                             .ignoresSafeArea()
@@ -554,9 +585,15 @@ struct FullscreenLyricsView: View {
                 }
             }
         }
+        .offset(y: pull)
+        .presentationBackground(.clear)
         .environment(\.artPalette, palette)
         .animation(.easeInOut(duration: 0.5), value: palette)
         .task(id: artwork) { loadedPalette = await ArtPaletteStore.load(artwork) }
+        .task(id: player.currentTrack?.id) {
+            guard let track = player.currentTrack else { return }
+            if let found = await SongExtrasStore.shared.load(track), !Task.isCancelled { extras = found }
+        }
     }
 
     /// Sideways: the song and its controls on the left, the words on the right.
@@ -576,10 +613,7 @@ struct FullscreenLyricsView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.top, 10)
-            Text(track.artistLine)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(palette.accent)
-                .lineLimit(1)
+            ArtistLinks(track: track, font: .subheadline.weight(.medium), color: palette.accent)
             SeekBar()
             HStack {
                 transportButtons(palette)
@@ -604,13 +638,8 @@ struct FullscreenLyricsView: View {
 
     private func header(_ track: Track, _ palette: ArtPalette) -> some View {
         HStack(spacing: 12) {
-            Artwork(url: track.artworkUrl, cornerRadius: 9)
-                .frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.title).font(.subheadline.bold()).foregroundStyle(Color.white).lineLimit(1)
-                Text(track.artistLine).font(.caption).foregroundStyle(Color.white.opacity(0.72)).lineLimit(1)
-            }
-            Spacer(minLength: 0)
+            DeckStrip(coverSize: 44, titleColor: .white)
+                .clipped()
             Button { dismiss() } label: {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 17, weight: .semibold))
@@ -624,7 +653,19 @@ struct FullscreenLyricsView: View {
         .padding(.leading, 18)
         .padding(.trailing, 8)
         .frame(height: 62)
+        .contentShape(Capsule())
         .liquidGlass(palette.glass, in: Capsule())
+        .modifier(DeckGestures(
+            width: UIScreen.main.bounds.width,
+            onVertical: { distance in pull = max(0, distance) },
+            onVerticalEnd: { distance, speed in
+                if speed > 600 || (distance > 130 && speed > -200) {
+                    dismiss()
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { pull = 0 }
+                }
+            }
+        ))
     }
 
     private func controls(_ palette: ArtPalette) -> some View {
@@ -660,6 +701,7 @@ private struct LyricsPanel: View {
     let track: Track
     /// Next to the controls rather than underneath them.
     var beside: Bool = false
+    var instrumental: Bool = false
 
     @ObservedObject private var settings = SettingsStore.shared
     @Environment(\.artPalette) private var palette
@@ -686,9 +728,20 @@ private struct LyricsPanel: View {
                     synced
                 }
             } else {
-                Text("No lyrics found for this track.")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.soft)
+                VStack(spacing: 8) {
+                    if instrumental {
+                        Text("Instrumental")
+                            .font(.title2.weight(.black))
+                            .foregroundStyle(Color.white)
+                    }
+                    Text(instrumental
+                         ? "No words in this one. Lyrics are back with the next song that has them."
+                         : "No lyrics found for this track.")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.soft)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 40)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
