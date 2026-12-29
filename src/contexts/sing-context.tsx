@@ -166,6 +166,14 @@ export function SingProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, [canStart, on, trackId, quality, offsetMs, getEngine]);
 
+  // Finding a song's recordings is the slow part of a quick start, and only a few
+  // KB, so it's done once a song has been on for a moment.
+  useEffect(() => {
+    if (!canStart) return;
+    const soon = setTimeout(() => getEngine()?.open(trackId, quality), 1500);
+    return () => clearTimeout(soon);
+  }, [canStart, trackId, quality, getEngine]);
+
   const levelRef = useRef(vocals);
   levelRef.current = vocals;
   useEffect(() => {
