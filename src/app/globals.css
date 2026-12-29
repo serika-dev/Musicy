@@ -617,7 +617,6 @@ main[data-art="ambient"] {
 @media (width >= 64rem) {
   main[data-art="ambient"] { --hero: clamp(13rem, 30dvh, 20rem); }
 }
-main[data-art] > div > footer { background: hsl(0 0% 0% / 0.22); }
 
 @media (width < 64rem) {
   .art-scope[data-art] [data-track-title] { color: var(--art-accent); }
@@ -654,6 +653,137 @@ main[data-art] > div > footer { background: hsl(0 0% 0% / 0.22); }
     background-attachment: local;
   }
 }
+
+/* Your Library beside the page: the same wash of colour as the page has. */
+.app-panel-side {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--art-tint) 38%, transparent) 0, transparent 18rem);
+}
+.side-frame { transition: width 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
+.side-frame[data-dragging] { transition: none; }
+.side-in { animation: side-in 0.24s ease-out both; }
+@keyframes side-in {
+  from { opacity: 0; transform: translateY(0.25rem); }
+}
+
+/* The docked player: it rises when music starts, and songs hand over. */
+.dock-in { animation: dock-in 0.5s cubic-bezier(0.32, 0.72, 0, 1); }
+@keyframes dock-in { from { opacity: 0; transform: translateY(100%); } }
+.song-in { animation: song-in 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes song-in { from { opacity: 0; transform: translateX(0.75rem); } }
+
+/* ----------------------------------------------------------------------------
+   The mic that turns Sing on and grows into the vocals slider. The circle and
+   the slider are one shape: only its height changes, and the fill rises in it.
+   -------------------------------------------------------------------------- */
+.sing-mic {
+  --sing-tall: 11.5rem;
+  --sing-ground: hsl(var(--foreground) / 0.14);
+  --sing-fill: var(--art-accent);
+  --sing-ink: var(--art-on-accent);
+  --sing-rest: hsl(var(--muted-foreground));
+  container-type: size;
+}
+.sing-mic[data-look="glass"] {
+  --sing-ground: hsl(0 0% 100% / 0.17);
+  --sing-fill: #fff;
+  --sing-ink: #000;
+  --sing-rest: #fff;
+}
+.sing-body {
+  position: absolute;
+  inset: auto 0 0;
+  height: 100cqh;
+  overflow: hidden;
+  border-radius: 9999px;
+  isolation: isolate;
+  transition: height 0.46s cubic-bezier(0.3, 1.35, 0.5, 1), background-color 0.2s, box-shadow 0.3s;
+}
+.sing-mic[data-look="glass"] .sing-body { background-color: var(--sing-ground); backdrop-filter: blur(14px); }
+.sing-mic[data-open="true"] .sing-body {
+  height: var(--sing-tall);
+  background-color: var(--sing-ground);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 14px 34px -14px hsl(0 0% 0% / 0.8);
+}
+.sing-mic[data-look="bar"][data-open="true"] .sing-body,
+.sing-mic[data-look="dock"][data-open="true"] .sing-body {
+  background-color: color-mix(in srgb, var(--art-bg) 72%, transparent);
+}
+/* It stands on the controls there, so nothing may shine through. */
+.sing-mic[data-look="dock"][data-open="true"] .sing-body {
+  background-color: color-mix(in srgb, var(--art-bg) 82%, #000);
+}
+/* On phones it stands on its named button, not around it. */
+.sing-mic[data-look="dock"] .sing-body {
+  inset: auto auto calc(100% + 0.625rem) calc(50% - 1.5rem);
+  width: 3rem;
+  height: 0;
+}
+.sing-mic[data-look="dock"][data-open="true"] .sing-body { height: 9.5rem; }
+
+/* From the mic (no vocals) to the top (all of them). */
+.sing-fill {
+  --foot: 100cqh;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--sing-fill);
+  border-radius: inherit;
+  transform: translateY(100%);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sing-mic[data-on="true"] .sing-fill { transform: none; }
+.sing-mic[data-look="dock"] .sing-fill { --foot: 0px; }
+.sing-mic[data-open="true"] .sing-fill {
+  transform: translateY(calc((100% - var(--foot)) * (1 - var(--vocals))));
+}
+/* Follows the hand exactly while it is being moved. */
+.sing-mic[data-open="true"] .sing-body:active .sing-fill { transition: none; }
+
+.sing-slider {
+  position: absolute;
+  inset: 0 0 100cqh;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.sing-mic[data-look="dock"] .sing-slider { bottom: 0; }
+.sing-mic[data-open="true"] .sing-slider { opacity: 1; transition: opacity 0.25s 0.1s; }
+.sing-slider:focus-within { outline: 2px solid var(--sing-rest); outline-offset: -2px; border-radius: 9999px; }
+.sing-slider:focus-within:not(:has(:focus-visible)) { outline: none; }
+.sing-percent {
+  position: absolute;
+  inset: 0.75rem 0 auto;
+  text-align: center;
+  font-size: 0.6875rem;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  color: #fff;
+  mix-blend-mode: difference;
+}
+.sing-button {
+  position: absolute;
+  inset: auto 0 0;
+  height: 100cqh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  cursor: pointer;
+  outline: none;
+  color: var(--sing-rest);
+  transition: color 0.2s, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.sing-button svg { width: 42%; height: 42%; min-width: 1rem; min-height: 1rem; }
+.sing-button:hover { color: hsl(var(--foreground)); }
+.sing-mic[data-look="glass"] .sing-button:hover { color: #fff; }
+.sing-mic[data-on="true"] .sing-button { color: var(--sing-ink); }
+.sing-button:active { transform: scale(0.86); transition-duration: 0.2s, 0.1s; }
+.sing-button:focus-visible { box-shadow: inset 0 0 0 2px currentColor; }
 
 /* The docked player on desktop. Nothing scrolls behind it, so it needs the
    look of the glass but not a blur. */

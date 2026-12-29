@@ -9,7 +9,7 @@ import {
   Mic2,
   Podcast,
   Smartphone,
-  Sparkles,
+  Blend,
   Upload,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -50,7 +50,7 @@ const FEATURES = [
     body: "Start on your laptop, control it from your phone. Hand playback between devices like Spotify Connect.",
   },
   {
-    icon: Sparkles,
+    icon: Blend,
     title: "Daily mixes",
     body: "Fresh mixes built around what you listen to, refreshed every day.",
   },

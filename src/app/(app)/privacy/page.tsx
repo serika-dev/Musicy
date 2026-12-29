@@ -288,7 +288,8 @@ export default function PrivacyPage() {
         <p>
           A few preferences belong to the device rather than the account and
           stay in that browser only: interface size, whether Your Library is
-          shown as a list or a grid, and which announcement you dismissed.
+          shown as a list or a grid, how the sidebar looks (its width, view and
+          folded sections), and which announcement you dismissed.
           They are never sent to us.
         </p>
         <Sub>Devices and playback across them</Sub>

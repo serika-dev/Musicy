@@ -10,7 +10,7 @@ import {
   Loader2,
   Plus,
   Search,
-  Sparkles,
+  UserPlus,
   UserRound,
   X,
   XCircle,
@@ -336,7 +336,7 @@ function ApplicationForm({
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {(
             [
-              ["new", "No, I'm new here", Sparkles],
+              ["new", "No, I'm new here", UserPlus],
               ["claim", "Yes, claim my artist", BadgeCheck],
             ] as const
           ).map(([value, label, Icon]) => (

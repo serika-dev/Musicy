@@ -1,188 +1,104 @@
 "use client";
 
+import { ArrowUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/ui/logo";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { ExternalLink, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type FooterLink = {
-  label: string;
-  href: string;
-  external?: boolean;
-  badge?: string;
-};
-
-type FooterColumn = {
-  title: string;
-  links: FooterLink[];
-};
-
-const FOOTER_COLUMNS: FooterColumn[] = [
-  {
-    title: "Company",
-    links: [
-      { label: "About", href: "/about" },
-      { label: "Contact", href: "/contact" },
-    ],
-  },
-  {
-    title: "Platform",
-    links: [
-      { label: "Developers", href: "/developers" },
-      { label: "Support", href: "/support" },
-    ],
-  },
-  {
-    title: "For Artists",
-    links: [
-      { label: "Join as an artist", href: "/join-artist" },
-      { label: "Artist terms", href: "/artist-terms" },
-      { label: "Labels & distributors", href: "/distributors" },
-    ],
-  },
-  {
-    title: "Legal",
-    links: [
-      { label: "Terms of Service", href: "/terms" },
-      { label: "Privacy Policy", href: "/privacy" },
-      { label: "Cookies & storage", href: "/cookies" },
-      { label: "Acceptable use", href: "/acceptable-use" },
-      { label: "Copyright & DMCA", href: "/copyright" },
-    ],
-  },
+const PAGES = [
+  { label: "About", href: "/about" },
+  { label: "Support", href: "/support" },
+  { label: "Contact", href: "/contact" },
+  { label: "Developers", href: "/developers" },
+  { label: "For artists", href: "/join-artist" },
+  { label: "For labels", href: "/distributors" },
 ];
 
-interface SiteFooterProps {
+const RULES = [
+  { label: "Terms", href: "/terms" },
+  { label: "Privacy", href: "/privacy" },
+  { label: "Cookies", href: "/cookies" },
+  { label: "Acceptable use", href: "/acceptable-use" },
+  { label: "Copyright", href: "/copyright" },
+  { label: "Artist terms", href: "/artist-terms" },
+  { label: "Licenses", href: "/licenses" },
+];
+
+function Links({
+  label,
+  links,
+  className,
+}: {
+  label: string;
+  links: { label: string; href: string }[];
   className?: string;
+}) {
+  const pathname = usePathname();
+  return (
+    <nav aria-label={label}>
+      <ul className={cn("flex flex-wrap items-center", className)}>
+        {links.map(({ label, href }) => (
+          <li key={href}>
+            <Link
+              href={href}
+              aria-current={pathname === href ? "page" : undefined}
+              className="inline-block rounded-md py-2 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/70 aria-[current]:text-foreground"
+            >
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
 }
 
-export function SiteFooter({ className }: SiteFooterProps) {
+/** Two quiet lines at the end of every page. */
+export function SiteFooter({ className }: { className?: string }) {
   const pathname = usePathname();
-  const year = new Date().getFullYear();
-
-  // Determine if we should visually hide the footer.
-  // We use CSS hidden instead of returning null to prevent React hydration structural mismatches
-  // if usePathname() differs between SSR and initial client hydration.
-  const isHidden = pathname?.startsWith("/admin");
-
-  const scrollToTop = () => {
-    const main = document.querySelector("main");
-    if (main) {
-      main.scrollTo({ top: 0, behavior: "smooth" });
-    } else {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
-
   return (
     <footer
       className={cn(
-        "relative w-full overflow-hidden border-t border-white/5 bg-black/40 mt-16 pt-12 pb-4 lg:pb-6",
+        "mx-4 mt-14 border-t border-foreground/10 pb-5 pt-5 md:mx-6 lg:mx-8 lg:pb-1",
+        // Hidden rather than left out, so server and browser agree on the page.
+        pathname?.startsWith("/admin") && "hidden",
         className,
-        isHidden ? "hidden" : "block"
       )}
     >
-      {/* Ambient Glowing Background Effects */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-40 left-1/2 -z-10 h-[18.75rem] w-[37.5rem] -translate-x-1/2 rounded-full bg-purple-600/10 blur-[120px]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 right-0 -z-10 h-[15.625rem] w-[21.875rem] rounded-full bg-violet-600/10 blur-[100px]"
-      />
-
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Main Footer Content */}
-        <div className="grid grid-cols-2 gap-8 py-12 md:grid-cols-4 lg:grid-cols-5">
-          {/* Brand Column */}
-          <div className="col-span-2 space-y-4 md:col-span-4 lg:col-span-1">
-            <Link href="/" className="inline-flex items-center gap-2">
-              <Logo size="md" />
-            </Link>
-            <p className="text-xs leading-relaxed text-zinc-400 max-w-xs">
-              Lossless music streaming with live lyrics and artist monetization.
-            </p>
-          </div>
-
-          {/* Nav Link Columns */}
-          {FOOTER_COLUMNS.map((column) => (
-            <div key={column.title} className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
-                {column.title}
-              </h3>
-              <ul className="space-y-2 text-xs">
-                {column.links.map((link) => (
-                  <li key={link.label}>
-                    {link.external ? (
-                      <a
-                        href={link.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-zinc-400 transition-colors hover:text-white"
-                      >
-                        {link.label}
-                        <ExternalLink className="h-3 w-3 opacity-60" />
-                      </a>
-                    ) : (
-                      <Link
-                        href={link.href}
-                        className="inline-flex items-center gap-1.5 text-zinc-400 transition-colors hover:text-white"
-                      >
-                        {link.label}
-                        {link.badge && (
-                          <span className="rounded-full bg-purple-500/20 px-1.5 py-0.5 text-[0.5625rem] font-medium text-purple-300 border border-purple-500/30">
-                            {link.badge}
-                          </span>
-                        )}
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+        <Link
+          href="/"
+          aria-label="Musicy home"
+          className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-foreground/70"
+        >
+          <Logo size="sm" />
+        </Link>
+        <Links
+          label="About Musicy"
+          links={PAGES}
+          className="gap-x-6 text-sm font-medium text-foreground/80"
+        />
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-4 text-[0.8125rem] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-5">
+          <p className="py-2">© {new Date().getFullYear()} Serika</p>
+          <Links label="Legal" links={RULES} className="gap-x-5" />
         </div>
-
-        <Separator className="bg-white/10" />
-
-        {/* Bottom Bar: Copyright, Legal Links, Scroll to Top */}
-        <div className="flex flex-col items-center justify-between gap-4 py-6 text-xs text-zinc-500 sm:flex-row">
-          <div className="flex flex-wrap items-center gap-4 text-center sm:text-left">
-            <Link href="/privacy" className="hover:text-zinc-300 transition-colors">
-              Privacy Policy
-            </Link>
-            <span>•</span>
-            <Link href="/terms" className="hover:text-zinc-300 transition-colors">
-              Terms of Service
-            </Link>
-            <span>•</span>
-            <Link href="/cookies" className="hover:text-zinc-300 transition-colors">
-              Cookies
-            </Link>
-            <span>•</span>
-            <Link href="/licenses" className="hover:text-zinc-300 transition-colors">
-              Licenses
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <p>© {year} Serika. All rights reserved.</p>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={scrollToTop}
-              title="Back to top"
-              aria-label="Back to top"
-              className="size-11 rounded-full border border-white/10 bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
-            >
-              <ChevronUp className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
+        <button
+          type="button"
+          aria-label="Back to top"
+          title="Back to top"
+          onClick={(e) =>
+            (e.currentTarget.closest("main") ?? window).scrollTo({
+              top: 0,
+              behavior: "smooth",
+            })
+          }
+          className="springy flex size-10 shrink-0 cursor-pointer items-center justify-center self-end rounded-full outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/70"
+        >
+          <ArrowUp className="size-[1.125rem]" />
+        </button>
       </div>
     </footer>
   );

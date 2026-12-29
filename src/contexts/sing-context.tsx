@@ -40,6 +40,8 @@ interface Sing {
   /** What the listener asked for; stays on from song to song. */
   on: boolean;
   setOn: (on: boolean) => void;
+  /** The mic is being pointed at: get the sound ready for the press. */
+  warm: () => void;
   /** The slider, 0 to 1. See `loudness` for what that sounds like. */
   vocals: number;
   setVocals: (level: number) => void;
@@ -127,20 +129,21 @@ export function SingProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const getEngine = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return null;
+    engineRef.current ??= new SingEngine(audio, () => loadedTrackIdRef.current);
+    return engineRef.current;
+  }, [audioRef, loadedTrackIdRef]);
+
   const setOn = useCallback(
     (next: boolean) => {
       const audio = audioRef.current;
       // Sound has to be unlocked by the tap itself, so not in an effect.
-      if (next && audio) {
-        engineRef.current ??= new SingEngine(
-          audio,
-          () => loadedTrackIdRef.current,
-        );
-        engineRef.current.unlock();
-      }
+      if (next && audio) getEngine()?.unlock();
       setOnState(next);
     },
-    [audioRef, loadedTrackIdRef],
+    [audioRef, getEngine],
   );
 
   // Phones suspend the sound when the page goes to the background.
@@ -155,6 +158,14 @@ export function SingProvider({ children }: { children: ReactNode }) {
 
   const ready = info?.state === "ready" && !tooLong;
   const offsetMs = info?.offsetMs ?? 0;
+  const canStart = !!trackId && ready && shouldPlayAudio;
+  const warm = useCallback(() => {
+    if (!canStart || on) return;
+    getEngine()
+      ?.warm(trackId, quality, offsetMs)
+      .catch(() => {});
+  }, [canStart, on, trackId, quality, offsetMs, getEngine]);
+
   const levelRef = useRef(vocals);
   levelRef.current = vocals;
   useEffect(() => {
@@ -162,9 +173,13 @@ export function SingProvider({ children }: { children: ReactNode }) {
     if (!engine || !on || !trackId || !ready || !shouldPlayAudio) return;
     const abort = new AbortController();
     setLoadState({ trackId, state: "loading" });
+    // Known once the whole song is here; most songs can be blended.
+    setBlend(true);
     engine.setLevel(levelRef.current);
     engine
-      .load(trackId, quality, offsetMs, abort.signal)
+      .load(trackId, quality, offsetMs, abort.signal, () =>
+        setLoadState({ trackId, state: "singing" }),
+      )
       .then((canBlend) => {
         setBlend(canBlend);
         setLoadState({ trackId, state: "singing" });
@@ -253,6 +268,7 @@ export function SingProvider({ children }: { children: ReactNode }) {
       status,
       on,
       setOn,
+      warm,
       vocals,
       setVocals,
       blend,
@@ -266,6 +282,7 @@ export function SingProvider({ children }: { children: ReactNode }) {
       status,
       on,
       setOn,
+      warm,
       vocals,
       setVocals,
       blend,

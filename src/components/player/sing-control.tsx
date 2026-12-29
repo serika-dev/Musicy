@@ -2,149 +2,217 @@
 
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import { Loader2, MicVocal } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
-  PopoverTrigger,
 } from "@/components/ui/popover";
-import { Slider } from "@/components/ui/slider";
-import { Switch } from "@/components/ui/switch";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { type SingStatus, useSing } from "@/contexts/sing-context";
 import { NO_BLEND_NOTE, percentLabel } from "@/lib/sing-level";
 import { cn } from "@/lib/utils";
 import { dockItem } from "./player-utils";
 
-const NOTE: Record<SingStatus, string> = {
-  checking: "Checking this song…",
-  ready: "Turn the vocals down and sing along.",
-  loading: "Getting the song ready…",
-  singing: "",
-  failed: "This song couldn't be loaded. Turn Sing off and on to try again.",
+/** Why the mic can't be turned on; the others need no words. */
+const PROBLEM: Partial<Record<SingStatus, string>> = {
+  failed: "This song couldn't be loaded. Press the mic to try again.",
   elsewhere: "Sing works on the device and tab that plays the music.",
   preparing: "The vocals are being removed. This song can be sung soon.",
   missing: "There's no version without vocals yet.",
   unavailable: "Sing isn't available for this song.",
 };
 
-/** Songs only; podcasts have nothing to sing. */
-function useIsSong() {
-  const { currentTrack } = useMusicPlayer();
-  return !!currentTrack && !currentTrack.podcast;
-}
+/** The slider folds back into the mic after this long. */
+const LINGER_MS = 2800;
 
-/** Opens everything about Sing: on or off, vocal volume, asking for a song. */
-export function SingButton({
-  variant = "bar",
+/**
+ * The mic is the switch, and grows into the vocals slider while it's on.
+ *
+ * Pointing at it opens the slider again, so with a mouse a press always turns
+ * Sing on or off. On a touch screen the first tap opens a folded slider.
+ */
+export function SingMic({
+  look,
+  stays = false,
   className,
 }: {
-  /** "dock" = icon with its name, in the phone player. */
-  variant?: "bar" | "immersive" | "dock";
+  /** bar: the docked player. glass: over a cover. dock: with its name, on phones. */
+  look: "bar" | "glass" | "dock";
+  /** Keep the slider open for as long as Sing is on. */
+  stays?: boolean;
+  /** Its size as a circle; the slider grows up from there. */
   className?: string;
 }) {
   const sing = useSing();
-  const isSong = useIsSong();
-  const [open, setOpen] = useState(false);
-  if (!isSong) return null;
-  const { status, on } = sing;
-  const immersive = variant === "immersive";
-  const dock = variant === "dock";
-  const singing = status === "singing";
+  const { currentTrack } = useMusicPlayer();
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [recent, setRecent] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const linger = useCallback(() => {
+    setRecent(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setRecent(false), LINGER_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const { status, on, vocals, setOn, setVocals, warm } = sing;
+  const problem = PROBLEM[status];
+  // Nothing to wait for on screen: it's on from the press.
+  const active = on && !problem;
+  const open = active && (stays || pointed || focused || recent);
+  const dock = look === "dock";
+  const label = percentLabel(vocals);
+
+  // Podcasts have nothing to sing.
+  if (!currentTrack || currentTrack.podcast) return null;
+
+  const press = () => {
+    if (status === "failed") {
+      setOn(false);
+      setTimeout(() => setOn(true));
+      return linger();
+    }
+    if (problem) return setExplaining((e) => !e);
+    if (!on) {
+      setOn(true);
+      return linger();
+    }
+    if (!open) return linger();
+    setOn(false);
+    setRecent(false);
+  };
 
   return (
     <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        // One tap is enough when the song can be sung.
-        if (next && !on && status === "ready") sing.setOn(true);
-      }}
+      open={explaining && !!problem}
+      onOpenChange={(next) => !next && setExplaining(false)}
     >
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size={immersive ? "icon" : "icon-sm"}
-          aria-label={singing ? "Sing, on" : "Sing"}
-          title="Sing"
+      <PopoverAnchor asChild>
+        {/* biome-ignore lint/a11y/useSemanticElements: a mic and its slider, not a form */}
+        <div
+          role="group"
+          aria-label="Sing"
+          data-look={look}
+          data-on={active}
+          data-open={open}
           className={cn(
-            dock
-              ? cn(dockItem, singing && "text-[var(--art-accent)]")
-              : immersive
-                ? "rounded-full text-white hover:bg-white/10"
-                : "text-muted-foreground hover:bg-transparent hover:text-foreground",
-            singing &&
-              !dock &&
-              (immersive
-                ? "bg-white text-black hover:bg-white/90"
-                : "text-primary hover:text-primary"),
-            status === "unavailable" && "opacity-40",
+            "sing-mic relative shrink-0",
+            dock && "min-w-0 flex-1",
+            open && "z-20",
             className,
           )}
+          onPointerEnter={(e) => {
+            if (e.pointerType !== "mouse") return;
+            setPointed(true);
+            warm();
+          }}
+          onPointerLeave={() => setPointed(false)}
+          onFocus={(e) => {
+            warm();
+            if (e.target.matches(":focus-visible")) setFocused(true);
+          }}
+          onBlur={() => setFocused(false)}
         >
-          {status === "loading" ? (
-            <Loader2 className="animate-spin" />
-          ) : (
-            <MicVocal className={immersive ? "!size-5" : undefined} />
+          <div className="sing-body">
+            <span
+              aria-hidden="true"
+              className="sing-fill"
+              style={{ "--vocals": vocals } as React.CSSProperties}
+            />
+            <SliderPrimitive.Root
+              orientation="vertical"
+              value={[Math.round(vocals * 100)]}
+              onValueChange={([v]) => {
+                setVocals(v / 100);
+                linger();
+              }}
+              max={100}
+              step={1}
+              inert={!open}
+              className="sing-slider"
+            >
+              <SliderPrimitive.Track className="absolute inset-0">
+                <SliderPrimitive.Range />
+              </SliderPrimitive.Track>
+              <SliderPrimitive.Thumb
+                aria-label="Vocals"
+                aria-valuetext={label}
+                className="block h-0 w-full outline-none"
+              />
+              <span aria-hidden="true" className="sing-percent">
+                {label}
+              </span>
+            </SliderPrimitive.Root>
+            {!dock && <Mic press={press} warm={warm} active={active} />}
+          </div>
+          {dock && (
+            <Button
+              variant="ghost"
+              onClick={press}
+              onPointerDown={warm}
+              aria-label="Sing"
+              aria-pressed={active}
+              className={cn(
+                dockItem,
+                "relative h-full w-full",
+                active && "text-[var(--art-accent)]",
+                status === "unavailable" && "opacity-40",
+              )}
+            >
+              <MicVocal />
+              Sing
+            </Button>
           )}
-          {dock && "Sing"}
-        </Button>
-      </PopoverTrigger>
+          {active && !sing.blend && <NoBlendBubble vocals={vocals} />}
+        </div>
+      </PopoverAnchor>
       <PopoverContent
         side="top"
         align="end"
         sideOffset={12}
         collisionPadding={12}
-        className="w-72 space-y-3"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="w-64 space-y-3 rounded-2xl"
       >
-        <div className="flex items-center justify-between gap-4">
-          <h3 className="text-sm font-semibold">Sing</h3>
-          <Switch checked={on} onCheckedChange={sing.setOn} aria-label="Sing" />
-        </div>
-        {singing ? (
-          <>
-            <div className="flex items-center justify-between text-sm">
-              <span id="sing-vocals">Vocals</span>
-              <span className="tabular-nums text-muted-foreground">
-                {percentLabel(sing.vocals)}
-              </span>
-            </div>
-            <Slider
-              value={[Math.round(sing.vocals * 100)]}
-              onValueChange={([v]) => sing.setVocals(v / 100)}
-              max={100}
-              step={1}
-              thumbLabelledBy="sing-vocals"
-              thumbClassName="opacity-100"
-              className="cursor-pointer"
-            />
-            {!sing.blend && (
-              <p className="text-xs text-muted-foreground">{NO_BLEND_NOTE}</p>
-            )}
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {sing.instrumental
-              ? "This song has no vocals, so just sing along."
-              : NOTE[status]}
-            {status === "missing" &&
-              (sing.request === "premium"
-                ? " Premium members can ask for one."
-                : sing.request === "signin"
-                  ? " Sign in with Premium to ask for one."
-                  : "")}
-          </p>
-        )}
+        <p className="text-sm">
+          {sing.instrumental
+            ? "This song has no vocals, so just sing along."
+            : problem}
+          {status === "missing" &&
+            (sing.request === "premium"
+              ? " Premium members can ask for one."
+              : sing.request === "signin"
+                ? " Sign in with Premium to ask for one."
+                : "")}
+        </p>
         {status === "missing" && sing.request === "yes" && (
           <Button
             size="sm"
             variant="secondary"
+            className="rounded-full"
             disabled={sing.asking}
             onClick={sing.ask}
           >
             {sing.asking && <Loader2 className="animate-spin" />}
             Remove the vocals
+          </Button>
+        )}
+        {on && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="rounded-full"
+            onClick={() => {
+              setOn(false);
+              setExplaining(false);
+            }}
+          >
+            Turn Sing off
           </Button>
         )}
         {sing.askError && (
@@ -157,59 +225,31 @@ export function SingButton({
   );
 }
 
-/** Next to the lyrics: the mic, with the vocal volume standing on top of it. */
-export function SingCapsule({ className }: { className?: string }) {
-  const sing = useSing();
-  const isSong = useIsSong();
-  if (!isSong) return null;
-  if (sing.status !== "singing")
-    return (
-      <div className={className}>
-        <SingButton
-          variant="immersive"
-          className="h-12 w-12 bg-white/15 backdrop-blur-md hover:bg-white/25"
-        />
-      </div>
-    );
-  const label = percentLabel(sing.vocals);
+function Mic({
+  press,
+  warm,
+  active,
+}: {
+  press: () => void;
+  warm: () => void;
+  active: boolean;
+}) {
+  const { status } = useSing();
   return (
-    <div className={cn("relative flex flex-col items-center gap-2", className)}>
-      {!sing.blend && <NoBlendBubble vocals={sing.vocals} />}
-      <span
-        aria-hidden="true"
-        className="text-sm font-bold tabular-nums text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.6)]"
-      >
-        {label}
-      </span>
-      <SliderPrimitive.Root
-        orientation="vertical"
-        value={[Math.round(sing.vocals * 100)]}
-        onValueChange={([v]) => sing.setVocals(v / 100)}
-        max={100}
-        step={1}
-        className="relative h-40 w-12 cursor-pointer touch-none select-none overflow-hidden rounded-full bg-white/15 backdrop-blur-md focus-within:ring-2 focus-within:ring-white [@media(max-height:520px)]:h-24"
-      >
-        <SliderPrimitive.Track className="absolute inset-0">
-          <SliderPrimitive.Range className="absolute inset-x-0 bg-white" />
-        </SliderPrimitive.Track>
-        <SliderPrimitive.Thumb
-          aria-label="Vocals"
-          aria-valuetext={label}
-          className="block h-0 w-12 outline-none"
-        />
-      </SliderPrimitive.Root>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => sing.setOn(false)}
-        aria-label="Turn Sing off"
-        aria-pressed
-        title="Turn Sing off"
-        className="h-12 w-12 rounded-full bg-white text-black hover:bg-white/90"
-      >
-        <MicVocal className="!size-5" />
-      </Button>
-    </div>
+    <button
+      type="button"
+      onClick={press}
+      onPointerDown={warm}
+      aria-label="Sing"
+      aria-pressed={active}
+      title={active ? "Turn Sing off" : "Sing"}
+      className={cn(
+        "sing-button",
+        (status === "unavailable" || status === "missing") && "opacity-45",
+      )}
+    >
+      <MicVocal aria-hidden="true" />
+    </button>
   );
 }
 

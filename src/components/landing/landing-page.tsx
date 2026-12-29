@@ -18,7 +18,7 @@ import {
   MonitorSmartphone,
   Play,
   Smartphone,
-  Sparkles,
+  Blend,
   Tablet,
   X,
 } from "lucide-react";
@@ -51,7 +51,7 @@ const FEATURES = [
     body: "Synced lyrics highlight as the song plays, with romanization for Japanese, Korean and Hindi.",
   },
   {
-    icon: Sparkles,
+    icon: Blend,
     title: "Mixes that know you",
     body: "Daily mixes and recommendations built from what you actually play, fresh every day.",
   },

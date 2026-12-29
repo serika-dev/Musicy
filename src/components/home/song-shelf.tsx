@@ -6,6 +6,7 @@ import { ArtistCredits } from "@/components/shared/artist-credits";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { type PlayContext, useCollection } from "@/hooks/useCollection";
 import { artworkUrl } from "@/lib/image-url";
+import { songDrag } from "@/lib/song-drag";
 import { cn } from "@/lib/utils";
 import type { Track } from "@/types/track";
 
@@ -47,6 +48,7 @@ export function SongShelf({
         return (
           <li
             key={track.id}
+            {...songDrag(track)}
             onContextMenu={(e) => openMenu(e, target)}
             className="group relative flex h-16 min-w-0 snap-start items-center gap-3 rounded-xl px-2 transition-colors hover:bg-foreground/[0.07]"
           >

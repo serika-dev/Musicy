@@ -9,7 +9,13 @@ import {
   Play,
 } from "lucide-react";
 import Link from "next/link";
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useRef,
+  useState,
+} from "react";
 import { MeltingArtwork } from "@/components/art-page";
 import { DownloadButton } from "@/components/download-button";
 import { GlassButton } from "@/components/glass-button";
@@ -27,7 +33,7 @@ import { DeviceSwitcher } from "./device-switcher";
 import { dockItem, getTrackArtwork } from "./player-utils";
 import { QualityBadge } from "./quality-badge";
 import { ScrubBar } from "./scrub-bar";
-import { SingButton, SingCapsule } from "./sing-control";
+import { SingMic } from "./sing-control";
 import { DeckLayer, useTrackDeck } from "./track-deck";
 import { SkipButton, Transport } from "./transport";
 import { WordLyrics } from "./word-lyrics";
@@ -39,10 +45,13 @@ export function PhoneNowPlaying({
   onClose: close,
   contextLabel,
   queueList,
+  leaveRef,
 }: {
   onClose: () => void;
   contextLabel: string | null;
   queueList: ReactNode;
+  /** Filled with the way out, for Escape. */
+  leaveRef: RefObject<(() => void) | null>;
 }) {
   const player = useMusicPlayer();
   const {
@@ -76,6 +85,7 @@ export function PhoneNowPlaying({
     pull(window.innerHeight, 0.3);
     window.setTimeout(close, 280);
   };
+  leaveRef.current = onClose;
   const deck = useTrackDeck({
     accepts: (upwards) => !upwards,
     move: (pixels) => {
@@ -113,8 +123,9 @@ export function PhoneNowPlaying({
       <div
         inert={instrumental}
         className={cn(
-          "flex min-w-0 basis-0 overflow-hidden transition-[flex-grow,opacity] duration-300 ease-out motion-reduce:transition-none",
-          instrumental ? "grow-0 opacity-0" : "grow-[2]",
+          "flex min-w-0 basis-0 transition-[flex-grow,opacity] duration-300 ease-out motion-reduce:transition-none",
+          // Not clipped otherwise: the vocals slider grows out of the mic.
+          instrumental ? "grow-0 overflow-hidden opacity-0" : "grow-[2]",
         )}
       >
         <DockButton
@@ -124,7 +135,7 @@ export function PhoneNowPlaying({
           disabled={!hasLyrics}
           onClick={() => toggle("lyrics")}
         />
-        <SingButton variant="dock" />
+        <SingMic look="dock" />
       </div>
       <DeviceSwitcher variant="dock" />
       <DockButton
@@ -249,7 +260,7 @@ export function PhoneNowPlaying({
 
           <div className="absolute inset-x-4 bottom-[max(env(safe-area-inset-bottom),0.75rem)] space-y-2.5">
             {shown === "lyrics" && !instrumental && (
-              <SingCapsule className="ml-auto w-12" />
+              <SingMic look="glass" stays className="ml-auto size-12" />
             )}
             <div className="glass-control flex h-[4.125rem] items-center gap-1 rounded-full pl-2 pr-5">
               <SkipButton direction="previous" small />

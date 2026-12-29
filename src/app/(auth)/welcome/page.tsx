@@ -8,7 +8,7 @@ import {
   Gauge,
   Loader2,
   Search,
-  Sparkles,
+  Zap,
   Wifi,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -53,7 +53,7 @@ const QUALITY_OPTIONS: {
     value: "auto",
     title: "Automatic",
     body: "Adapts to your connection so playback never stalls.",
-    icon: Sparkles,
+    icon: Zap,
   },
   {
     value: "high",

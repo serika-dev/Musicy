@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Blend } from "lucide-react";
 import { MixCard } from "@/components/home/mix-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -29,7 +29,7 @@ export default function DailyMixesPage() {
         </div>
       ) : error ? (
         <EmptyState
-          icon={<Sparkles />}
+          icon={<Blend />}
           title="Couldn't load your mixes"
           description="Check your connection and try again."
           action={<Button onClick={() => refetch()}>Try again</Button>}
@@ -42,7 +42,7 @@ export default function DailyMixesPage() {
         </div>
       ) : (
         <EmptyState
-          icon={<Sparkles />}
+          icon={<Blend />}
           title="No mixes yet"
           description="Play or like a few songs and they'll turn up here."
         />

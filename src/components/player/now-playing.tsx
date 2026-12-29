@@ -1,20 +1,16 @@
 "use client";
 
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import Image from "next/image";
+import { useRef } from "react";
 import { creditsText } from "@/components/shared/artist-credits";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { useMusicPlayer } from "@/contexts/music-player-context";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
+import { artworkUrl } from "@/lib/image-url";
 import { DesktopNowPlaying } from "./desktop-now-playing";
 import { PhoneNowPlaying } from "./phone-now-playing";
 import { getTrackArtwork } from "./player-utils";
-import { artworkUrl } from "@/lib/image-url";
 
 interface NowPlayingProps {
   isOpen: boolean;
@@ -25,6 +21,8 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
   const { currentTrack, playbackContext, queue, currentIndex, playTrack } =
     useMusicPlayer();
   const desktop = useIsDesktop();
+  // Escape leaves the same way as the button does, animation and all.
+  const leave = useRef<(() => void) | null>(null);
 
   if (!currentTrack || !isOpen) return null;
 
@@ -91,37 +89,42 @@ export function NowPlaying({ isOpen, onClose }: NowPlayingProps) {
   );
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent
-        className="h-full max-h-full w-full max-w-full rounded-none border-0 bg-transparent p-0 sm:rounded-none [&>button.absolute]:hidden"
-        forceMount
-      >
-        <DialogTitle asChild>
-          <VisuallyHidden.Root>
-            {currentTrack.title} -{" "}
-            {creditsText(currentTrack) || currentTrack.artist.name}
-          </VisuallyHidden.Root>
-        </DialogTitle>
-        <DialogDescription asChild>
-          <VisuallyHidden.Root>
-            Full screen player with playback controls and lyrics.
-          </VisuallyHidden.Root>
-        </DialogDescription>
+    <DialogPrimitive.Root
+      open={isOpen}
+      onOpenChange={() => (leave.current ?? onClose)()}
+    >
+      {/* No backdrop: the page shows while the player comes and goes. */}
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content className="fixed inset-0 z-50 outline-none">
+          <DialogPrimitive.Title asChild>
+            <VisuallyHidden.Root>
+              {currentTrack.title} -{" "}
+              {creditsText(currentTrack) || currentTrack.artist.name}
+            </VisuallyHidden.Root>
+          </DialogPrimitive.Title>
+          <DialogPrimitive.Description asChild>
+            <VisuallyHidden.Root>
+              Full screen player with playback controls and lyrics.
+            </VisuallyHidden.Root>
+          </DialogPrimitive.Description>
 
-        {desktop ? (
-          <DesktopNowPlaying
-            onClose={onClose}
-            contextLabel={contextLabel}
-            queueList={queueList}
-          />
-        ) : (
-          <PhoneNowPlaying
-            onClose={onClose}
-            contextLabel={contextLabel}
-            queueList={queueList}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+          {desktop ? (
+            <DesktopNowPlaying
+              onClose={onClose}
+              leaveRef={leave}
+              contextLabel={contextLabel}
+              queueList={queueList}
+            />
+          ) : (
+            <PhoneNowPlaying
+              onClose={onClose}
+              leaveRef={leave}
+              contextLabel={contextLabel}
+              queueList={queueList}
+            />
+          )}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

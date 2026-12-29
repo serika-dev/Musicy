@@ -2,13 +2,14 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
+  Blend,
   Disc3,
   ListMusic,
   Mic,
   Mic2,
   Music,
   Search,
-  Sparkles,
+  Clock3,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -87,11 +88,11 @@ function useDebounced(value: string, ms: number) {
 }
 
 const DESTINATIONS = [
-  { name: "New songs", icon: Sparkles, href: "/tracks" },
+  { name: "New songs", icon: Clock3, href: "/tracks" },
   { name: "Albums", icon: Disc3, href: "/albums" },
   { name: "Artists", icon: Mic2, href: "/artists" },
   { name: "Playlists", icon: ListMusic, href: "/playlists" },
-  { name: "Daily mixes", icon: Music, href: "/daily-mixes" },
+  { name: "Daily mixes", icon: Blend, href: "/daily-mixes" },
   { name: "Podcasts", icon: Mic, href: "/podcasts" },
 ];
 

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { useMusicPlayer } from "@/contexts/music-player-context"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { artworkUrl } from "@/lib/image-url";
+import { songDrag } from "@/lib/song-drag"
 
 interface TrackListItemProps {
   track: Track
@@ -57,6 +58,7 @@ export function TrackListItem({
 
   return (
     <div 
+      {...songDrag(track)}
       className={cn(
         "group flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-foreground/[0.07] focus-visible:bg-foreground/[0.07] sm:gap-4 sm:px-3",
         active && "bg-foreground/[0.05]",

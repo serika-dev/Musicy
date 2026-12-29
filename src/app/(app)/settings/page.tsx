@@ -16,7 +16,7 @@ import {
   Radio,
   RotateCcw,
   Shield,
-  Sparkles,
+  Heart,
   Speaker,
   Unlink,
 } from "lucide-react";
@@ -65,7 +65,7 @@ const SECTIONS = [
   {
     value: "taste",
     label: "Your taste",
-    icon: Sparkles,
+    icon: Heart,
     description: "What your home and mixes are built around.",
   },
   {
@@ -688,7 +688,7 @@ export default function SettingsPage() {
                     className="shrink-0 rounded-full"
                   >
                     <Link href="/welcome">
-                      <Sparkles className="h-4 w-4" />
+                      <Heart className="h-4 w-4" />
                       Open welcome flow
                     </Link>
                   </Button>

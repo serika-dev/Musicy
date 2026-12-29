@@ -1,7 +1,7 @@
 "use client"
 
 import { PlayerBar } from "@/components/player/player-bar"
-import { Sidebar } from "@/components/sidebar"
+import { LibrarySidebar } from "@/components/library/library-sidebar"
 import { Header } from "@/components/header"
 import { MobileNav } from "@/components/mobile-nav"
 import { SiteFooter } from "@/components/site-footer"
@@ -13,6 +13,7 @@ import { useSession } from "next-auth/react"
 import { usePathname } from "next/navigation"
 import { getTrackArtwork } from "@/components/player/player-utils"
 import { useArtPalette } from "@/hooks/useArtPalette"
+import { usePageEnter } from "@/hooks/usePageEnter"
 import { useNowPlayingNotice } from "@/hooks/useNowPlayingNotice"
 import { useSettings } from "@/hooks/useSettings"
 import { css, DEFAULT_PALETTE, paletteVars } from "@/lib/art-palette"
@@ -65,6 +66,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       : undefined
 
   useNowPlayingNotice()
+  const pageHolder = usePageEnter<HTMLDivElement>()
   // Settings > Appearance > Reduce motion, for those whose system doesn't ask.
   const { settings } = useSettings()
   useEffect(() => {
@@ -128,14 +130,8 @@ export function AppLayout({ children }: AppLayoutProps) {
           showSidebar && "lg:gap-2 lg:px-2",
         )}
       >
-        {/* overflow-hidden is a hard stop: nothing in the sidebar may bleed
-            into the content column, whatever a child's CSS tries to do. */}
         {/* The admin console brings its own section nav, so it gets the width. */}
-        {showSidebar && !isAdminPage && (
-          <aside className="hidden w-[18.5rem] min-w-0 shrink-0 overflow-hidden lg:flex xl:w-80">
-            <Sidebar className="h-full min-w-0 w-full" />
-          </aside>
-        )}
+        {showSidebar && !isAdminPage && <LibrarySidebar />}
 
         {/* Main content. On phones the bottom padding clears the tab bar and
             the mini player that floats above it; on desktop the player is
@@ -156,7 +152,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           }}
         >
           <div className="flex min-h-full w-full flex-col">
-            <div className="flex-1 px-4 py-4 md:px-6 md:py-6 lg:px-8">
+            <div ref={pageHolder} className="flex-1 px-4 py-4 md:px-6 md:py-6 lg:px-8">
               {session && !isAdminPage && <AnnouncementBar text={publicSettings.ANNOUNCEMENT} />}
               {children}
             </div>

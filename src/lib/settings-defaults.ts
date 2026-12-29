@@ -1,6 +1,6 @@
 // Shared settings schema between client & server
 
-export type LibrarySort = "type" | "custom" | "alphabetical" | "creator"
+export type LibrarySort = "type" | "recent" | "custom" | "alphabetical" | "creator"
 
 /**
  * How the sidebar library is arranged. Items are keyed "kind:id"
@@ -16,11 +16,11 @@ export interface LibraryLayout {
 
 export const DEFAULT_LIBRARY_LAYOUT: LibraryLayout = {
   sort: "type",
-  pinned: ["special:liked"],
+  pinned: ["special:liked", "special:downloads"],
   order: [],
 }
 
-const LIBRARY_SORTS: LibrarySort[] = ["type", "custom", "alphabetical", "creator"]
+const LIBRARY_SORTS: LibrarySort[] = ["type", "recent", "custom", "alphabetical", "creator"]
 
 /** Coerce untrusted input into a valid layout (used by the settings API). */
 export function sanitizeLibraryLayout(raw: unknown): LibraryLayout {

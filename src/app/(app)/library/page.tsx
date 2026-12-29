@@ -3,8 +3,8 @@
 import { Library } from "lucide-react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { LibraryPage as YourLibrary } from "@/components/library/library-page";
 import { EmptyState } from "@/components/shared/empty-state";
-import { LibraryView } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 
 /** Your Library as a full page (the mobile tab, and "Your Library" links). */
@@ -27,5 +27,5 @@ export default function LibraryPage() {
     );
   }
 
-  return <LibraryView variant="page" />;
+  return <YourLibrary />;
 }

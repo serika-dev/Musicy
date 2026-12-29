@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment } from "react";
+import { Fragment, type MouseEvent } from "react";
 import { type ArtistCredit, creditsFromLegacy } from "@/lib/artist-credits";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +41,7 @@ interface ArtistCreditsProps {
   /** Stop clicks reaching a clickable row (track rows play on click). */
   stopPropagation?: boolean;
   /** An artist's page was opened. */
-  onFollow?: () => void;
+  onFollow?: (e: MouseEvent) => void;
 }
 
 /**
@@ -90,7 +90,7 @@ export function ArtistCredits({
               className={linkClassName}
               onClick={(e) => {
                 if (stopPropagation) e.stopPropagation();
-                onFollow?.();
+                onFollow?.(e);
               }}
             >
               {c.artist.name}
