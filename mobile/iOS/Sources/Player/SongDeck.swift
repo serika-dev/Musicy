@@ -324,7 +324,7 @@ final class SongExtrasStore {
             extras.lyrics = false
         } else {
             do {
-                extras.lyrics = try await MusicyAPI.shared.lyrics(trackId: track.id).hasAnything
+                extras.lyrics = try await MusicyAPI.shared.getLyrics(trackId: track.id).hasAnything
             } catch APIError.server(404) {
                 extras.lyrics = false
             } catch {
