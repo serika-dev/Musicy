@@ -40,6 +40,8 @@ interface ArtistCreditsProps {
   nested?: boolean;
   /** Stop clicks reaching a clickable row (track rows play on click). */
   stopPropagation?: boolean;
+  /** An artist's page was opened. */
+  onFollow?: () => void;
 }
 
 /**
@@ -52,6 +54,7 @@ export function ArtistCredits({
   linkClassName = "hover:text-foreground hover:underline",
   nested = false,
   stopPropagation = true,
+  onFollow,
 }: ArtistCreditsProps) {
   const router = useRouter();
   const credits = creditsFor(source);
@@ -85,7 +88,10 @@ export function ArtistCredits({
             <Link
               href={`/artists/${c.artist.id}`}
               className={linkClassName}
-              onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
+              onClick={(e) => {
+                if (stopPropagation) e.stopPropagation();
+                onFollow?.();
+              }}
             >
               {c.artist.name}
             </Link>

@@ -929,3 +929,27 @@ html[data-calm] *::after {
 .eq-bars[data-paused="true"] > span {
   animation-play-state: paused;
 }
+
+/* Songs side by side in the player. --at is written by useTrackDeck. */
+.deck { --at: 0; }
+.deck-card {
+  --p: calc(var(--slot) + var(--at));
+  position: absolute;
+  inset: 0;
+  transform: translate3d(calc(var(--p) * 100%), 0, 0);
+  will-change: transform;
+}
+.deck[data-look="fade"] .deck-card { opacity: calc(1 - 1.25 * max(var(--p), -1 * var(--p))); }
+/* Later songs lie on top, so two pages mix exactly, without the ground showing. */
+.deck[data-look="blend"] .deck-card {
+  transform: none;
+  opacity: clamp(0, 1 - var(--p), 1);
+  will-change: opacity;
+}
+@keyframes player-rise { from { transform: translate3d(0, 100%, 0); } }
+.player-rise { animation: player-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes view-in { from { opacity: 0; transform: translate3d(0, 2.5rem, 0); } }
+.view-in { animation: view-in 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .player-rise, .view-in { animation: none; }
+}

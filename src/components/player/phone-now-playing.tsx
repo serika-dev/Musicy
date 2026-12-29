@@ -9,38 +9,34 @@ import {
   Play,
 } from "lucide-react";
 import Link from "next/link";
-import {
-  type CSSProperties,
-  type PointerEvent,
-  type ReactNode,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { MeltingArtwork } from "@/components/art-page";
 import { DownloadButton } from "@/components/download-button";
 import { GlassButton } from "@/components/glass-button";
 import { ArtistCredits, creditsText } from "@/components/shared/artist-credits";
 import { LikeButton } from "@/components/shared/like-button";
 import { useMusicPlayer } from "@/contexts/music-player-context";
+import { useSing } from "@/contexts/sing-context";
 import { useArtPalette } from "@/hooks/useArtPalette";
 import { useHasLyrics } from "@/hooks/useHasLyrics";
 import { DEFAULT_PALETTE, paletteVars } from "@/lib/art-palette";
 import { artworkUrl } from "@/lib/image-url";
 import { cn } from "@/lib/utils";
+import type { Track } from "@/types/track";
 import { DeviceSwitcher } from "./device-switcher";
 import { dockItem, getTrackArtwork } from "./player-utils";
 import { QualityBadge } from "./quality-badge";
 import { ScrubBar } from "./scrub-bar";
 import { SingButton, SingCapsule } from "./sing-control";
+import { DeckLayer, useTrackDeck } from "./track-deck";
 import { SkipButton, Transport } from "./transport";
 import { WordLyrics } from "./word-lyrics";
 
 type View = "cover" | "lyrics" | "queue";
-const SWIPE = 60;
 
 /** The full player on phones and tablets, dressed in the song's cover. */
 export function PhoneNowPlaying({
-  onClose,
+  onClose: close,
   contextLabel,
   queueList,
 }: {
@@ -60,29 +56,50 @@ export function PhoneNowPlaying({
   const hasLyrics = useHasLyrics(currentTrack?.id);
   const artwork = getTrackArtwork(currentTrack);
   const palette = useArtPalette(artwork) ?? DEFAULT_PALETTE;
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const [shift, setShift] = useState(0);
+  const { instrumental } = useSing();
+  const page = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
+
+  /** Moves the whole player down, following the finger or by itself. */
+  const pull = (pixels: number, seconds = 0) => {
+    const el = page.current;
+    if (!el) return;
+    el.style.transition = seconds
+      ? `transform ${seconds}s cubic-bezier(0.22, 1, 0.36, 1), border-radius ${seconds}s`
+      : "none";
+    el.style.transform = pixels > 0 ? `translate3d(0, ${pixels}px, 0)` : "";
+    el.style.borderRadius = pixels > 0 ? "2.25rem 2.25rem 0 0" : "";
+  };
+  const onClose = () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    pull(window.innerHeight, 0.3);
+    window.setTimeout(close, 280);
+  };
+  const deck = useTrackDeck({
+    accepts: (upwards) => !upwards,
+    move: (pixels) => {
+      if (!leaving.current) pull(Math.max(0, pixels));
+    },
+    end: (pixels, speed) => {
+      if (speed > 600 || (pixels > 130 && speed > -200)) {
+        // From the lyrics or the queue, one step back; from the cover, away.
+        if (shownRef.current === "cover") return onClose();
+        setView("cover");
+      }
+      pull(0, 0.35);
+    },
+  });
+  const shownRef = useRef<View>("cover");
   if (!currentTrack) return null;
 
   // A song without lyrics falls back to its cover, and the next one with
   // lyrics picks up where the listener was.
   const shown: View = view === "lyrics" && !hasLyrics ? "cover" : view;
+  shownRef.current = shown;
   const toggle = (next: View) => setView((v) => (v === next ? "cover" : next));
   const remote = !isActiveDevice && !!activeDeviceId;
   const remoteName = devices.find((d) => d.id === activeDeviceId)?.name;
-
-  const onPointerEnd = (e: PointerEvent) => {
-    if (!drag.current) return;
-    const dx = e.clientX - drag.current.x;
-    const dy = e.clientY - drag.current.y;
-    drag.current = null;
-    setShift(0);
-    if (e.type === "pointercancel") return;
-    if (Math.abs(dy) > Math.abs(dx)) {
-      if (dy > SWIPE) onClose();
-    } else if (dx < -SWIPE) player.nextTrack();
-    else if (dx > SWIPE) player.previousTrack();
-  };
 
   const from = remote
     ? `Playing on ${remoteName ?? "another device"}`
@@ -92,14 +109,23 @@ export function PhoneNowPlaying({
 
   const dock = (
     <div className="glass-control flex h-[3.75rem] shrink-0 items-stretch rounded-full px-2">
-      <DockButton
-        label="Lyrics"
-        icon={MessageSquareQuote}
-        active={shown === "lyrics"}
-        disabled={!hasLyrics}
-        onClick={() => toggle("lyrics")}
-      />
-      <SingButton variant="dock" />
+      {/* Nothing to read or sing along to in an instrumental: both make room. */}
+      <div
+        inert={instrumental}
+        className={cn(
+          "flex min-w-0 basis-0 overflow-hidden transition-[flex-grow,opacity] duration-300 ease-out motion-reduce:transition-none",
+          instrumental ? "grow-0 opacity-0" : "grow-[2]",
+        )}
+      >
+        <DockButton
+          label="Lyrics"
+          icon={MessageSquareQuote}
+          active={shown === "lyrics"}
+          disabled={!hasLyrics}
+          onClick={() => toggle("lyrics")}
+        />
+        <SingButton variant="dock" />
+      </div>
       <DeviceSwitcher variant="dock" />
       <DockButton
         label="Queue"
@@ -112,11 +138,18 @@ export function PhoneNowPlaying({
 
   return (
     <div
-      className="art-colors relative h-full w-full overflow-hidden bg-[linear-gradient(180deg,var(--art-bg),var(--art-bg-deep))] text-white"
+      ref={page}
+      className="art-colors player-rise relative isolate h-full w-full overflow-hidden bg-[var(--art-bg-deep)] text-white"
       style={paletteVars(palette) as CSSProperties}
     >
+      <DeckLayer deck={deck} look="blend" className="absolute inset-0 -z-10">
+        {(card) => <Ground track={card.track} />}
+      </DeckLayer>
       {shown === "cover" ? (
-        <div className="relative ml-auto flex h-full flex-col px-5 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-[max(env(safe-area-inset-top),0.75rem)] [@media(max-height:520px)]:static [@media(max-height:520px)]:w-1/2">
+        <div
+          {...deck.gestures}
+          className="relative ml-auto touch-none select-none flex h-full flex-col px-5 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-[max(env(safe-area-inset-top),0.75rem)] [@media(max-height:520px)]:static [@media(max-height:520px)]:w-1/2"
+        >
           <div className="relative z-10 flex shrink-0 items-center gap-3">
             <GlassButton
               aria-label="Close player"
@@ -135,66 +168,29 @@ export function PhoneNowPlaying({
                 screen to 5.75rem below: wherever the controls start, the title
                 sits on the dissolve. On long phones the cover stops at half as
                 tall again as it is wide, and the controls spread out instead. */}
-          <div
-            className="relative min-h-0 shrink basis-[calc(150vw-9.25rem-max(env(safe-area-inset-top),0.75rem))] touch-none [@media(max-height:520px)]:static [@media(max-height:520px)]:grow"
-            onPointerDown={(e) => {
-              drag.current = { x: e.clientX, y: e.clientY };
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-              if (drag.current) setShift((e.clientX - drag.current.x) / 2.5);
-            }}
-            onPointerUp={onPointerEnd}
-            onPointerCancel={onPointerEnd}
-          >
-            <div
-              className="absolute -inset-x-5 -bottom-[5.75rem] top-[calc(-2.75rem-max(env(safe-area-inset-top),0.75rem))] [@media(max-height:520px)]:inset-y-0 [@media(max-height:520px)]:left-0 [@media(max-height:520px)]:right-1/2"
-              style={{
-                transform: shift ? `translateX(${shift}px)` : undefined,
-                transition: shift
-                  ? "none"
-                  : "transform 0.35s cubic-bezier(0.34, 1.4, 0.64, 1)",
-              }}
-            >
-              <MeltingArtwork
-                src={artwork}
-                className="melt-turns absolute inset-0"
-              />
+          <div className="relative min-h-0 shrink basis-[calc(150vw-9.25rem-max(env(safe-area-inset-top),0.75rem))] [@media(max-height:520px)]:static [@media(max-height:520px)]:grow">
+            <div className="absolute -inset-x-5 -bottom-[5.75rem] overflow-hidden top-[calc(-2.75rem-max(env(safe-area-inset-top),0.75rem))] [@media(max-height:520px)]:inset-y-0 [@media(max-height:520px)]:left-0 [@media(max-height:520px)]:right-1/2">
+              <DeckLayer deck={deck} className="absolute inset-0">
+                {(card) => <Cover track={card.track} />}
+              </DeckLayer>
             </div>
           </div>
 
           <div className="relative z-10 flex shrink-0 grow flex-col justify-between [@media(max-height:520px)]:grow-0">
             <div className="flex shrink-0 items-center gap-2.5">
-              <div className="min-w-0 flex-1">
-                <Link
-                  href={
-                    currentTrack.podcast
-                      ? `/podcasts/${currentTrack.podcast.id}`
-                      : `/tracks/${currentTrack.id}`
-                  }
-                  onClick={onClose}
-                  className="block truncate text-[1.75rem] font-black leading-tight tracking-tight"
-                >
-                  {currentTrack.title}
-                </Link>
-                {currentTrack.podcast ? (
-                  <Link
-                    href={`/podcasts/${currentTrack.podcast.id}`}
-                    onClick={onClose}
-                    className="block truncate text-base font-medium text-[var(--art-accent)]"
-                  >
-                    {currentTrack.artist.name}
-                  </Link>
-                ) : (
-                  // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: closes the sheet when an artist link inside is followed
-                  <span
-                    className="block truncate text-base font-medium text-[var(--art-accent)]"
-                    onClick={onClose}
-                  >
-                    <ArtistCredits source={currentTrack} linkClassName="" />
-                  </span>
+              <DeckLayer
+                deck={deck}
+                look="fade"
+                className="relative h-[4.25rem] min-w-0 flex-1 [clip-path:inset(0_0_0_-1.25rem)]"
+              >
+                {(card) => (
+                  <Names
+                    track={card.track}
+                    instrumental={card.slot === 0 && instrumental}
+                    onLeave={onClose}
+                  />
                 )}
-              </div>
+              </DeckLayer>
               <DownloadButton
                 track={currentTrack}
                 className="glass-control size-11 shrink-0 rounded-full text-[var(--art-accent)]"
@@ -220,31 +216,27 @@ export function PhoneNowPlaying({
       ) : (
         <>
           {shown === "lyrics" ? (
-            <WordLyrics />
+            <div className="view-in h-full">
+              <WordLyrics />
+            </div>
           ) : (
-            <div className="no-scrollbar h-full overflow-y-auto px-3 pb-56 pt-[calc(max(env(safe-area-inset-top),0.75rem)+4.75rem)]">
+            <div className="view-in no-scrollbar h-full overflow-y-auto px-3 pb-56 pt-[calc(max(env(safe-area-inset-top),0.75rem)+4.75rem)]">
               <h2 className="px-2 pb-2 text-lg font-bold">Up next</h2>
               {queueList}
             </div>
           )}
 
-          <div className="glass-control !absolute inset-x-4 top-[max(env(safe-area-inset-top),0.75rem)] flex h-[3.875rem] items-center gap-3 rounded-full pl-4 pr-1.5">
-            {artwork && (
-              // biome-ignore lint/performance/noImgElement: already the optimizer's URL
-              <img
-                src={artworkUrl(artwork, 96)}
-                alt=""
-                className="size-11 rounded-[0.5625rem] object-cover"
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[0.9375rem] font-semibold leading-tight">
-                {currentTrack.title}
-              </p>
-              <p className="mt-0.5 truncate text-[0.8125rem] leading-tight text-white/75">
-                {creditsText(currentTrack) || currentTrack.artist.name}
-              </p>
-            </div>
+          <div
+            {...deck.gestures}
+            className="glass-control !absolute inset-x-4 top-[max(env(safe-area-inset-top),0.75rem)] flex h-[3.875rem] touch-none select-none items-center gap-3 overflow-hidden rounded-full pr-1.5"
+          >
+            <DeckLayer
+              deck={deck}
+              look="fade"
+              className="relative h-full min-w-0 flex-1 overflow-hidden"
+            >
+              {(card) => <Line track={card.track} />}
+            </DeckLayer>
             <button
               type="button"
               onClick={() => setView("cover")}
@@ -256,7 +248,9 @@ export function PhoneNowPlaying({
           </div>
 
           <div className="absolute inset-x-4 bottom-[max(env(safe-area-inset-bottom),0.75rem)] space-y-2.5">
-            {shown === "lyrics" && <SingCapsule className="ml-auto w-12" />}
+            {shown === "lyrics" && !instrumental && (
+              <SingCapsule className="ml-auto w-12" />
+            )}
             <div className="glass-control flex h-[4.125rem] items-center gap-1 rounded-full pl-2 pr-5">
               <SkipButton direction="previous" small />
               <button
@@ -278,6 +272,97 @@ export function PhoneNowPlaying({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** The page behind a song, in its colours. */
+function Ground({ track }: { track: Track }) {
+  const palette = useArtPalette(getTrackArtwork(track)) ?? DEFAULT_PALETTE;
+  return (
+    <div
+      className="h-full bg-[linear-gradient(180deg,var(--art-bg),var(--art-bg-deep))]"
+      style={paletteVars(palette) as CSSProperties}
+    />
+  );
+}
+
+function Cover({ track }: { track: Track }) {
+  const artwork = getTrackArtwork(track);
+  const palette = useArtPalette(artwork) ?? DEFAULT_PALETTE;
+  return (
+    <div className="h-full" style={paletteVars(palette) as CSSProperties}>
+      <MeltingArtwork src={artwork} className="melt-turns absolute inset-0" />
+    </div>
+  );
+}
+
+/** Title and artists, each leading to its page. */
+function Names({
+  track,
+  instrumental,
+  onLeave,
+}: {
+  track: Track;
+  instrumental: boolean;
+  onLeave: () => void;
+}) {
+  const podcast = track.podcast ? `/podcasts/${track.podcast.id}` : null;
+  return (
+    <div className="flex h-full flex-col justify-center">
+      <Link
+        href={podcast ?? `/tracks/${track.id}`}
+        onClick={onLeave}
+        className="block truncate text-[1.75rem] font-black leading-tight tracking-tight"
+      >
+        {track.title}
+      </Link>
+      <div className="flex items-center gap-2 text-base font-medium text-[var(--art-accent)]">
+        {podcast ? (
+          <Link href={podcast} onClick={onLeave} className="truncate">
+            {track.artist.name}
+          </Link>
+        ) : (
+          <ArtistCredits
+            source={track}
+            className="truncate"
+            // Taller than the letters, so a thumb finds them.
+            linkClassName="-my-2 inline-block py-2"
+            onFollow={onLeave}
+          />
+        )}
+        {instrumental && (
+          <span className="view-in shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-white/85">
+            Instrumental
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The song on one line, above the lyrics and the queue. */
+function Line({ track }: { track: Track }) {
+  const artwork = getTrackArtwork(track);
+  return (
+    <div className="flex h-full items-center gap-3 pl-4">
+      {artwork && (
+        // biome-ignore lint/performance/noImgElement: already sized by the server
+        <img
+          src={artworkUrl(artwork, 96)}
+          alt=""
+          draggable={false}
+          className="size-11 shrink-0 rounded-[0.5625rem] object-cover"
+        />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[0.9375rem] font-semibold leading-tight">
+          {track.title}
+        </p>
+        <p className="mt-0.5 truncate text-[0.8125rem] leading-tight text-white/75">
+          {creditsText(track) || track.artist.name}
+        </p>
+      </div>
     </div>
   );
 }
