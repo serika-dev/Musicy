@@ -71,13 +71,10 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: SITE_SHORT_NAME,
   },
-  alternates: {
-    canonical: appUrl,
-    types: {
-      "application/json+oembed": `${appUrl}/api/oembed?url={url}`,
-      "text/xml+oembed": `${appUrl}/api/oembed?url={url}&format=xml`,
-    },
-  },
+  // "./" is the address of the page being rendered. A fixed address here would
+  // be inherited by every page and tell Google they are all the homepage.
+  // oEmbed links are set per track, album, artist and playlist (lib/seo.ts).
+  alternates: { canonical: "./" },
   openGraph: {
     type: "website",
     locale: SITE_LOCALE,
@@ -146,18 +143,6 @@ export default async function RootLayout({
           src="/web-scrobbler-connector.js"
           strategy="afterInteractive"
           id="web-scrobbler-connector"
-        />
-        <link
-          rel="alternate"
-          type="application/json+oembed"
-          title={`${SITE_NAME} oEmbed`}
-          href={`${appUrl}/api/oembed?url={url}`}
-        />
-        <link
-          rel="alternate"
-          type="text/xml+oembed"
-          title={`${SITE_NAME} oEmbed XML`}
-          href={`${appUrl}/api/oembed?url={url}&format=xml`}
         />
       </head>
       <body

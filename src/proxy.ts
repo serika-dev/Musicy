@@ -45,6 +45,11 @@ export function proxy(request: NextRequest) {
 
   response.headers.set("X-Content-Type-Options", "nosniff");
 
+  // Google may call the API (it needs it to draw the pages), but the answers
+  // themselves don't belong in search results. Not blocked in robots.txt for
+  // that reason.
+  if (isApiRequest) response.headers.set("X-Robots-Tag", "noindex");
+
   return response;
 }
 
